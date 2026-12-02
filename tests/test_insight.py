@@ -1642,5 +1642,111 @@ class TestWindowsConsoleEncoding(unittest.TestCase):
             self.assertIn(emoji, summary)
 
 
+class TestMultilingualAndVerificationFixes(unittest.TestCase):
+    def test_spanish_direction_and_no_false_corrections(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "es.jsonl", [
+                user_text("haz el fix con cuidado, no rompas nada"),
+                assistant_tool("Edit", file_path="/p/a.py"),
+                user_text("no toques el resto, solo el nodo code"),
+                assistant_tool("Edit", file_path="/p/b.py"),
+                user_text("el objetivo es que no se rompa la cotizacion"),
+                assistant_tool("Edit", file_path="/p/c.py"),
+                user_text("asegurate de no tocar el pool de sesiones"),
+                assistant_tool("Edit", file_path="/p/d.py"),
+                user_text("mergea solo si el build pasa, porque si no se cae el deploy"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            d = result["detail"]["Direction"]
+            it = result["detail"]["Iteration"]
+            self.assertGreaterEqual(d["constraint_rate"], 0.8)
+            self.assertGreaterEqual(d["intent_rate"], 0.4)
+            self.assertEqual(it["corrections"], 0)
+            self.assertEqual(d["front_loading"], 1.0)
+
+    def test_spanish_false_positive_guards_and_real_corrections(self):
+        self.assertTrue(insight._is_action_prompt("ok haz el cambio"))
+        self.assertFalse(insight._has_constraint("ok haz el cambio"))
+        self.assertFalse(insight._has_intent("ok haz el cambio"))
+        self.assertFalse(insight._has_constraint("solo una duda"))
+        self.assertFalse(insight._has_intent("recuérdame porque queremos ver esto"))
+        self.assertFalse(insight._has_intent("¿porque falla esto?"))
+
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "es_corr.jsonl", [
+                user_text("actualiza auth.py con cuidado"),
+                assistant_tool("Edit", file_path="/p/auth.py"),
+                user_text("no, eso esta mal, revierte el cambio"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            self.assertEqual(result["detail"]["Iteration"]["corrections"], 1)
+
+    def test_portuguese_direction_cues(self):
+        p = "atualize auth.py sem quebrar a API para que o deploy nao falhe"
+        self.assertTrue(insight._is_action_prompt(p))
+        self.assertTrue(insight.ARTIFACT_RE.search(p))
+        self.assertTrue(insight._has_constraint(p))
+        self.assertTrue(insight._has_intent(p))
+
+    def test_php_and_docker_run_verify_commands(self):
+        cmds = [
+            "phpunit",
+            "php -l foo.php",
+            "php test.php",
+            "composer test",
+            "php artisan test",
+            "docker run --rm php:8.2-cli php test.php",
+        ]
+        events = []
+        for i, cmd in enumerate(cmds):
+            events.append(user_text(f"update file_{i}.php"))
+            events.append(assistant_tool("Edit", file_path=f"/p/file_{i}.php"))
+            events.append(assistant_tool("Bash", command=cmd))
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "php.jsonl", events)
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            v = result["detail"]["Verification"]
+            self.assertEqual(v["episodes"], len(cmds))
+            self.assertEqual(v["verified"], len(cmds))
+            self.assertEqual(v["rate"], 1.0)
+
+    def test_human_in_the_loop_verification_prompts(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "hitl.jsonl", [
+                user_text("fix api.php"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("21 passed, 0 failed"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text('here\'s the response: {"ok": true}'),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("ya lo corrí y pasó todo"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("corre los tests y verifica"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("ok gracias"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            v = result["detail"]["Verification"]
+            self.assertEqual(v["episodes"], 5)
+            self.assertEqual(v["verified"], 4)
+
+    def test_pasted_slack_thread_is_filtered_while_normal_prompt_kept(self):
+        slack = (
+            "Alice [10:42]\n"
+            "Hey can we check this\xa0bug in prod?\n"
+            "Bob [10:43]\n"
+            "Sure, looking at logs\xa0now\n"
+            "Alice [10:44]\n"
+            "Thanks"
+        )
+        normal = "fix the [10:42] timeout error in auth.py without changing the return type"
+        self.assertTrue(insight._looks_injected(slack))
+        self.assertFalse(insight._looks_injected(normal))
+
+
 if __name__ == "__main__":
     unittest.main()
