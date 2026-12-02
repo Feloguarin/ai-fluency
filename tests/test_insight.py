@@ -1561,5 +1561,45 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
             self.assertEqual(glob.glob(os.path.join(arch, "*.jsonl")), [])
 
 
+class TestWindowsConsoleEncoding(unittest.TestCase):
+    def test_cp1252_stdout_does_not_crash_and_strips_unencodable_emoji(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "s.jsonl", [
+                user_text("Fix the auth bug in auth.py without changing the public API"),
+            ])
+            out = os.path.join(td, "r.html")
+            buf = io.BytesIO()
+            old_out = sys.stdout
+            sys.stdout = io.TextIOWrapper(buf, encoding="cp1252", errors="strict")
+            try:
+                rc = insight.main([td, "--no-open", "-o", out])
+                sys.stdout.flush()
+            finally:
+                sys.stdout = old_out
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.exists(out))
+            printed = buf.getvalue().decode("cp1252")
+            self.assertIn("AI Fluency Score:", printed)
+            self.assertIn("Archetype:", printed)
+            self.assertNotIn("Archetype: ?", printed)
+
+    def test_utf8_stdout_preserves_archetype_emoji(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "s.jsonl", [
+                user_text("Fix the auth bug in auth.py without changing the public API"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            buf = io.BytesIO()
+            old_out = sys.stdout
+            sys.stdout = io.TextIOWrapper(buf, encoding="utf-8", errors="strict")
+            try:
+                summary = insight.terminal_summary(corpus, result)
+            finally:
+                sys.stdout = old_out
+            emoji = insight.PROTOTYPES[result["archetype"]["primary"]]["emoji"]
+            self.assertIn(emoji, summary)
+
+
 if __name__ == "__main__":
     unittest.main()
