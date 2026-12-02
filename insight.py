@@ -87,23 +87,39 @@ VERIFY_RE = re.compile(
     r"pytest|unittest|jest|vitest|mocha|go test|cargo (test|build|check)|"
     r"npm (run )?(test|build|lint)|yarn (test|build|lint)|pnpm (test|build|lint)|"
     r"ruff|eslint|flake8|mypy|tsc\b|make (test|lint|build|check)|playwright|"
+    r"phpunit|pest\b|phpstan|psalm|php\s+-l\b|php\s+\S+\.php|php\s+artisan\s+test|"
+    r"composer\s+(?:run-script\s+)?(?:test|lint|check|analyse|phpstan)|"
     r"python\d? -m \w|\.venv/bin/python|lsof -ti|curl .*(localhost|127\.0\.0\.1)|"
-    r"docker compose|docker-compose|pre-commit"
+    r"docker compose|docker-compose|"
+    r"docker\s+(?:run|exec)\b.*\b(?:php|phpunit|pytest|python\d?|node|npm|yarn|pnpm|go|cargo|rspec|bundle|sh|bash|test|lint|check)\b|"
+    r"pre-commit"
     r")",
     re.I,
 )
 # Clean-teardown of a live system (small bonus, folded into Verification).
 TEARDOWN_RE = re.compile(r"(lsof -ti.*kill|pkill|kill -9|docker compose down|docker-compose down)", re.I)
-# Verification cues inside a human prompt (used to highlight high-craft prompts).
+# Verification cues inside a human prompt (used to score and highlight high-craft prompts).
 _VERIFY_PROMPT_RE = re.compile(
-    r"\b(run (the )?(tests?|suite|build|lint|checks?)|verify|confirm|make sure .* pass|"
-    r"check (it|that)|show me the output|paste the output|before (you )?finish)\b",
+    r"\b(run it|does it work|did it work|run (the )?(tests?|suite|build|lint|checks?)|"
+    r"verify|confirm|make sure .* pass|check (it|that)|show me the output|paste the output|"
+    r"before (you )?finish|"
+    r"corre\s+(?:los\s+)?tests?|ejecuta\s+(?:las?\s+)?pruebas?|verifica|confirma|pru[eé]balo|comprueba|"
+    r"rode\s+os\s+testes)\b",
+    re.I,
+)
+# Conservative recognizer for user-supplied verification evidence pasted after running locally.
+_VERIFY_EVIDENCE_RE = re.compile(
+    r"\b(\d+\s+(?:passed|passing|failed|failing|tests?\s+passed|assertions?|pasaron|fallaron|aprobados?|passaram|falharam)|"
+    r"all\s+tests?\s+pass(?:ed|ing)?|0\s+failed|0\s+errors?|0\s+failures?|"
+    r"here(?:'s| is)\s+the\s+(?:output|response|result|log)|"
+    r"ya\s+lo\s+(?:corr[ií]|prob[eé]|ejecut[eé]|test[eé])|pas[oó]\s+todo|corri[oó]\s+bien|funcion[oó]\s+bien|"
+    r"rodou\s+e\s+passou|passou\s+tudo)\b",
     re.I,
 )
 
 # Direction (prompt-quality) cues.
 ARTIFACT_RE = re.compile(
-    r"([\w./\-]+\.(py|js|ts|tsx|jsx|html|css|md|json|sh|ya?ml|toml|rs|go|java|cpp|c|rb|sql))"
+    r"([\w./\-]+\.(py|js|ts|tsx|jsx|html|css|md|json|sh|ya?ml|toml|rs|go|java|cpp|c|rb|sql|php))"
     r"|((?:/[\w.\-]+){2,})"        # multi-segment paths (not bare /word or </tag>)
     r"|(`[^`]+`)"                  # inline code / quoted token
     r"|(\b\w+\(\))",               # function() reference
@@ -111,24 +127,60 @@ ARTIFACT_RE = re.compile(
 )
 CONSTRAINT_CUE = re.compile(
     r"\b(only|must|should|shouldn't|don't|do not|never|always|keep|ensure|instead of|"
-    r"at most|at least|exactly|without|except|make sure|no more than|leave .* as is)\b", re.I
+    r"at most|at least|exactly|without|except|make sure|no more than|leave .* as is|"
+    r"s[oó]lo(?!\s+(?:una\s+(?:duda|pregunta|cosa)|quiero\s+saber|para\s+saber|por\s+curiosidad|un\s+(?:momento|segundo)|dime)\b)|"
+    r"solamente|[uú]nicamente|debe[ns]?|deber[ií]a[ns]?|"
+    r"no\s+(?:toques?|tocar|rompas?|romper|cambies?|cambiar|modifiques?|modificar|borres?|borrar|elimines?|eliminar|uses?|usar|agregues?|agregar|hagas?|hacer|se\s+rompa)|"
+    r"nunca|jam[aá]s|siempre|mant[eé]n|mantener|aseg[uú]rate|en\s+vez\s+de|en\s+lugar\s+de|"
+    r"como\s+m[aá]ximo|al\s+menos|exactamente|"
+    r"sin\s+(?:tocar|romper|cambiar|modificar|afectar|borrar|eliminar)|excepto|salvo|con\s+cuidado|"
+    r"apenas|somente|deve[m]?|n[aã]o\s+(?:toque|mexa|quebre|altere|mude|remova|apague|use)|"
+    r"garanta|certifique-se|no\s+m[aá]ximo|pelo\s+menos|sem\s+(?:tocar|quebrar|alterar|mudar))\b", re.I,
+)
+_DIRECTIVE_CONSTRAINT_RE = re.compile(
+    r"\b(no\s+(?:toques?|tocar|rompas?|romper|cambies?|cambiar|modifiques?|modificar|borres?|borrar|elimines?|eliminar|se\s+rompa)|"
+    r"aseg[uú]rate|n[aã]o\s+(?:toque|mexa|quebre|altere|mude|remova|apague)|garanta|certifique-se)\b",
+    re.I,
 )
 INTENT_CUE = re.compile(
     r"\b(so that|because|the goal is|in order to|for the demo|for my|for the|so i can|so we can|"
-    r"so it|i need|i want .* so)\b", re.I
+    r"so it|i need|i want .* so|"
+    r"para\s+que|el\s+objetivo\s+es|la\s+idea\s+es|con\s+el\s+fin\s+de|"
+    r"para\s+(?:evitar|prevenir|poder|la\s+demo|el\s+deploy)|"
+    r"as[ií]\s+(?:puedo|podemos|se\s+evita|no\s+se)|necesito\s+(?:que|un|una)|quiero\s+.*\s+para|"
+    r"o\s+objetivo\s+[eé]|a\s+ideia\s+[eé]|para\s+evitar|preciso\s+que)\b", re.I,
+)
+_CAUSAL_PORQUE_RE = re.compile(r"\bporque\b", re.I)
+_QUESTION_PORQUE_RE = re.compile(
+    r"(?:^\s*¿|\?\s*$|\b(?:recu[eé]rdame|dime|expl[ií]came|sabes|por\s+qu[eé])\b.*\bporque\b)",
+    re.I,
 )
 ACTION_VERB = re.compile(
     r"\b(add|create|build|make|implement|write|fix|change|update|refactor|remove|delete|run|"
-    r"generate|set up|setup|install|deploy|edit|rename|move|clean|stitch|speed up|merge|split)\b", re.I
+    r"generate|set up|setup|install|deploy|edit|rename|move|clean|stitch|speed up|merge|split|"
+    r"haz|hacer|crea|crear|agrega|agregar|a[nñ]ade|a[nñ]adir|implementa|implementar|escribe|escribir|"
+    r"arregla|arreglar|corrige|corregir|cambia|cambiar|actualiza|actualizar|refactoriza|refactorizar|"
+    r"elimina|eliminar|borra|borrar|quita|quitar|ejecuta|ejecutar|corre|correr|genera|generar|"
+    r"configura|configurar|instala|instalar|despliega|desplegar|edita|editar|renombra|renombrar|"
+    r"mueve|mover|limpia|limpiar|mergea|mergear|fusiona|fusionar|divide|dividir|revisa|revisar|"
+    r"fa[cç]a|fazer|cria|criar|adiciona|adicionar|atualize|atualizar|remova|remover|exclua|excluir|"
+    r"rode|rodar|conserta|consertar|corrija)\b", re.I,
 )
 
 # Iteration cues.
 CORRECTION_CUE = re.compile(
-    r"\b(no|nope|wrong|not quite|that's not|thats not|actually|instead|revert|undo|redo|try again|"
+    r"(?:^\s*no(?:\s*[,.!:\-]|\s+(?:that|it|this|eso|es|era|funciona|sirve|as[ií])\b|\s*$))|"
+    r"\b(nope|wrong|not quite|that's not|thats not|actually|instead|revert|undo|redo|try again|"
     r"too (aggressive|agressive|much|many|slow|fast|big|small)|still (broken|failing|wrong|not)|"
-    r"doesn't work|does not work|not working)\b", re.I
+    r"doesn't work|does not work|not working|"
+    r"incorrecto|est[aá]\s+mal|no\s+funciona|sigue\s+(?:fallando|roto|mal|sin\s+funcionar)|"
+    r"revierte|deshaz|intenta\s+de\s+nuevo|otra\s+vez|"
+    r"errado|n[aã]o\s+funciona|continua\s+(?:falhando|quebrado)|reverta|desfa[cç]a)\b", re.I,
 )
-PRAISE_CUE = re.compile(r"\b(great|perfect|love it|nice|awesome|excellent|beautiful|exactly)\b", re.I)
+PRAISE_CUE = re.compile(
+    r"\b(great|perfect|love it|nice|awesome|excellent|beautiful|exactly|"
+    r"genial|perfecto|excelente|buen[ií]simo|me\s+encanta|exacto|perfeito|[oó]timo)\b", re.I,
+)
 CORRECTION_RATE_CEILING = 0.35   # a "high" correction rate; lower is better
 
 # Delegation / planning tool signals.
@@ -292,11 +344,28 @@ def _is_tool_result(content):
     )
 
 
+_CHAT_STAMP_RE = re.compile(
+    r"(?:\[\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]|^\s*\S.{0,40}\s+\d{1,2}:\d{2}\s*(?:AM|PM)\b)",
+    re.I | re.M,
+)
+
+
+def _looks_pasted_thread(text):
+    if "\n" not in text:
+        return False
+    stamps = len(_CHAT_STAMP_RE.findall(text))
+    if stamps >= 2:
+        return True
+    return text.count("\xa0") >= 3 and stamps >= 1
+
+
 def _looks_injected(text):
     head = text[:200].lstrip()
     if len(text) > MAX_HUMAN_PROMPT_CHARS:
         return True
     if _INJECTED_HEAD.match(head):
+        return True
+    if _looks_pasted_thread(text):
         return True
     low = text.lower()
     return any(m in low for m in INJECTION_MARKERS)
@@ -1397,8 +1466,18 @@ def _is_action_prompt(text):
     return bool(ACTION_VERB.search(text))
 
 
+def _has_constraint(text):
+    return bool(CONSTRAINT_CUE.search(text) and (ACTION_VERB.search(text) or _DIRECTIVE_CONSTRAINT_RE.search(text)))
+
+
+def _has_intent(text):
+    if INTENT_CUE.search(text):
+        return True
+    return bool(_CAUSAL_PORQUE_RE.search(text) and not _QUESTION_PORQUE_RE.search(text))
+
+
 # --------------------------------------------------------------------------- #
-# The five dimensions — each returns (score_0_100, detail_dict, evidence_list)
+# The five dimensions - each returns (score_0_100, detail_dict, evidence_list)
 # --------------------------------------------------------------------------- #
 
 def score_direction(corpus):
@@ -1411,8 +1490,8 @@ def score_direction(corpus):
     for p in prompts:
         t = p["text"]
         has_artifact = bool(ARTIFACT_RE.search(t))
-        has_constraint = bool(CONSTRAINT_CUE.search(t) and ACTION_VERB.search(t))
-        has_intent = bool(INTENT_CUE.search(t))
+        has_constraint = _has_constraint(t)
+        has_intent = _has_intent(t)
         artifact += 1 if has_artifact else 0
         constraint += 1 if has_constraint else 0
         intent += 1 if has_intent else 0
@@ -1459,7 +1538,7 @@ def _find_corrections(corpus):
             if CORRECTION_CUE.search(head) and not PRAISE_CUE.search(head) and saw_tool:
                 high_info = bool(
                     re.search(r"\d", t) or ARTIFACT_RE.search(t) or len(t.split()) >= 8
-                    or INTENT_CUE.search(t)
+                    or _has_intent(t)
                 )
                 item = {"session": sid, "project": project, "text": t, "high_info": high_info}
                 src = (ev.get("rec") or {}).get("source") or sess_src.get(sid)
@@ -1538,9 +1617,8 @@ def score_verification(corpus):
         ep_files = []
         for ev in timeline:
             if ev["kind"] == "prompt":
-                # a "run it / does it work / confirm" prompt verifies an open episode
-                if open_ep and re.search(r"\b(run it|does it work|confirm|check (it|that)|verify|did it work)\b",
-                                         ev["text"], re.I):
+                # A verify-seeking prompt or pasted human test/output evidence closes an open episode.
+                if open_ep and (_VERIFY_PROMPT_RE.search(ev["text"]) or _VERIFY_EVIDENCE_RE.search(ev["text"])):
                     verified += 1
                     open_ep = False
                 continue
@@ -2390,7 +2468,7 @@ def _highlight_prompt_html(text):
     # Priority 0: Targets (backticks/files/paths) — if a backtick holds a test cmd, tag as Check!
     for m in ARTIFACT_RE.finditer(text):
         seg = m.group(0)
-        if VERIFY_RE.search(seg) and not re.search(r"^[\w./\-]+\.(py|ts|tsx|js|jsx|css|html|md|json|go|rs)$", seg, re.I):
+        if VERIFY_RE.search(seg) and not re.search(r"^[\w./\-]+\.(py|ts|tsx|js|jsx|css|html|md|json|go|rs|php)$", seg, re.I):
             spans.append((0, m.start(), m.end(), "hl-v", "Built-in check"))
         else:
             spans.append((0, m.start(), m.end(), "hl-t", "Named target"))
@@ -3711,7 +3789,7 @@ footer{{text-align:center;color:var(--mut);font-size:12.5px;margin-top:40px;padd
     <p><b>Rate-based &amp; saturated.</b> Every dimension is a per-prompt or per-opportunity rate passed through min(1, rate/target) so volume can never inflate the score. Weights: Briefing 24%, Verification 22%, Context-setting 22%, Iteration 18%, Toolcraft 14%.</p>
     <p><b>Confidence shrinkage.</b> Thin dimensions pull toward 50 in proportion to opportunity count. {_esc(low_data_note)}</p>
     <p><b>Agency separation.</b> Score rates the collaboration; archetype rates your driving style alone, discounting agent-driven Verification ({int(AGENCY['Verification']*100)}%) and Context ({int(AGENCY['Context']*100)}%). Active time caps idle gaps at {GAP_CAP_SECONDS//60} min.</p>
-    <p><b>Limits:</b> Heuristic and English-biased; terse conversational follow-ups can under-score Briefing.</p>
+    <p><b>Limits:</b> Heuristic (English, Spanish, and Portuguese cues); terse conversational follow-ups can under-score Briefing.</p>
   </details>
 </section>
 
@@ -3748,10 +3826,10 @@ function setRuleFile(btn,fn){{
 function dojoEval(ta){{
   var card=ta.closest('.dojo'),t=ta.value||'';
   var has={{
-    target:/([\\w./\\-]+\\.(py|js|ts|tsx|jsx|html|css|md|json|sh|ya?ml|toml|rs|go|java)|`[^`]+`|\\b\\w+\\(\\)|\\/\\w+\\/\\w+)/i.test(t),
-    rule:/\\b(only|must|should|shouldn't|don't|do not|never|always|keep|ensure|instead of|without|except|exactly|\\d+(px|ms|s|%|\\s+rows?|\\s+chunks?))\\b/i.test(t),
-    why:/\\b(so that|because|in order to|for the|so it|so we|so i|to prevent|to avoid)\\b/i.test(t),
-    check:/\\b(pytest|unittest|jest|vitest|npm test|npm run|ruff|mypy|tsc|curl|run (the )?(tests?|suite|build|lint|checks?)|verify|confirm)\\b/i.test(t)
+    target:/([\\w./\\-]+\\.(py|js|ts|tsx|jsx|html|css|md|json|sh|ya?ml|toml|rs|go|java|php)|`[^`]+`|\\b\\w+\\(\\)|\\/\\w+\\/\\w+)/i.test(t),
+    rule:/\\b(only|must|should|shouldn't|don't|do not|never|always|keep|ensure|instead of|without|except|exactly|s[oó]lo|solamente|no\\s+(?:toques?|rompas?|cambies?)|aseg[uú]rate|sin\\s+(?:tocar|romper)|apenas|n[aã]o\\s+(?:toque|quebre)|sem\\s+(?:tocar|quebrar)|\\d+(px|ms|s|%|\\s+rows?|\\s+chunks?))\\b/i.test(t),
+    why:/\\b(so that|because|in order to|for the|so it|so we|so i|to prevent|to avoid|para\\s+que|el\\s+objetivo\\s+es|porque|para\\s+evitar|o\\s+objetivo\\s+[eé])\\b/i.test(t),
+    check:/\\b(pytest|unittest|jest|vitest|phpunit|php\\s+-l|composer\\s+test|npm test|npm run|ruff|mypy|tsc|curl|run (the )?(tests?|suite|build|lint|checks?)|verify|confirm|corre\\s+(?:los\\s+)?tests?|verifica|confirma|rode\\s+os\\s+testes)\\b/i.test(t)
   }};
   var n=0;
   card.querySelectorAll('.dl').forEach(function(el){{
