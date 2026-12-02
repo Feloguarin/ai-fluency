@@ -534,6 +534,47 @@ class TestAnalysisProvenance(unittest.TestCase):
         self.assertNotIn("analyzed against the AI Fluency framework", html)
         self.assertIn("Deterministic report only", html)
 
+    def test_evidence_binding_allows_active_session_append(self):
+        ev = self._evidence_for(self.tmp)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("now render the final report") + "\n")
+            fh.write(user_text("thanks, open it for me") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertIn("analyzed against the AI Fluency framework", html)
+        self.assertIn("UNIQUE-VERDICT-TOKEN", html)
+
+    def test_evidence_binding_rejects_foreign_even_when_current_has_more_prompts(self):
+        other = tempfile.mkdtemp()
+        write_session(other, "s.jsonl", [user_text("completely unrelated prompt from another user")])
+        foreign_ev = self._evidence_for(other)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("one more prompt in my session") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=foreign_ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
+    def test_evidence_binding_rejects_excessive_drift(self):
+        ev = self._evidence_for(self.tmp)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            for i in range(30):
+                fh.write(user_text(f"much later prompt number {i}") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
+    def test_evidence_binding_rejects_cross_source_even_on_additive_growth(self):
+        ev = self._evidence_for(self.tmp)
+        with open(ev, encoding="utf-8") as fh:
+            ev_data = json.load(fh)
+        ev_data["source"] = "codex"
+        with open(ev, "w", encoding="utf-8") as fh:
+            json.dump(ev_data, fh)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("active session follow up") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
 
 class TestNoTemplateMisframing(unittest.TestCase):
     """The deterministic report's generic teaching examples must be labeled as generic,
@@ -1559,6 +1600,152 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
                     os.environ["CLAUDE_PROJECTS_DIR"] = old_env
             self.assertTrue(os.path.exists(os.path.join(arch, "insight_history.json")))
             self.assertEqual(glob.glob(os.path.join(arch, "*.jsonl")), [])
+
+
+class TestWindowsConsoleEncoding(unittest.TestCase):
+    def test_cp1252_stdout_does_not_crash_and_strips_unencodable_emoji(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "s.jsonl", [
+                user_text("Fix the auth bug in auth.py without changing the public API"),
+            ])
+            out = os.path.join(td, "r.html")
+            buf = io.BytesIO()
+            old_out = sys.stdout
+            sys.stdout = io.TextIOWrapper(buf, encoding="cp1252", errors="strict")
+            try:
+                rc = insight.main([td, "--no-open", "-o", out])
+                sys.stdout.flush()
+                printed = buf.getvalue().decode("cp1252")
+            finally:
+                sys.stdout = old_out
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.exists(out))
+            self.assertIn("AI Fluency Score:", printed)
+            self.assertIn("Archetype:", printed)
+            self.assertNotIn("Archetype: ?", printed)
+
+    def test_utf8_stdout_preserves_archetype_emoji(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "s.jsonl", [
+                user_text("Fix the auth bug in auth.py without changing the public API"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            buf = io.BytesIO()
+            old_out = sys.stdout
+            sys.stdout = io.TextIOWrapper(buf, encoding="utf-8", errors="strict")
+            try:
+                summary = insight.terminal_summary(corpus, result)
+            finally:
+                sys.stdout = old_out
+            emoji = insight.PROTOTYPES[result["archetype"]["primary"]]["emoji"]
+            self.assertIn(emoji, summary)
+
+
+class TestMultilingualAndVerificationFixes(unittest.TestCase):
+    def test_spanish_direction_and_no_false_corrections(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "es.jsonl", [
+                user_text("haz el fix con cuidado, no rompas nada"),
+                assistant_tool("Edit", file_path="/p/a.py"),
+                user_text("no toques el resto, solo el nodo code"),
+                assistant_tool("Edit", file_path="/p/b.py"),
+                user_text("el objetivo es que no se rompa la cotizacion"),
+                assistant_tool("Edit", file_path="/p/c.py"),
+                user_text("asegurate de no tocar el pool de sesiones"),
+                assistant_tool("Edit", file_path="/p/d.py"),
+                user_text("mergea solo si el build pasa, porque si no se cae el deploy"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            d = result["detail"]["Direction"]
+            it = result["detail"]["Iteration"]
+            self.assertGreaterEqual(d["constraint_rate"], 0.8)
+            self.assertGreaterEqual(d["intent_rate"], 0.4)
+            self.assertEqual(it["corrections"], 0)
+            self.assertEqual(d["front_loading"], 1.0)
+
+    def test_spanish_false_positive_guards_and_real_corrections(self):
+        self.assertTrue(insight._is_action_prompt("ok haz el cambio"))
+        self.assertFalse(insight._has_constraint("ok haz el cambio"))
+        self.assertFalse(insight._has_intent("ok haz el cambio"))
+        self.assertFalse(insight._has_constraint("solo una duda"))
+        self.assertFalse(insight._has_intent("recuérdame porque queremos ver esto"))
+        self.assertFalse(insight._has_intent("¿porque falla esto?"))
+
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "es_corr.jsonl", [
+                user_text("actualiza auth.py con cuidado"),
+                assistant_tool("Edit", file_path="/p/auth.py"),
+                user_text("no, eso esta mal, revierte el cambio"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            self.assertEqual(result["detail"]["Iteration"]["corrections"], 1)
+
+    def test_portuguese_direction_cues(self):
+        p = "atualize auth.py sem quebrar a API para que o deploy nao falhe"
+        self.assertTrue(insight._is_action_prompt(p))
+        self.assertTrue(insight.ARTIFACT_RE.search(p))
+        self.assertTrue(insight._has_constraint(p))
+        self.assertTrue(insight._has_intent(p))
+
+    def test_php_and_docker_run_verify_commands(self):
+        cmds = [
+            "phpunit",
+            "php -l foo.php",
+            "php test.php",
+            "composer test",
+            "php artisan test",
+            "docker run --rm php:8.2-cli php test.php",
+        ]
+        events = []
+        for i, cmd in enumerate(cmds):
+            events.append(user_text(f"update file_{i}.php"))
+            events.append(assistant_tool("Edit", file_path=f"/p/file_{i}.php"))
+            events.append(assistant_tool("Bash", command=cmd))
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "php.jsonl", events)
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            v = result["detail"]["Verification"]
+            self.assertEqual(v["episodes"], len(cmds))
+            self.assertEqual(v["verified"], len(cmds))
+            self.assertEqual(v["rate"], 1.0)
+
+    def test_human_in_the_loop_verification_prompts(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_session(td, "hitl.jsonl", [
+                user_text("fix api.php"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("21 passed, 0 failed"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text('here\'s the response: {"ok": true}'),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("ya lo corrí y pasó todo"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("corre los tests y verifica"),
+                assistant_tool("Edit", file_path="/p/api.php"),
+                user_text("ok gracias"),
+            ])
+            corpus = insight.parse(insight.discover_files(td))
+            result = insight.analyze(corpus)
+            v = result["detail"]["Verification"]
+            self.assertEqual(v["episodes"], 5)
+            self.assertEqual(v["verified"], 4)
+
+    def test_pasted_slack_thread_is_filtered_while_normal_prompt_kept(self):
+        slack = (
+            "Alice [10:42]\n"
+            "Hey can we check this\xa0bug in prod?\n"
+            "Bob [10:43]\n"
+            "Sure, looking at logs\xa0now\n"
+            "Alice [10:44]\n"
+            "Thanks"
+        )
+        normal = "fix the [10:42] timeout error in auth.py without changing the return type"
+        self.assertTrue(insight._looks_injected(slack))
+        self.assertFalse(insight._looks_injected(normal))
 
 
 if __name__ == "__main__":
