@@ -2953,12 +2953,25 @@ def _project_label(name):
     return s
 
 
+def _safe_terminal_label(a):
+    label = a["label"]
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        label.encode(enc)
+        return label
+    except (UnicodeEncodeError, LookupError):
+        emoji = (PROTOTYPES.get(a.get("primary")) or {}).get("emoji") or ""
+        if emoji and label.startswith(emoji):
+            return label[len(emoji):].lstrip()
+        return label.encode(enc, errors="replace").decode(enc, errors="replace")
+
+
 def terminal_summary(corpus, result, source=None):
     a = result["archetype"]
     lines = [
         "",
         f"  AI Fluency Score: {result['overall']}/100  ({result['band']})",
-        f"  Archetype: {a['label']}",
+        f"  Archetype: {_safe_terminal_label(a)}",
         f"  Based on {len(corpus.real_prompts)} real prompts across {len(corpus.projects)} projects, "
         f"{corpus.files} sessions ({corpus.total_bytes/1e6:.1f} MB).",
     ]
@@ -4060,7 +4073,18 @@ def _run_all_sources(args):
     return 0
 
 
+def _configure_stdio():
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            try:
+                reconfigure(errors="replace")
+            except (AttributeError, OSError, ValueError):
+                pass
+
+
 def main(argv=None):
+    _configure_stdio()
     ap = argparse.ArgumentParser(description="AI Fluency v2 — how skillfully you build with AI (one command, zero install).")
     ap.add_argument("path", nargs="?", help="transcript dir or .jsonl file (default: the source's standard location)")
     ap.add_argument("--source", default="auto", choices=["auto", "all"] + sorted(ADAPTERS),

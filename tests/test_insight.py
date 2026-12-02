@@ -1574,11 +1574,11 @@ class TestWindowsConsoleEncoding(unittest.TestCase):
             try:
                 rc = insight.main([td, "--no-open", "-o", out])
                 sys.stdout.flush()
+                printed = buf.getvalue().decode("cp1252")
             finally:
                 sys.stdout = old_out
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.exists(out))
-            printed = buf.getvalue().decode("cp1252")
             self.assertIn("AI Fluency Score:", printed)
             self.assertIn("Archetype:", printed)
             self.assertNotIn("Archetype: ?", printed)
