@@ -3860,10 +3860,44 @@ def _merge_archive(files, adapter, args):
     return merged, archive_info
 
 
-def _load_analysis(args, current_fp):
+def _evidence_matches_additive(ev_data, corpus, source=None):
+    """Accept bounded append-only growth from the active session between Step 1 and Step 3
+    while rejecting foreign, shrunk, cross-source, or stale evidence bundles."""
+    if not isinstance(ev_data, dict) or corpus is None:
+        return False
+    meta = ev_data.get("meta") or {}
+    if not meta.get("run_fingerprint"):
+        return False
+    ev_source = ev_data.get("source")
+    if ev_source and source and ev_source != source:
+        return False
+    ev_n = meta.get("real_prompts")
+    cur_n = len(corpus.real_prompts)
+    if not isinstance(ev_n, int) or ev_n <= 0:
+        return False
+    delta = cur_n - ev_n
+    if delta <= 0 or delta > max(25, int(ev_n * 0.05)):
+        return False
+    samples = (ev_data.get("behavior") or {}).get("sample_prompts")
+    if not isinstance(samples, list) or not samples:
+        return False
+    cur_texts = {_scrub_paths(p["text"][:600]) for p in corpus.real_prompts}
+    cur_tagged = {(p.get("source"), _scrub_paths(p["text"][:600])) for p in corpus.real_prompts}
+    for s in samples:
+        if not isinstance(s, dict) or not s.get("text"):
+            return False
+        if s.get("source"):
+            if (s["source"], s["text"]) not in cur_tagged:
+                return False
+        elif s["text"] not in cur_texts:
+            return False
+    return True
+
+
+def _load_analysis(args, current_fp, corpus=None, source=None):
     """Load + provenance-gate an --analysis file. Returns (analysis, note, error_rc);
     error_rc is non-zero only when the file itself is unreadable. Shared by the
-    single-source and combined paths — the fingerprint math is identical."""
+    single-source and combined paths - the fingerprint math is identical."""
     if not args.analysis:
         return None, None, 0
     try:
@@ -3881,16 +3915,18 @@ def _load_analysis(args, current_fp):
               "rendering the deterministic report only.", file=sys.stderr)
         return None, "the AI skill-map stage returned no usable output", 0
     if args.analysis_evidence:
-        # Deterministic provenance gate: the analysis is valid for this run only if the
-        # evidence it was built from fingerprints to THIS run's data. insight.py wrote
-        # that fingerprint, so this check never depends on the model copying anything.
-        evidence_fp = None
+        # Deterministic provenance gate: the analysis is valid for this run if its evidence
+        # fingerprints to THIS run's data, or reflects bounded append-only growth from the
+        # active session between Step 1 and Step 3.
+        ev_data = None
         try:
             with open(os.path.expanduser(args.analysis_evidence), encoding="utf-8") as f:
-                evidence_fp = (json.load(f).get("meta") or {}).get("run_fingerprint")
+                ev_data = json.load(f)
         except (OSError, json.JSONDecodeError):
-            evidence_fp = None
-        if evidence_fp != current_fp:
+            ev_data = None
+        evidence_fp = ((ev_data.get("meta") or {}).get("run_fingerprint")
+                       if isinstance(ev_data, dict) else None)
+        if evidence_fp != current_fp and not _evidence_matches_additive(ev_data, corpus, source):
             print(f"  Note: the --analysis does not match this run (its evidence fingerprint "
                   f"{evidence_fp} != {current_fp}). Ignoring it so it can't leak into this "
                   f"report; rendering the deterministic report only.", file=sys.stderr)
@@ -4005,7 +4041,9 @@ def _run_all_sources(args):
     caps_union = {k: any(e["caps"].get(k, True) for e in entries)
                   for k in ("prompts", "edits", "verify", "reads", "delegation")}
 
-    analysis, analysis_note, rc = _load_analysis(args, result.get("fingerprint"))
+    analysis, analysis_note, rc = _load_analysis(
+        args, result.get("fingerprint"), corpus=merged, source="combined"
+    )
     if rc:
         return rc
 
@@ -4164,7 +4202,9 @@ def main(argv=None):
             if not args.quiet:
                 print(f"  Evidence: {ep}", file=sys.stderr)
 
-    analysis, analysis_note, rc = _load_analysis(args, result.get("fingerprint"))
+    analysis, analysis_note, rc = _load_analysis(
+        args, result.get("fingerprint"), corpus=corpus, source=adapter.name
+    )
     if rc:
         return rc
 
