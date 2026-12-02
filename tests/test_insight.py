@@ -534,6 +534,47 @@ class TestAnalysisProvenance(unittest.TestCase):
         self.assertNotIn("analyzed against the AI Fluency framework", html)
         self.assertIn("Deterministic report only", html)
 
+    def test_evidence_binding_allows_active_session_append(self):
+        ev = self._evidence_for(self.tmp)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("now render the final report") + "\n")
+            fh.write(user_text("thanks, open it for me") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertIn("analyzed against the AI Fluency framework", html)
+        self.assertIn("UNIQUE-VERDICT-TOKEN", html)
+
+    def test_evidence_binding_rejects_foreign_even_when_current_has_more_prompts(self):
+        other = tempfile.mkdtemp()
+        write_session(other, "s.jsonl", [user_text("completely unrelated prompt from another user")])
+        foreign_ev = self._evidence_for(other)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("one more prompt in my session") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=foreign_ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
+    def test_evidence_binding_rejects_excessive_drift(self):
+        ev = self._evidence_for(self.tmp)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            for i in range(30):
+                fh.write(user_text(f"much later prompt number {i}") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
+    def test_evidence_binding_rejects_cross_source_even_on_additive_growth(self):
+        ev = self._evidence_for(self.tmp)
+        with open(ev, encoding="utf-8") as fh:
+            ev_data = json.load(fh)
+        ev_data["source"] = "codex"
+        with open(ev, "w", encoding="utf-8") as fh:
+            json.dump(ev_data, fh)
+        with open(os.path.join(self.tmp, "s.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(user_text("active session follow up") + "\n")
+        html = self._run(self._write(self._analysis()), evidence=ev)
+        self.assertNotIn("UNIQUE-VERDICT-TOKEN", html)
+        self.assertIn("Deterministic report only", html)
+
 
 class TestNoTemplateMisframing(unittest.TestCase):
     """The deterministic report's generic teaching examples must be labeled as generic,
