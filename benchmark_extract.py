@@ -1197,6 +1197,85 @@ def discover_sources(source="auto", explicit_path=None):
     return out
 
 
+def _extract_adapter_sessions(path, adapter):
+    """Generic fallback extractor using any insight.ADAPTERS adapter's iter_events stream
+    (automatically covers Google Antigravity, Vercel fx, and any future adapters)."""
+    sessions = []
+    cur = None
+    last_ts = None
+
+    def _flush(s):
+        if s and s["events"]:
+            sessions.append(s)
+
+    for ev in adapter.iter_events(path):
+        role = ev.get("role")
+        if role == "session":
+            _flush(cur)
+            cur = {
+                "source": adapter.name,
+                "session_id": ev.get("session_id") or os.path.splitext(os.path.basename(path))[0],
+                "project": _clean_project_name(ev.get("project") or adapter.name),
+                "cwd_raw": None,
+                "models": [],
+                "tokens": {},
+                "signals": {},
+                "events": [],
+            }
+            last_ts = None
+            continue
+        if cur is None:
+            cur = {
+                "source": adapter.name,
+                "session_id": os.path.splitext(os.path.basename(path))[0],
+                "project": adapter.name,
+                "cwd_raw": None,
+                "models": [],
+                "tokens": {},
+                "signals": {},
+                "events": [],
+            }
+        if role == "ts":
+            ts = _parse_ts_any(ev.get("ts"))
+            if ts is not None:
+                last_ts = ts
+                cur["events"].append({"kind": "ts", "ts": ts})
+            continue
+        if role == "user":
+            text = (ev.get("text") or "").strip()
+            if _CONTEXT_RESET_RE.match(text):
+                cur["signals"]["context_resets"] = cur["signals"].get("context_resets", 0) + 1
+                cur["events"].append({"kind": "context_reset", "ts": last_ts, "cmd": text.split()[0].lower()})
+            elif text:
+                cur["events"].append({"kind": "prompt", "ts": last_ts, "text": text})
+            continue
+        if role == "tool":
+            name = (ev.get("name") or "unknown").lower()
+            meta = ev.get("meta") if isinstance(ev.get("meta"), dict) else {}
+            fpath = ev.get("file")
+            cur["events"].append({
+                "kind": "tool_use",
+                "ts": last_ts,
+                "tool_id": None,
+                "name": name,
+                "raw_name": ev.get("name") or name,
+                "file_raw": fpath,
+                "file": insight._normalize_path(fpath),
+                "cmd": ev.get("cmd"),
+                "edits": [],
+                "delegation": (name in insight.DELEGATION_TOOLS or bool(meta.get("background"))),
+            })
+            continue
+        if role == "signal":
+            sname = ev.get("name", "signal")
+            val = int(ev.get("value", 1) or 0)
+            cur["signals"][sname] = cur["signals"].get(sname, 0) + val
+            if sname in ("permission_denials", "tool_rejections"):
+                cur["events"].append({"kind": "veto", "ts": last_ts, "count": val})
+    _flush(cur)
+    return sessions
+
+
 def extract_raw_sessions(source="auto", explicit_path=None):
     """Extract raw enriched session dicts across discovered sources."""
     discovered = discover_sources(source=source, explicit_path=explicit_path)
@@ -1215,6 +1294,11 @@ def extract_raw_sessions(source="auto", explicit_path=None):
         elif src_name == "cursor":
             for fp in files:
                 sessions.extend(_extract_cursor_sessions(fp))
+        else:
+            ad = insight.get_adapter(src_name)
+            if ad is not None:
+                for fp in files:
+                    sessions.extend(_extract_adapter_sessions(fp, ad))
     return sessions
 
 

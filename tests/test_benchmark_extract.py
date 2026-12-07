@@ -587,6 +587,39 @@ class TestRealWorldRegressionsAndPrivacy(unittest.TestCase):
             self.assertIsNone(anon["tool_outcomes"][0]["cmd"])
             self.assertTrue(anon["summary"]["anonymized"])
 
+    def test_generic_adapter_fallback_supports_antigravity_and_fx(self):
+        """Any adapter registered in insight.ADAPTERS (such as antigravity or fx) must be
+        extracted automatically via _extract_adapter_sessions."""
+        import insight
+        from unittest import mock
+
+        class _FakeAdapter:
+            name = "antigravity"
+            archive_enabled = False
+
+            @staticmethod
+            def discover(p):
+                return [p]
+
+            @staticmethod
+            def iter_events(path):
+                yield {"role": "session", "project": "demo-app", "session_id": "ag-1"}
+                yield {"role": "ts", "ts": "2026-06-06T10:00:00Z"}
+                yield {"role": "user", "text": "fix parser.py and keep tests passing"}
+                yield {"role": "ts", "ts": "2026-06-06T10:00:15Z"}
+                yield {"role": "tool", "name": "edit", "file": "/tmp/demo-app/parser.py", "cmd": None, "meta": {}}
+                yield {"role": "tool", "name": "bash", "file": None, "cmd": "pytest -q", "meta": {}}
+
+        with mock.patch.dict(insight.ADAPTERS, {"antigravity": _FakeAdapter}, clear=False):
+            bundle = be.build_benchmark_extract(source="antigravity", explicit_path="/tmp/fake.pb", use_git=False)
+        self.assertEqual(bundle["summary"]["sources"], ["antigravity"])
+        self.assertEqual(bundle["summary"]["episodes"], 1)
+        ep = bundle["episodes"][0]
+        self.assertEqual(ep["source"], "antigravity")
+        self.assertEqual(ep["work_track"], "build_code")
+        self.assertEqual(ep["edit_events"], 1)
+        self.assertEqual(ep["verify_attempts"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
