@@ -1781,7 +1781,10 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "verify_passes": verify_passes,
         "verify_failures": verify_failures,
         "verify_unknown": verify_unknown,
-        "verify_pass_rate": round(verify_passes / verify_attempts, 4) if verify_attempts else None,
+        "verify_pass_rate": (
+            round(verify_passes / (verify_passes + verify_failures), 4)
+            if (verify_passes + verify_failures) else None
+        ),
         "tests_passed": tests_passed,
         "tests_failed": tests_failed,
         "tests_skipped": tests_skipped,
@@ -2175,7 +2178,10 @@ def build_benchmark_extract(
         "verify_attempts": total_verify_att,
         "verify_passes": total_verify_pass,
         "verify_failures": total_verify_fail,
-        "verify_pass_rate": round(total_verify_pass / total_verify_att, 4) if total_verify_att else None,
+        "verify_pass_rate": (
+            round(total_verify_pass / (total_verify_pass + total_verify_fail), 4)
+            if (total_verify_pass + total_verify_fail) else None
+        ),
         "tests_passed_total": sum(e["tests_passed"] for e in episodes_out),
         "tests_failed_total": sum(e["tests_failed"] for e in episodes_out),
         "ended_with_verify_pass_episodes": sum(1 for e in episodes_out if e["ended_with_verify_pass"]),

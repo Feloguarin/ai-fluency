@@ -167,10 +167,12 @@ def _summarize_group(eps):
     with_constraints = sum(1 for e in eps if float(e.get("constraint_rate") or 0.0) > 0)
     with_intent = sum(1 for e in eps if float(e.get("intent_rate") or 0.0) > 0)
 
-    # Code-specific metrics (computed ONLY over episodes with verification/edits/git)
+    # Code-specific metrics (computed ONLY over episodes with known verification outcomes/edits/git)
     ver_att = sum(int(e.get("verify_attempts") or 0) for e in eps)
     ver_pass = sum(int(e.get("verify_passes") or 0) for e in eps)
-    ver_eps = [e for e in eps if int(e.get("verify_attempts") or 0) > 0]
+    ver_fail = sum(int(e.get("verify_failures") or 0) for e in eps)
+    ver_known = ver_pass + ver_fail
+    ver_eps = [e for e in eps if (int(e.get("verify_passes") or 0) + int(e.get("verify_failures") or 0)) > 0]
     ended_pass = sum(1 for e in ver_eps if e.get("ended_with_verify_pass"))
     edited_eps = [e for e in eps if int(e.get("total_edits") or 0) > 0]
     thrash_eps = sum(1 for e in edited_eps if int(e.get("thrash_files_count") or 0) > 0)
@@ -209,7 +211,7 @@ def _summarize_group(eps):
         "concise_resolution_rate": _rate(concise_clean, n),
         "deliverable_rate": _rate(len(edited_eps), n),
         "verify_attempts": ver_att,
-        "verify_pass_rate": _rate(ver_pass, ver_att),
+        "verify_pass_rate": _rate(ver_pass, ver_known),
         "ended_with_verify_pass_rate": _rate(ended_pass, len(ver_eps)),
         "thrash_episode_rate": _rate(thrash_eps, len(edited_eps)),
         "rubber_stamp_episode_rate": _rate(rubber_eps, len(edited_eps)),

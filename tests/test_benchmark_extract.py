@@ -619,6 +619,7 @@ class TestRealWorldRegressionsAndPrivacy(unittest.TestCase):
         self.assertEqual(ep["work_track"], "build_code")
         self.assertEqual(ep["edit_events"], 1)
         self.assertEqual(ep["verify_attempts"], 1)
+        self.assertIsNone(ep["verify_pass_rate"])  # unknown exit status must not report 0%
 
 
 if __name__ == "__main__":
