@@ -1,6 +1,6 @@
 ---
 name: ai-fluency
-description: Analyze how the developer collaborates with AI coding agents (Claude Code, Cowork, Codex/ChatGPT app, Cursor — combined into ONE score and ONE profile) and produce an "AI fluency" skill map — the four AI-fluency competencies (Delegation, Description, Discernment, Diligence), the five measured dimensions, per-tool sub-scores, and practical growth moves that rewrite the user's own prompts. Use when the user asks to analyze their Claude Code / Cursor / Codex usage, AI fluency, builder profile, prompting style, or "how do I use Claude / AI", or runs /ai-fluency.
+description: Analyze how the developer collaborates with AI coding agents (Claude Code, Cowork, Codex/ChatGPT app, Cursor, Antigravity, Vercel fx — combined into ONE score and ONE profile) and produce an "AI fluency" skill map — the four AI-fluency competencies (Delegation, Description, Discernment, Diligence), the five measured dimensions, per-tool sub-scores, and practical growth moves that rewrite the user's own prompts. Use when the user asks to analyze their Claude Code / Cursor / Codex / Antigravity / Vercel fx usage, AI fluency, builder profile, prompting style, or "how do I use Claude / AI", or runs /ai-fluency.
 argument-hint: "[PATH | --no-open]"
 allowed-tools: Bash(python3 *), Read, Write, Workflow
 ---
@@ -10,7 +10,7 @@ allowed-tools: Bash(python3 *), Read, Write, Workflow
 You produce a reliable AI-fluency **skill map** for this developer from their real
 coding-agent transcripts — **every tool on the machine, combined into one score and one
 profile**: Claude Code, Cowork (Claude desktop), Codex (incl. the ChatGPT desktop app),
-and Cursor. One run, three parts:
+Cursor, Google Antigravity, and Vercel `fx`. One run, three parts:
 
 1. **Measure (deterministic).** `insight.py --source all` parses every source,
    de-contaminates and scrubs them, and computes the numbers — rate-based,

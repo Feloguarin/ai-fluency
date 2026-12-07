@@ -1,7 +1,7 @@
 export const meta = {
   name: 'ai-fluency',
   description: 'Two-model AI-fluency analysis: Sonnet 4.6 explores the evidence (single-tool or combined multi-source), Opus 4.8 writes one skill map + practical prompt rewrites grounded in the AI Fluency framework, then verifies it is evidence-grounded.',
-  whenToUse: 'Run by the /ai-fluency skill after insight.py emits the evidence bundle (combined across Claude Code / Cowork / Codex / Cursor by default). Args: {evidence, framework} absolute paths.',
+  whenToUse: 'Run by the /ai-fluency skill after insight.py emits the evidence bundle (combined across Claude Code / Cowork / Codex / Cursor / Antigravity / Vercel fx by default). Args: {evidence, framework} absolute paths.',
   phases: [
     { title: 'Explore', detail: 'Sonnet 4.6 — one explorer per 4D competency' },
     { title: 'Analyze', detail: 'Opus 4.8 — skill map grounded in the framework' },

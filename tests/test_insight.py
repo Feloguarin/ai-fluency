@@ -5,6 +5,7 @@ Focus: the accuracy guarantees that v1 violated — prompt de-contamination,
 rate-based scoring that can't be inflated by volume, gap-capped active time,
 and confidence shrinkage of thin signals. Pure stdlib unittest.
 """
+import base64
 import contextlib
 import glob
 import io
@@ -1176,12 +1177,15 @@ class TestCombinedAnalysis(unittest.TestCase):
                             message={"role": "user", "content": "summarize the sprint board"})])
             old_env = os.environ.get("CLAUDE_PROJECTS_DIR")
             saved = (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
-                     insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES)
+                     insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                     insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS)
             os.environ["CLAUDE_PROJECTS_DIR"] = ccdir
             insight._DESKTOP_ROOT = desktop_root
             insight._CODEX_ROOTS = [os.path.join(td, "no-codex")]
             insight._CURSOR_GLOBAL = os.path.join(td, "no-cursor", "state.vscdb")
             insight._CURSOR_WORKSPACES = os.path.join(td, "no-cursor-ws")
+            insight._ANTIGRAVITY_ROOTS = [os.path.join(td, "no-ag")]
+            insight._FX_ROOTS = [os.path.join(td, "no-fx")]
             try:
                 out = os.path.join(td, "combined.html")
                 ev = os.path.join(td, "ev.json")
@@ -1210,7 +1214,8 @@ class TestCombinedAnalysis(unittest.TestCase):
                 else:
                     os.environ["CLAUDE_PROJECTS_DIR"] = old_env
                 (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
-                 insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES) = saved
+                 insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                 insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS) = saved
 
 
 class TestClaudeCodeGolden(unittest.TestCase):
@@ -1451,12 +1456,15 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
             arch_dir = os.path.join(td, "arch")
             old_env = os.environ.get("CLAUDE_PROJECTS_DIR")
             saved = (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
-                     insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES)
+                     insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                     insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS)
             os.environ["CLAUDE_PROJECTS_DIR"] = os.path.join(td, "cc")
             insight._DESKTOP_ROOT = desktop_root
             insight._CODEX_ROOTS = [os.path.join(td, "no-codex")]
             insight._CURSOR_GLOBAL = os.path.join(td, "no-cursor", "state.vscdb")
             insight._CURSOR_WORKSPACES = os.path.join(td, "no-cursor-ws")
+            insight._ANTIGRAVITY_ROOTS = [os.path.join(td, "no-ag")]
+            insight._FX_ROOTS = [os.path.join(td, "no-fx")]
             try:
                 out = os.path.join(td, "combined.html")
                 evp = os.path.join(td, "ev.json")
@@ -1482,7 +1490,8 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
                 else:
                     os.environ["CLAUDE_PROJECTS_DIR"] = old_env
                 (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
-                 insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES) = saved
+                 insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                 insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS) = saved
 
     def test_cross_platform_discovery_and_methodology_note(self):
         # Default roots include Linux ~/.config paths alongside macOS; overridden roots stay isolated.
@@ -1746,6 +1755,376 @@ class TestMultilingualAndVerificationFixes(unittest.TestCase):
         normal = "fix the [10:42] timeout error in auth.py without changing the return type"
         self.assertTrue(insight._looks_injected(slack))
         self.assertFalse(insight._looks_injected(normal))
+
+
+def _ag_step(step_index, typ, source="USER_EXPLICIT", ts="2026-09-01T10:00:00.000Z", **kw):
+    rec = {"step_index": step_index, "type": typ, "source": source, "created_at": ts}
+    rec.update(kw)
+    return json.dumps(rec)
+
+
+def _write_ag_transcript(root, conv_id, lines, full_lines=None):
+    log_dir = os.path.join(root, "brain", conv_id, ".system_generated", "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    tp = os.path.join(log_dir, "transcript.jsonl")
+    with open(tp, "w", encoding="utf-8") as fh:
+        for ln in lines:
+            fh.write((ln if isinstance(ln, str) else json.dumps(ln)) + "\n")
+    if full_lines is not None:
+        fp = os.path.join(log_dir, "transcript_full.jsonl")
+        with open(fp, "w", encoding="utf-8") as fh:
+            for ln in full_lines:
+                fh.write((ln if isinstance(ln, str) else json.dumps(ln)) + "\n")
+    return tp
+
+
+def _build_ag_summaries_db(root, rows, keep_wal_open=False):
+    import sqlite3 as sq
+    db = os.path.join(root, "conversation_summaries.db")
+    conn = sq.connect(db)
+    if keep_wal_open:
+        conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS conversation_summaries ("
+        "conversation_id TEXT PRIMARY KEY, title TEXT, workspace_uris TEXT, "
+        "parent_conversation_id TEXT, agent_name TEXT)"
+    )
+    for r in rows:
+        conn.execute(
+            "INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)",
+            (r["id"], r.get("title", ""), json.dumps(r.get("workspaces", [])),
+             r.get("parent"), r.get("agent")),
+        )
+    conn.commit()
+    if not keep_wal_open:
+        conn.close()
+        return db, None
+    return db, conn
+
+
+class TestAntigravityAdapter(unittest.TestCase):
+    """Google Antigravity adapter: XML unwrapping, per-value JSON-encoded args,
+    WAL-safe conversation_summaries.db join, subagent exclusion, and sibling deduplication."""
+
+    def test_parses_cli_and_desktop_with_wal_db_and_dedup(self):
+        with tempfile.TemporaryDirectory() as td:
+            cli_root = os.path.join(td, "antigravity-cli")
+            desk_root = os.path.join(td, "antigravity")
+            os.makedirs(cli_root, exist_ok=True)
+            os.makedirs(desk_root, exist_ok=True)
+
+            # Duplicate conversation across sibling roots: desk_root has more steps (larger) -> wins.
+            _write_ag_transcript(cli_root, "conv-main", [
+                _ag_step(0, "USER_INPUT", content="<USER_REQUEST>\nstale copy\n</USER_REQUEST>"),
+            ])
+            _write_ag_transcript(
+                desk_root, "conv-main",
+                [
+                    _ag_step(0, "USER_INPUT", ts="2026-09-01T10:00:00Z",
+                             content="<USER_REQUEST>\nFix `auth.py` so login must only accept POST\n</USER_REQUEST>\n"
+                                     "<ADDITIONAL_METADATA>\nlocal time: 2026-09-01\n</ADDITIONAL_METADATA>\n"
+                                     "<USER_SETTINGS_CHANGE>\n`Model Selection` from Gemini to Opus.\n</USER_SETTINGS_CHANGE>"),
+                    _ag_step(1, "USER_INPUT", source="SYSTEM", ts="2026-09-01T10:00:05Z",
+                             content="Compacted system note"),
+                    _ag_step(2, "PLANNER_RESPONSE", source="MODEL", ts="2026-09-01T10:00:20Z",
+                             tool_calls=[
+                                 {"name": "view_file", "args": {"AbsolutePath": json.dumps("/Users/someone/Work/myapp/auth.py")}},
+                                 {"name": "replace_file_content", "args": {"TargetFile": json.dumps("/Users/someone/Work/myapp/auth.py")}},
+                                 {"name": "run_command", "args": {"CommandLine": json.dumps("pytest -q"), "IsDaemon": json.dumps(False)}},
+                                 {"name": "invoke_subagent", "args": {"Role": json.dumps("Reviewer")}},
+                                 {"name": "run_command", "args": {"CommandLine": json.dumps("npm run dev"), "IsDaemon": json.dumps(True)}},
+                             ]),
+                    _ag_step(3, "GENERIC", source="MODEL", ts="2026-09-01T10:00:40Z", content="1 passed"),
+                    _ag_step(4, "USER_INPUT", ts="2026-09-01T10:01:00Z",
+                             truncated_fields=["content"],
+                             content="<USER_REQUEST>\nclipped"),
+                    "{\"step_index\": 5, \"type\": \"CHECKPOINT\"",  # torn last line
+                ],
+                full_lines=[
+                    _ag_step(4, "USER_INPUT", ts="2026-09-01T10:01:00Z",
+                             content="<USER_REQUEST>\nno, keep GET returning 405 and add a test in `test_auth.py`\n</USER_REQUEST>"),
+                ],
+            )
+            # Child subagent conversation -> must be excluded via conversation_summaries.db
+            _write_ag_transcript(desk_root, "conv-child", [
+                _ag_step(0, "USER_INPUT", ts="2026-09-01T10:00:30Z",
+                         content="<USER_REQUEST>\nsubagent inner review prompt\n</USER_REQUEST>"),
+            ])
+            # Unrelated JSONL under root (e.g. history or Gemini file without step_index) -> ignored
+            with open(os.path.join(cli_root, "not_ag.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"display": "hello", "workspace": "/tmp/x"}) + "\n")
+
+            # Leave WAL open to prove WAL-safe reading of uncommitted workspace_uris & parent_conversation_id!
+            _, conn = _build_ag_summaries_db(desk_root, [
+                {"id": "conv-main", "workspaces": ["file:///Users/someone/Work/myapp"]},
+                {"id": "conv-child", "workspaces": ["file:///Users/someone/Work/myapp"], "parent": "conv-main"},
+            ], keep_wal_open=True)
+
+            saved = insight._ANTIGRAVITY_ROOTS
+            insight._ANTIGRAVITY_ROOTS = [cli_root, desk_root]
+            try:
+                self.assertTrue(insight.AntigravityAdapter.detect())
+                files = insight.AntigravityAdapter.discover(None)
+                self.assertEqual(len(files), 1)
+                self.assertIn(desk_root, files[0])
+
+                corpus = insight.parse(files, insight.AntigravityAdapter)
+                self.assertEqual(len(corpus.real_prompts), 2)
+                self.assertEqual(corpus.real_prompts[0]["text"], "Fix `auth.py` so login must only accept POST")
+                self.assertEqual(corpus.real_prompts[1]["text"], "no, keep GET returning 405 and add a test in `test_auth.py`")
+                self.assertEqual(corpus.filtered["meta-injected"], 1)
+                self.assertEqual(corpus.projects, {"myapp"})
+                self.assertEqual(corpus.tool_usage.get("read"), 1)
+                self.assertEqual(corpus.tool_usage.get("edit"), 1)
+                self.assertEqual(corpus.tool_usage.get("bash"), 2)
+                self.assertEqual(corpus.tool_usage.get("agent"), 1)
+                # invoke_subagent (1) + IsDaemon run_command (1) = 2 delegation events
+                self.assertEqual(corpus.delegation_events, 2)
+                self.assertAlmostEqual(corpus.active_seconds, 60.0, places=3)
+
+                result = insight.analyze(corpus, insight.AntigravityAdapter.capabilities)
+                self.assertEqual(result["na_dims"], [])
+                self.assertEqual(result["detail"]["Context"]["rate"], 1.0)
+                self.assertEqual(result["detail"]["Verification"]["rate"], 1.0)
+
+                cards, strength = insight.build_action_plan(corpus, result)
+                bundle = insight.build_evidence(corpus, result, cards, None,
+                                                source="antigravity",
+                                                capabilities=insight.AntigravityAdapter.capabilities)
+                self.assertNotIn("/Users/", json.dumps(bundle))
+                html = insight.build_html(corpus, result, cards, strength, source="antigravity")
+                self.assertIn("Antigravity", html)
+                self.assertIn('<b class="rf-name">AGENTS.md</b>', html)
+
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = insight.main(["--source", "antigravity", "--json", "--no-open"])
+                self.assertEqual(rc, 0)
+                payload = json.loads(buf.getvalue())
+                self.assertEqual(payload["source"], "antigravity")
+                self.assertEqual(payload["data_ingested"]["real_prompts"], 2)
+            finally:
+                insight._ANTIGRAVITY_ROOTS = saved
+                if conn is not None:
+                    conn.close()
+
+
+def _write_fx_schema4(sessions_root, sid, workspace_root, frames, children=None):
+    sdir = os.path.join(sessions_root, sid)
+    os.makedirs(sdir, exist_ok=True)
+    with open(os.path.join(sdir, "session.json"), "w", encoding="utf-8") as fh:
+        json.dump({
+            "schema_version": 4,
+            "id": sid,
+            "workspace_root": workspace_root,
+            "created_at_ms": 1787261000000,
+            "updated_at_ms": 1787261120000,
+        }, fh)
+    with open(os.path.join(sdir, "events.jsonl"), "w", encoding="utf-8") as fh:
+        for fr in frames:
+            fh.write((fr if isinstance(fr, str) else json.dumps(fr)) + "\n")
+    if children is not None:
+        cdir = os.path.join(sdir, "subagent")
+        os.makedirs(cdir, exist_ok=True)
+        with open(os.path.join(cdir, "children.json"), "w", encoding="utf-8") as fh:
+            json.dump(children, fh)
+    return os.path.join(sdir, "events.jsonl")
+
+
+def _fx_frame(seq, ts_ms, kind, payload):
+    return {"schema_version": 4, "seq": seq, "timestamp_ms": ts_ms, "event": {kind: payload}}
+
+
+class TestFxAdapter(unittest.TestCase):
+    """Vercel fx adapter: Schema 4 events.jsonl + Schema 3 checkpoint.json, durable base64 strings,
+    workspace-relative path grounding, reserved dir / subagent exclusion, and epoch-ms active time."""
+
+    def test_schema4_and_schema3_parsing_grounding_and_exclusions(self):
+        with tempfile.TemporaryDirectory() as td:
+            fx_sessions = os.path.join(td, ".fx", "sessions")
+            os.makedirs(fx_sessions, exist_ok=True)
+            ws = "/Users/someone/Work/fxproj"
+
+            b64_prompt = base64.b64encode(
+                "Update `src/app.py` so only admin users can export CSV".encode("utf-8")
+            ).decode("ascii")
+            _write_fx_schema4(
+                fx_sessions, "Fx4Main00001", ws,
+                frames=[
+                    _fx_frame(1, 1787261000000, "user",
+                              {"text": {"encoding": "base64", "data": b64_prompt}}),
+                    # Relative path on read_file vs absolute path on edit_file -> must ground!
+                    _fx_frame(2, 1787261015000, "tool_call",
+                              {"tool_name": "read_file", "arguments_json": json.dumps({"path": "src/app.py"})}),
+                    _fx_frame(3, 1787261030000, "tool_call",
+                              {"tool_name": "edit_file", "arguments_json": json.dumps({"path": "/Users/someone/Work/fxproj/src/app.py"})}),
+                    _fx_frame(4, 1787261045000, "tool_call",
+                              {"tool_name": "shell", "arguments_json": json.dumps({"action": "run", "command": "pytest -q"})}),
+                    _fx_frame(5, 1787261050000, "tool_call",
+                              {"tool_name": "shell", "arguments_json": json.dumps({"action": "interact", "session_id": "1", "chars": "\n"})}),
+                    _fx_frame(6, 1787261060000, "steering",
+                              {"text": "no, keep the legacy CSV header order intact"}),
+                    _fx_frame(7, 1787261070000, "tool_call",
+                              {"tool_name": "subagent", "arguments_json": json.dumps({"action": "message", "agent": "reviewer", "message": "check diff"})}),
+                    _fx_frame(8, 1787261075000, "tool_call",
+                              {"tool_name": "subagent", "arguments_json": json.dumps({"action": "deny", "agent": "reviewer", "message": "no writes"})}),
+                    "{\"schema_version\": 4, \"seq\": 9",  # torn trailing line
+                ],
+                children=["Fx4Child0001"],
+            )
+            # Child subagent session -> must be excluded
+            _write_fx_schema4(fx_sessions, "Fx4Child0001", ws, frames=[
+                _fx_frame(1, 1787261071000, "user", {"text": "subagent child prompt — exclude"}),
+            ])
+            # Reserved directories latest/ and v2/ -> must be excluded
+            _write_fx_schema4(fx_sessions, "latest", ws, frames=[
+                _fx_frame(1, 1787261000000, "user", {"text": "pointer dir prompt — exclude"}),
+            ])
+            _write_fx_schema4(fx_sessions, "v2", ws, frames=[
+                _fx_frame(1, 1787261000000, "user", {"text": "v2 store — exclude"}),
+            ])
+            # Schema 3 incomplete directory with authority.json (no checkpoint.json) -> skip!
+            stub_dir = os.path.join(fx_sessions, "1787260000000-stub")
+            os.makedirs(stub_dir, exist_ok=True)
+            with open(os.path.join(stub_dir, "session.json"), "w", encoding="utf-8") as fh:
+                json.dump({"schema_version": 3, "id": "stub", "workspace_root": ws}, fh)
+            with open(os.path.join(stub_dir, "authority.json"), "w", encoding="utf-8") as fh:
+                json.dump({}, fh)
+            with open(os.path.join(stub_dir, "events.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("{\"infra\": true}\n")
+
+            # Schema 3 complete checkpoint session
+            ckpt_dir = os.path.join(fx_sessions, "1787260500000-legacy")
+            os.makedirs(ckpt_dir, exist_ok=True)
+            with open(os.path.join(ckpt_dir, "session.json"), "w", encoding="utf-8") as fh:
+                json.dump({"schema_version": 3, "id": "1787260500000-legacy", "workspace_root": ws,
+                           "created_at_ms": 1787260500000, "updated_at_ms": 1787260560000}, fh)
+            with open(os.path.join(ckpt_dir, "checkpoint.json"), "w", encoding="utf-8") as fh:
+                json.dump({
+                    "schema_version": 1,
+                    "state": {
+                        "workspace_root": ws,
+                        "history": [
+                            {
+                                "kind": "assistant",
+                                "user": {"text": "Write `tests/test_app.py` and run pytest"},
+                                "execution": {
+                                    "tool_steps": [{
+                                        "tool_calls": [
+                                            {"id": "c1", "name": "write_file",
+                                             "arguments_json": json.dumps({"path": "tests/test_app.py"})},
+                                            {"id": "c2", "name": "run_command",
+                                             "arguments_json": json.dumps({"command": "pytest -q", "background": True})},
+                                        ],
+                                        "tool_results": [{"created_at_ms": 1787260530000}],
+                                    }],
+                                },
+                            },
+                        ],
+                    },
+                }, fh)
+
+            saved = insight._FX_ROOTS
+            insight._FX_ROOTS = [fx_sessions]
+            try:
+                self.assertTrue(insight.FxAdapter.detect())
+                files = insight.FxAdapter.discover(None)
+                self.assertEqual(len(files), 2)
+                corpus = insight.parse(files, insight.FxAdapter)
+                self.assertEqual(len(corpus.real_prompts), 3)
+                self.assertEqual(corpus.projects, {"fxproj"})
+                self.assertEqual(corpus.tool_usage.get("read"), 1)
+                self.assertEqual(corpus.tool_usage.get("edit"), 1)
+                self.assertEqual(corpus.tool_usage.get("write"), 1)
+                self.assertEqual(corpus.tool_usage.get("bash"), 2)
+                self.assertEqual(corpus.tool_usage.get("agent"), 1)
+                self.assertEqual(corpus.signals["permission_denials"], 1)
+                # 1 subagent(message) + 1 background run_command = 2
+                self.assertEqual(corpus.delegation_events, 2)
+                # Schema 4 (75s) + Schema 3 (60s) = 135s
+                self.assertAlmostEqual(corpus.active_seconds, 135.0, places=3)
+
+                result = insight.analyze(corpus, insight.FxAdapter.capabilities)
+                self.assertEqual(result["na_dims"], [])
+                # Relative read_file("src/app.py") grounded absolute edit_file -> 2/2 grounded!
+                self.assertEqual(result["detail"]["Context"]["rate"], 1.0)
+                self.assertEqual(result["detail"]["Verification"]["rate"], 1.0)
+
+                cards, strength = insight.build_action_plan(corpus, result)
+                bundle = insight.build_evidence(corpus, result, cards, None,
+                                                source="fx", capabilities=insight.FxAdapter.capabilities)
+                self.assertNotIn("/Users/", json.dumps(bundle))
+                html = insight.build_html(corpus, result, cards, strength, source="fx")
+                self.assertIn("Vercel fx", html)
+                self.assertIn('<b class="rf-name">AGENTS.md</b>', html)
+
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = insight.main(["--source", "fx", "--json", "--no-open"])
+                self.assertEqual(rc, 0)
+                payload = json.loads(buf.getvalue())
+                self.assertEqual(payload["source"], "fx")
+                self.assertEqual(payload["data_ingested"]["real_prompts"], 3)
+            finally:
+                insight._FX_ROOTS = saved
+
+    def test_combined_includes_antigravity_and_fx(self):
+        with tempfile.TemporaryDirectory() as td:
+            ccdir = os.path.join(td, "cc", "projA")
+            os.makedirs(ccdir, exist_ok=True)
+            write_session(ccdir, "sess-cc1.jsonl", [
+                user_text("fix `auth.py` so it only accepts POST", ts="2026-06-01T10:00:00Z"),
+                assistant_tool("Read", ts="2026-06-01T10:00:10Z", file_path="/tmp/a/auth.py"),
+                assistant_tool("Edit", ts="2026-06-01T10:00:20Z", file_path="/tmp/a/auth.py"),
+                assistant_tool("Bash", ts="2026-06-01T10:00:30Z", command="pytest -q"),
+            ])
+            ag_root = os.path.join(td, "ag")
+            _write_ag_transcript(ag_root, "conv-1", [
+                _ag_step(0, "USER_INPUT", ts="2026-09-01T10:00:00Z",
+                         content="<USER_REQUEST>\nadd `--json` output to `cli.py`\n</USER_REQUEST>"),
+                _ag_step(1, "PLANNER_RESPONSE", source="MODEL", ts="2026-09-01T10:00:20Z",
+                         tool_calls=[
+                             {"name": "view_file", "args": {"AbsolutePath": json.dumps("/tmp/cli.py")}},
+                             {"name": "replace_file_content", "args": {"TargetFile": json.dumps("/tmp/cli.py")}},
+                         ]),
+            ])
+            fx_sessions = os.path.join(td, "fx", "sessions")
+            _write_fx_schema4(fx_sessions, "Fx4Comb1", "/Users/someone/Work/fxapp", [
+                _fx_frame(1, 1787261000000, "user", {"text": "run `npm test` and fix any lint errors"}),
+                _fx_frame(2, 1787261015000, "tool_call",
+                          {"tool_name": "shell", "arguments_json": json.dumps({"action": "run", "command": "npm test"})}),
+            ])
+
+            old_env = os.environ.get("CLAUDE_PROJECTS_DIR")
+            saved = (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
+                     insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                     insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS)
+            os.environ["CLAUDE_PROJECTS_DIR"] = os.path.join(td, "cc")
+            insight._DESKTOP_ROOT = os.path.join(td, "no-desk")
+            insight._CODEX_ROOTS = [os.path.join(td, "no-codex")]
+            insight._CURSOR_GLOBAL = os.path.join(td, "no-cursor", "state.vscdb")
+            insight._CURSOR_WORKSPACES = os.path.join(td, "no-cursor-ws")
+            insight._ANTIGRAVITY_ROOTS = [ag_root]
+            insight._FX_ROOTS = [fx_sessions]
+            try:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = insight.main(["--source", "all", "--json", "--no-open", "--no-archive",
+                                       "--archive", os.path.join(td, "arch")])
+                self.assertEqual(rc, 0)
+                payload = json.loads(buf.getvalue())
+                self.assertEqual(payload["source"], "combined")
+                self.assertEqual({s["source"] for s in payload["sources"]},
+                                 {"claude-code", "antigravity", "fx"})
+                self.assertEqual(payload["data_ingested"]["real_prompts"], 3)
+            finally:
+                if old_env is None:
+                    os.environ.pop("CLAUDE_PROJECTS_DIR", None)
+                else:
+                    os.environ["CLAUDE_PROJECTS_DIR"] = old_env
+                (insight._DESKTOP_ROOT, insight._CODEX_ROOTS,
+                 insight._CURSOR_GLOBAL, insight._CURSOR_WORKSPACES,
+                 insight._ANTIGRAVITY_ROOTS, insight._FX_ROOTS) = saved
 
 
 if __name__ == "__main__":
