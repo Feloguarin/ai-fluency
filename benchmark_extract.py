@@ -1632,6 +1632,11 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         (anonymizer.file(f) for f in file_edit_counts.keys()) if anonymizer else file_edit_counts.keys()
     )
 
+    first_p = prompts[0] if prompts else ""
+    first_prompt_has_constraint = bool(first_p and insight._has_constraint(first_p))
+    first_prompt_has_artifact = bool(first_p and insight.ARTIFACT_RE.search(first_p))
+    first_prompt_has_intent = bool(first_p and insight._has_intent(first_p))
+
     record = {
         "episode_id": ep_id,
         "session_id": sid,
@@ -1650,6 +1655,10 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         ),
         "fast_rubber_stamps": rubber_stamps,
         "prompt_count": n_prompts,
+        "first_prompt_chars": len(first_p),
+        "first_prompt_has_constraint": first_prompt_has_constraint,
+        "first_prompt_has_artifact": first_prompt_has_artifact,
+        "first_prompt_has_intent": first_prompt_has_intent,
         "avg_prompt_chars": round(sum(prompt_lengths) / n_prompts, 1) if n_prompts else 0.0,
         "constraint_rate": round(brief_constraint / n_prompts, 4) if n_prompts else 0.0,
         "artifact_rate": round(brief_artifact / n_prompts, 4) if n_prompts else 0.0,

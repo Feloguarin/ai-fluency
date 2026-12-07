@@ -111,7 +111,7 @@ class TestBenchmarkAnalyze(unittest.TestCase):
                 rows.append({
                     "episode_id": f"c{i}::ep01", "session_id": f"c{i}", "source": "claude-code",
                     "project": "proj_a", "models": ["claude-opus-4-6"],
-                    "prompt_count": 2, "constraint_rate": 0.5, "intent_rate": 0.5,
+                    "prompt_count": 3, "constraint_rate": 0.5, "intent_rate": 0.5,
                     "correction_count": 0, "rewrite_cues": 0, "vetoes": 0,
                     "write_events": 1, "edit_events": 0, "total_edits": 1,
                     "source_grounded_writes": 1, "verify_attempts": 0, "verify_passes": 0, "verify_failures": 0,
@@ -120,7 +120,7 @@ class TestBenchmarkAnalyze(unittest.TestCase):
                 rows.append({
                     "episode_id": f"u{i}::ep01", "session_id": f"u{i}", "source": "claude-desktop",
                     "project": "proj_b", "models": ["claude-sonnet-4-6"],
-                    "prompt_count": 4, "constraint_rate": 0.0, "intent_rate": 0.0,
+                    "prompt_count": 3, "constraint_rate": 0.0, "intent_rate": 0.0,
                     "correction_count": 1, "rewrite_cues": 1, "vetoes": 0,
                     "write_events": 1, "edit_events": 0, "total_edits": 1,
                     "source_grounded_writes": 0, "verify_attempts": 0, "verify_passes": 0, "verify_failures": 0,
@@ -221,6 +221,49 @@ class TestBenchmarkAnalyze(unittest.TestCase):
         self.assertEqual(lifts["specific_fail_recovery"]["group_with"]["n"], 1)
         self.assertEqual(lifts["specific_fail_recovery"]["group_without"]["n"], 1)
         self.assertEqual(lifts["specific_fail_recovery"]["delta_percentage_points"], 100.0)
+
+    def test_turn1_signals_and_simpson_paradox_stratification(self):
+        # 1. Turn-2 corrective constraint must NOT set first_prompt_has_constraint=True
+        with tempfile.TemporaryDirectory() as td:
+            _write_jsonl(os.path.join(td, "proj", "s-turn2.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-01T10:00:00Z",
+                 "message": {"role": "user", "content": "update app.py"}},
+                {"type": "assistant", "timestamp": "2026-06-01T10:00:05Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "e1", "name": "Edit",
+                      "input": {"file_path": "/tmp/app.py", "old_string": "a=1", "new_string": "a=2"}}]}},
+                {"type": "user", "timestamp": "2026-06-01T10:00:20Z",
+                 "message": {"role": "user", "content": "no, fix app.py and never change public API signatures"}},
+            ])
+            bundle = be.build_benchmark_extract(source="claude-code", explicit_path=td, use_git=False)
+            ep = bundle["episodes"][0]
+            self.assertFalse(ep["first_prompt_has_constraint"])
+            self.assertGreater(ep["constraint_rate"], 0.0)  # Turn 2 had a constraint, not Turn 1
+
+        # 2. Simpson's Paradox: raw pooled rate is LOWER with constraints (55% vs 79%),
+        #    because hard tasks use constraints 90% of the time; within EACH tier,
+        #    constraints actually HELP (+20 pts in small, +20 pts in large).
+        eps = []
+        # Small tier: without constraints (n=18, 14/18=78% clean), with constraints (n=2, 2/2=100% clean)
+        for i in range(18):
+            eps.append({"work_track": "build_code", "complexity_tier": "small", "prompt_count": 2,
+                        "first_prompt_has_constraint": False, "correction_count": 0 if i < 14 else 1, "rewrite_cues": 0})
+        for i in range(2):
+            eps.append({"work_track": "build_code", "complexity_tier": "small", "prompt_count": 2,
+                        "first_prompt_has_constraint": True, "correction_count": 0, "rewrite_cues": 0})
+        # Large tier: without constraints (n=2, 0/2=0% clean), with constraints (n=18, 9/18=50% clean)
+        for i in range(2):
+            eps.append({"work_track": "build_code", "complexity_tier": "large", "prompt_count": 2,
+                        "first_prompt_has_constraint": False, "correction_count": 1, "rewrite_cues": 0})
+        for i in range(18):
+            eps.append({"work_track": "build_code", "complexity_tier": "large", "prompt_count": 2,
+                        "first_prompt_has_constraint": True, "correction_count": 0 if i < 9 else 1, "rewrite_cues": 0})
+
+        lifts = {lf["id"]: lf for lf in ba.compute_habit_lifts(eps, min_group_n=5)}
+        c_lift = lifts["constraints_reduce_rework"]
+        self.assertEqual(c_lift["strata_matched"], 2)
+        # Stratified delta must be POSITIVE (+36.1 pts), defeating Simpson's Paradox!
+        self.assertGreater(c_lift["delta_percentage_points"], 25.0)
 
 
 if __name__ == "__main__":
