@@ -231,81 +231,133 @@ def _two_proportion_z(k1, n1, k2, n2):
     return (p1 - p2) / denom
 
 
+def _has_turn1_constraint(ep):
+    if "first_prompt_has_constraint" in ep:
+        return bool(ep["first_prompt_has_constraint"])
+    return float(ep.get("constraint_rate") or 0.0) > 0.0
+
+
+def _has_turn1_intent(ep):
+    if "first_prompt_has_intent" in ep:
+        return bool(ep["first_prompt_has_intent"])
+    return float(ep.get("intent_rate") or 0.0) > 0.0
+
+
 def _habit_lift_test(name, question, group_a, group_b, outcome_fn, label_a, label_b, outcome_label, min_n=10):
-    na = len(group_a)
-    nb = len(group_b)
-    if na == 0 or nb == 0:
+    """Compare outcome rates within matching (work_track, complexity_tier) strata
+    using Mantel-Haenszel harmonic weights so task difficulty doesn't flip the sign."""
+    strata_a = defaultdict(list)
+    strata_b = defaultdict(list)
+    for e in group_a:
+        strata_a[(e.get("work_track") or "unknown", e.get("complexity_tier") or "small")].append(e)
+    for e in group_b:
+        strata_b[(e.get("work_track") or "unknown", e.get("complexity_tier") or "small")].append(e)
+
+    shared_keys = sorted(set(strata_a.keys()) & set(strata_b.keys()))
+    if not shared_keys:
         return None
-    ka = sum(1 for e in group_a if outcome_fn(e))
-    kb = sum(1 for e in group_b if outcome_fn(e))
-    ra = ka / na
-    rb = kb / nb
+
+    w_sum = 0.0
+    pa_w = 0.0
+    pb_w = 0.0
+    mh_num = 0.0
+    mh_var = 0.0
+    na_tot = nb_tot = ka_tot = kb_tot = 0
+
+    for key in shared_keys:
+        sa = strata_a[key]
+        sb = strata_b[key]
+        na = len(sa)
+        nb = len(sb)
+        ka = sum(1 for e in sa if outcome_fn(e))
+        kb = sum(1 for e in sb if outcome_fn(e))
+        nt = na + nb
+        kt = ka + kb
+        w = (na * nb) / nt
+        w_sum += w
+        pa_w += w * (ka / na)
+        pb_w += w * (kb / nb)
+        mh_num += ka - (na * kt / nt)
+        if nt > 1:
+            mh_var += (na * nb * kt * (nt - kt)) / (nt * nt * (nt - 1))
+        na_tot += na
+        nb_tot += nb
+        ka_tot += ka
+        kb_tot += kb
+
+    if w_sum <= 0:
+        return None
+
+    ra = pa_w / w_sum
+    rb = pb_w / w_sum
     diff_pts = round((ra - rb) * 100.0, 1)
-    z = _two_proportion_z(ka, na, kb, nb)
-    low_sample = (na < min_n or nb < min_n)
+    z = (mh_num / math.sqrt(mh_var)) if mh_var > 0 else 0.0
+    low_sample = (na_tot < min_n or nb_tot < min_n)
     return {
         "id": name,
         "question": question,
         "outcome": outcome_label,
-        "group_with": {"label": label_a, "n": na, "successes": ka, "rate": round(ra, 4)},
-        "group_without": {"label": label_b, "n": nb, "successes": kb, "rate": round(rb, 4)},
+        "stratified_by": "work_track + complexity_tier",
+        "strata_matched": len(shared_keys),
+        "group_with": {"label": label_a, "n": na_tot, "successes": ka_tot, "rate": round(ra, 4)},
+        "group_without": {"label": label_b, "n": nb_tot, "successes": kb_tot, "rate": round(rb, 4)},
         "delta_percentage_points": diff_pts,
-        "z_score": round(z, 2) if z is not None else None,
-        "significant": bool(not low_sample and z is not None and abs(z) >= 1.96),
+        "z_score": round(z, 2),
+        "significant": bool(not low_sample and abs(z) >= 1.96),
         "low_sample": low_sample,
     }
 
 
 def compute_habit_lifts(episodes, min_group_n=10):
-    """Test concrete habit -> outcome relationships across the dataset."""
+    """Test concrete Turn-1 / process habits -> outcomes within matching difficulty tiers."""
     lifts = []
     prompted = [e for e in episodes if int(e.get("prompt_count") or 0) >= 1]
     multi_turn = [e for e in prompted if int(e.get("prompt_count") or 0) >= 2]
     code_eps = [e for e in prompted if e.get("work_track") == "build_code"]
     know_eps = [e for e in prompted if e.get("work_track") in ("create_knowledge", "explore_personal")]
 
-    # 1. Constraints upfront -> fewer rework loops (multi-turn episodes where rework is possible)
+    # 1. Turn-1 constraints upfront -> fewer rework loops (multi-turn episodes, same difficulty)
     t1 = _habit_lift_test(
         "constraints_reduce_rework",
-        "In multi-turn tasks, do constraints upfront cut correction/rewrite loops?",
-        [e for e in multi_turn if float(e.get("constraint_rate") or 0.0) > 0],
-        [e for e in multi_turn if float(e.get("constraint_rate") or 0.0) == 0],
+        "In multi-turn tasks of equal difficulty, do Turn-1 constraints cut rework?",
+        [e for e in multi_turn if _has_turn1_constraint(e)],
+        [e for e in multi_turn if not _has_turn1_constraint(e)],
         lambda e: (int(e.get("correction_count") or 0) + int(e.get("rewrite_cues") or 0)) == 0,
-        "With constraints",
-        "No constraints",
-        "Zero-rework episode rate (2+ turns)",
+        "Turn-1 constraint",
+        "No Turn-1 constraint",
+        "Zero-rework episode rate (2+ turns, difficulty-adjusted)",
         min_n=min_group_n,
     )
     if t1:
         lifts.append(t1)
 
-    # 2. Careful post-edit review (>=15s) -> higher git HEAD survival / lower thrash (Build track)
+    # 2. Careful post-edit review (>=15s) -> lower thrash (Build track, same difficulty)
     reviewed_code = [e for e in code_eps if e.get("post_edit_review_median_s") is not None]
     t2 = _habit_lift_test(
         "review_time_reduces_thrash",
-        "Does pausing >=15s to review edits cut file thrashing in code tasks?",
+        "At the same code difficulty, does pausing >=15s to review cut file thrashing?",
         [e for e in reviewed_code if float(e["post_edit_review_median_s"]) >= 15.0],
         [e for e in reviewed_code if float(e["post_edit_review_median_s"]) < 15.0],
         lambda e: int(e.get("thrash_files_count") or 0) == 0,
         "Review >=15s",
         "Quick <15s",
-        "No-thrash episode rate",
+        "No-thrash episode rate (difficulty-adjusted)",
         min_n=min_group_n,
     )
     if t2:
         lifts.append(t2)
 
-    # 3. Source-grounded writing -> first-pass clean acceptance (Create / Write episodes)
+    # 3. Source-grounded writing -> first-pass clean acceptance (Create / Write episodes, same difficulty)
     write_eps = [e for e in prompted if int(e.get("write_events") or 0) > 0]
     t3 = _habit_lift_test(
         "source_grounding_clean_writes",
-        "Do new docs/files turn out cleaner when AI reads sources first?",
+        "At the same task size, do new docs/files turn out cleaner when AI reads sources first?",
         [e for e in write_eps if int(e.get("source_grounded_writes") or 0) > 0],
         [e for e in write_eps if int(e.get("source_grounded_writes") or 0) == 0],
         lambda e: bool(e.get("first_pass_clean")),
         "Read sources first",
         "Wrote cold",
-        "First-pass clean rate",
+        "First-pass clean rate (difficulty-adjusted)",
         min_n=min_group_n,
     )
     if t3:
@@ -324,22 +376,22 @@ def compute_habit_lifts(episodes, min_group_n=10):
         lambda e: bool(e.get("ended_with_verify_pass")),
         "Specific recovery",
         "Vague recovery",
-        "Recovered & ended passing",
+        "Recovered & ended passing (difficulty-adjusted)",
         min_n=min_group_n,
     )
     if t4:
         lifts.append(t4)
 
-    # 5. Clear intent/constraints in Knowledge & Personal work -> first-pass clean rate
+    # 5. Clear Turn-1 intent/constraints in Knowledge & Personal work -> first-pass clean rate
     t5 = _habit_lift_test(
         "briefing_helps_non_code",
-        "In knowledge & personal work, does stating goal/constraints cut rewrites?",
-        [e for e in know_eps if float(e.get("constraint_rate") or 0.0) > 0 or float(e.get("intent_rate") or 0.0) > 0],
-        [e for e in know_eps if float(e.get("constraint_rate") or 0.0) == 0 and float(e.get("intent_rate") or 0.0) == 0],
+        "In knowledge & personal work of equal size, does a Turn-1 goal/constraint cut rewrites?",
+        [e for e in know_eps if _has_turn1_constraint(e) or _has_turn1_intent(e)],
+        [e for e in know_eps if not (_has_turn1_constraint(e) or _has_turn1_intent(e))],
         lambda e: bool(e.get("first_pass_clean")),
-        "Goal or constraint stated",
-        "Bare prompt",
-        "First-pass clean rate",
+        "Turn-1 goal/constraint",
+        "Bare Turn-1 prompt",
+        "First-pass clean rate (difficulty-adjusted)",
         min_n=min_group_n,
     )
     if t5:
