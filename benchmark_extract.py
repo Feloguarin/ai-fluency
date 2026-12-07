@@ -92,6 +92,104 @@ _GENERIC_FAIL_RE = re.compile(
 # Encoded home-directory prefixes in Claude Code project folder names (macOS/Linux/Windows)
 _WIN_ENCODED_HOME_RE = re.compile(r"^-?[A-Za-z]-+Users-[^-]+(?:-|$)")
 
+# Work-track & deliverable classification vocabularies (Code vs Knowledge Work vs Explore/Personal)
+_CODE_EXTS = {
+    ".py", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java",
+    ".c", ".cpp", ".cc", ".h", ".hpp", ".cs", ".php", ".rb", ".swift", ".kt",
+    ".scala", ".sh", ".bash", ".zsh", ".sql", ".html", ".htm", ".css", ".scss",
+    ".vue", ".svelte", ".ipynb", ".r",
+}
+_DOC_EXTS = {
+    ".md", ".mdx", ".txt", ".rst", ".docx", ".doc", ".pdf", ".pptx", ".ppt",
+    ".xlsx", ".xls", ".csv", ".tsv", ".rtf", ".org", ".tex",
+}
+_CONFIG_EXTS = {".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env", ".xml"}
+_WEB_TOOLS = {"web_search", "websearch", "web_fetch", "webfetch", "tool_search"}
+
+_KNOWLEDGE_PROMPT_RE = re.compile(
+    r"\b(draft|write\s+(?:a|an|the|me)|memo|prd|spec|proposal|email|letter|deck|slides?|"
+    r"presentation|summary|summarize|briefing|report|outline|roadmap|strategy|research|"
+    r"compare|analyze|analysis|agenda|blog|article|newsletter|doc(?:ument)?|"
+    r"redacta|borrador|resumen|propuesta|presentaci[oó]n|informe|estrategia|analiza)\b",
+    re.I,
+)
+_CODE_PROMPT_RE = re.compile(
+    r"\b(refactor|bug|debug|fix\b|pytest|unittest|endpoint|api|database|sql|compile|"
+    r"deploy|git\b|merge|branch|function|class|module|docker|script|cli|test\s+suite)\b",
+    re.I,
+)
+_REWRITE_CUE_RE = re.compile(
+    r"\b(too\s+long|shorter|more\s+concise|make\s+it\s+(?:shorter|concise|simpler|clearer|formal|casual|brief)|"
+    r"wrong\s+tone|less\s+formal|more\s+formal|bullet\s+points|rewrite|rephrase|reword|"
+    r"not\s+quite|try\s+again|different\s+angle|start\s+over|focus\s+(?:more\s+)?on|"
+    r"m[aá]s\s+corto|m[aá]s\s+conciso|cambia\s+el\s+tono|reescribe|simplifica|vuelve\s+a)\b",
+    re.I,
+)
+
+
+def _file_kind(path):
+    if not path or not isinstance(path, str):
+        return "other"
+    _, ext = os.path.splitext(path.lower())
+    if ext in _CODE_EXTS:
+        return "code"
+    if ext in _DOC_EXTS:
+        return "doc"
+    if ext in _CONFIG_EXTS:
+        return "config"
+    return "other"
+
+
+def _classify_work_track(
+    source, prompts, tool_calls, verify_attempts,
+    code_edited, doc_edited, config_edited,
+    code_reads, doc_reads, web_events,
+    edit_events, write_events,
+):
+    """Classify an episode into 'build_code', 'create_knowledge', or 'explore_personal'."""
+    if code_edited > 0 or verify_attempts > 0:
+        return "build_code"
+    if doc_edited > 0:
+        return "create_knowledge"
+    has_code_prompt = any(_CODE_PROMPT_RE.search(p) for p in prompts)
+    has_knowledge_prompt = any(_KNOWLEDGE_PROMPT_RE.search(p) for p in prompts)
+    if config_edited > 0:
+        return "build_code" if (has_code_prompt or code_reads > 0) else "create_knowledge"
+    if code_reads > 0 and (edit_events + write_events > 0 or has_code_prompt):
+        return "build_code"
+    if source == "claude-desktop" and (write_events + edit_events > 0 or doc_reads > 0 or web_events > 0 or has_knowledge_prompt):
+        return "create_knowledge"
+    if web_events > 0 or doc_reads > 0 or has_knowledge_prompt:
+        return "create_knowledge"
+    return "explore_personal"
+
+
+def _classify_complexity_tier(
+    work_track, prompt_count, tool_calls, distinct_files_edited,
+    edit_lines_added, edit_lines_removed, write_lines_added, verify_attempts,
+    read_events, web_events,
+):
+    """Track-aware complexity bucket ('small' / 'medium' / 'large')."""
+    if work_track == "build_code":
+        edit_churn = edit_lines_added + edit_lines_removed
+        if distinct_files_edited >= 4 or edit_churn >= 120 or verify_attempts >= 4 or tool_calls >= 25:
+            return "large"
+        if distinct_files_edited >= 2 or verify_attempts >= 1 or edit_churn >= 15 or tool_calls >= 8:
+            return "medium"
+        return "small"
+    if work_track == "create_knowledge":
+        if distinct_files_edited >= 3 or write_lines_added + edit_lines_added >= 150 or tool_calls >= 15 or prompt_count >= 6:
+            return "large"
+        if distinct_files_edited >= 1 or read_events + web_events >= 3 or prompt_count >= 3:
+            return "medium"
+        return "small"
+    # explore_personal
+    if prompt_count >= 8 or tool_calls >= 10:
+        return "large"
+    if prompt_count >= 3 or tool_calls >= 3:
+        return "medium"
+    return "small"
+
 
 def _clean_project_name(name):
     """Strip encoded home-dir + username prefixes from project folder names."""
@@ -1219,10 +1317,20 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     vetoes = 0
     tool_calls = 0
     delegation_events = 0
+    read_events = 0
+    web_events = 0
+    saw_source_gather = False
+    source_grounded_writes = 0
+    code_edited = doc_edited = config_edited = 0
+    code_reads = doc_reads = 0
     last_tool_was_action = False
     corrections = 0
     high_info_corrections = 0
     low_info_corrections = 0
+    rewrite_cues = 0
+    last_prompt_was_pushback = False
+    last_tool_is_error = False
+    last_action_was_veto = False
 
     brief_constraint = brief_artifact = brief_intent = 0
     prompt_lengths = []
@@ -1238,6 +1346,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         if kind == "veto":
             vetoes += int(ev.get("count") or 1)
             recent_fail_or_veto = True
+            last_action_was_veto = True
             continue
 
         if kind == "prompt":
@@ -1265,7 +1374,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
             if ts is not None:
                 last_actor_ts = ts
 
-            # Correction & fail-recovery classification
+            # Correction, rewrite-cue & fail-recovery classification
             head = text[:160]
             high_info = bool(
                 re.search(r"\d", text)
@@ -1273,12 +1382,18 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                 or len(text.split()) >= 8
                 or insight._has_intent(text)
             )
-            if insight.CORRECTION_CUE.search(head) and not insight.PRAISE_CUE.search(head) and last_tool_was_action:
+            is_praise = bool(insight.PRAISE_CUE.search(head))
+            is_corr = bool(insight.CORRECTION_CUE.search(head) and not is_praise and last_tool_was_action)
+            is_rew = bool(_REWRITE_CUE_RE.search(text) and not is_praise and (last_tool_was_action or len(prompts) >= 2))
+            if is_corr:
                 corrections += 1
                 if high_info:
                     high_info_corrections += 1
                 else:
                     low_info_corrections += 1
+            if is_rew:
+                rewrite_cues += 1
+            last_prompt_was_pushback = (is_corr or is_rew)
 
             if pending_fail_recovery:
                 if high_info:
@@ -1304,11 +1419,25 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         if kind == "tool_use":
             tool_calls += 1
             last_tool_was_action = True
+            last_action_was_veto = False
             if ev.get("delegation"):
                 delegation_events += 1
 
+            tname = (ev.get("name") or "").lower()
             cmd = ev.get("cmd") or ""
-            is_verify_cmd = (ev.get("name") == "bash" and bool(insight.VERIFY_RE.search(cmd)))
+            is_verify_cmd = (tname == "bash" and bool(insight.VERIFY_RE.search(cmd)))
+
+            if tname in insight.READ_TOOLS:
+                read_events += 1
+                saw_source_gather = True
+                rf_kind = _file_kind(ev.get("file"))
+                if rf_kind == "code":
+                    code_reads += 1
+                elif rf_kind == "doc":
+                    doc_reads += 1
+            elif tname in _WEB_TOOLS:
+                web_events += 1
+                saw_source_gather = True
 
             # Track edits & churn
             if ev.get("edits"):
@@ -1319,6 +1448,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     if act == "write":
                         write_events += 1
                         write_lines_added += add_n
+                        if saw_source_gather:
+                            source_grounded_writes += 1
                     else:
                         edit_events += 1
                         edit_lines_added += add_n
@@ -1328,6 +1459,13 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     nf = ed.get("file") or ev.get("file")
                     rf = ed.get("file_raw") or ev.get("file_raw")
                     if nf:
+                        fk = _file_kind(nf)
+                        if fk == "code":
+                            code_edited += 1
+                        elif fk == "doc":
+                            doc_edited += 1
+                        elif fk == "config":
+                            config_edited += 1
                         file_edit_counts[nf] += 1
                         if rf and nf not in edited_raw_files:
                             edited_raw_files[nf] = rf
@@ -1339,15 +1477,24 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                             prior_old_sigs[nf].add(ed["old_sig"])
                         if ed.get("new_sig"):
                             prior_new_sigs[nf].add(ed["new_sig"])
-            elif ev.get("name") in insight.EDIT_TOOLS:
-                if ev.get("name") == "write":
+            elif tname in insight.EDIT_TOOLS:
+                if tname == "write":
                     write_events += 1
+                    if saw_source_gather:
+                        source_grounded_writes += 1
                 else:
                     edit_events += 1
                 open_edit_ep = True
                 nf = ev.get("file")
                 rf = ev.get("file_raw")
                 if nf:
+                    fk = _file_kind(nf)
+                    if fk == "code":
+                        code_edited += 1
+                    elif fk == "doc":
+                        doc_edited += 1
+                    elif fk == "config":
+                        config_edited += 1
                     file_edit_counts[nf] += 1
                     if rf and nf not in edited_raw_files:
                         edited_raw_files[nf] = rf
@@ -1372,6 +1519,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                 exit_code=ev.get("exit_code"),
                 is_verify=is_verify,
             )
+            last_tool_is_error = bool(parsed["is_error"])
 
             if is_verify:
                 verify_attempts += 1
@@ -1440,9 +1588,45 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     lines_added = edit_lines_added + write_lines_added
     lines_removed = edit_lines_removed
 
+    work_track = _classify_work_track(
+        source=source,
+        prompts=prompts,
+        tool_calls=tool_calls,
+        verify_attempts=verify_attempts,
+        code_edited=code_edited,
+        doc_edited=doc_edited,
+        config_edited=config_edited,
+        code_reads=code_reads,
+        doc_reads=doc_reads,
+        web_events=web_events,
+        edit_events=edit_events,
+        write_events=write_events,
+    )
+    complexity_tier = _classify_complexity_tier(
+        work_track=work_track,
+        prompt_count=n_prompts,
+        tool_calls=tool_calls,
+        distinct_files_edited=len(file_edit_counts),
+        edit_lines_added=edit_lines_added,
+        edit_lines_removed=edit_lines_removed,
+        write_lines_added=write_lines_added,
+        verify_attempts=verify_attempts,
+        read_events=read_events,
+        web_events=web_events,
+    )
+
     ended_with_verify_pass = bool(verify_attempts > 0 and last_verify_status == "pass" and not open_edit_ep)
     ended_with_verify_fail = bool(verify_attempts > 0 and last_verify_status == "fail")
     ended_with_unverified_edits = bool(total_edits > 0 and verify_attempts == 0) or open_edit_ep
+    first_pass_clean = bool(
+        n_prompts > 0 and corrections == 0 and rewrite_cues == 0 and vetoes == 0 and verify_failures == 0
+    )
+    ended_cleanly = bool(
+        not ended_with_verify_fail and not last_prompt_was_pushback and not last_action_was_veto
+        and (ended_with_verify_pass or not last_tool_is_error)
+    )
+    has_deliverable = bool(total_edits > 0)
+    source_grounded_rate = round(min(1.0, source_grounded_writes / write_events), 4) if write_events > 0 else None
 
     edited_files_out = sorted(
         (anonymizer.file(f) for f in file_edit_counts.keys()) if anonymizer else file_edit_counts.keys()
@@ -1453,6 +1637,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "session_id": sid,
         "source": source,
         "project": project,
+        "work_track": work_track,
+        "complexity_tier": complexity_tier,
         "models": session_meta["models"],
         "start_ts": _iso_utc(tss_sorted[0]) if tss_sorted else None,
         "end_ts": _iso_utc(tss_sorted[-1]) if tss_sorted else None,
@@ -1471,15 +1657,24 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "correction_count": corrections,
         "high_info_corrections": high_info_corrections,
         "low_info_corrections": low_info_corrections,
+        "rewrite_cues": rewrite_cues,
         "recovery_after_fail_high_info": recovery_high,
         "recovery_after_fail_low_info": recovery_low,
         "tool_calls": tool_calls,
+        "read_events": read_events,
+        "web_events": web_events,
         "delegation_events": delegation_events,
         "context_resets": context_resets,
         "vetoes": vetoes,
         "edit_events": edit_events,
         "write_events": write_events,
         "total_edits": total_edits,
+        "has_deliverable": has_deliverable,
+        "source_grounded_writes": source_grounded_writes,
+        "source_grounded_rate": source_grounded_rate,
+        "code_file_touches": code_edited + code_reads,
+        "doc_file_touches": doc_edited + doc_reads,
+        "config_file_touches": config_edited,
         "distinct_files_edited": len(file_edit_counts),
         "re_edits": re_edits,
         "thrash_files_count": len(thrash_files),
@@ -1498,6 +1693,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "tests_failed": tests_failed,
         "tests_skipped": tests_skipped,
         "unverified_edit_episodes": unverified_edit_episodes,
+        "first_pass_clean": first_pass_clean,
+        "ended_cleanly": ended_cleanly,
         "ended_with_verify_pass": ended_with_verify_pass,
         "ended_with_verify_fail": ended_with_verify_fail,
         "ended_with_unverified_edits": ended_with_unverified_edits,
@@ -1862,10 +2059,15 @@ def build_benchmark_extract(
     for s in sessions_out:
         total_tokens.update(s["tokens"])
 
+    track_counts = Counter(e["work_track"] for e in episodes_out)
+    tier_counts = Counter(e["complexity_tier"] for e in episodes_out)
+
     summary = {
         "sources": sources_seen,
         "sessions": len(sessions_out),
         "episodes": len(episodes_out),
+        "work_track_counts": dict(track_counts),
+        "complexity_counts": dict(tier_counts),
         "prompts": sum(e["prompt_count"] for e in episodes_out),
         "edit_events": sum(e["edit_events"] for e in episodes_out),
         "write_events": sum(e["write_events"] for e in episodes_out),
@@ -1886,6 +2088,8 @@ def build_benchmark_extract(
         "ended_with_verify_pass_episodes": sum(1 for e in episodes_out if e["ended_with_verify_pass"]),
         "ended_with_verify_fail_episodes": sum(1 for e in episodes_out if e["ended_with_verify_fail"]),
         "ended_with_unverified_edits_episodes": sum(1 for e in episodes_out if e["ended_with_unverified_edits"]),
+        "first_pass_clean_episodes": sum(1 for e in episodes_out if e["first_pass_clean"]),
+        "ended_cleanly_episodes": sum(1 for e in episodes_out if e["ended_cleanly"]),
         "fast_rubber_stamps_total": sum(e["fast_rubber_stamps"] for e in episodes_out),
         "tokens": dict(total_tokens),
         "git_matched_episodes": len(matched_git_eps),
@@ -1976,6 +2180,12 @@ def main(argv=None):
         print(
             f"\n  Extracted {sm['episodes']} episodes across {sm['sessions']} sessions "
             f"({', '.join(sm['sources'])})."
+        )
+        wt = sm.get("work_track_counts") or {}
+        print(
+            f"  Work tracks: {wt.get('build_code', 0)} build/code · "
+            f"{wt.get('create_knowledge', 0)} create/knowledge · "
+            f"{wt.get('explore_personal', 0)} explore/personal"
         )
         vp = f"{sm['verify_passes']}/{sm['verify_attempts']}" if sm["verify_attempts"] else "0/0"
         print(
