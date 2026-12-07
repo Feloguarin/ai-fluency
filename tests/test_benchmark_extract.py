@@ -1,0 +1,439 @@
+"""Unit & git-integration tests for benchmark_extract.py (Step 1)."""
+
+import contextlib
+import io
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import benchmark_extract as be  # noqa: E402
+
+
+def _write_jsonl(path, rows):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write((json.dumps(r) if not isinstance(r, str) else r) + "\n")
+
+
+class TestOutcomeParsers(unittest.TestCase):
+    def test_pytest_and_unittest_and_jest_cargo_go_counts(self):
+        p = be.parse_command_outcome("12 passed, 2 failed, 1 skipped in 0.4s", is_error=True, is_verify=True)
+        self.assertEqual(p["verify_status"], "fail")
+        self.assertEqual(p["tests_passed"], 12)
+        self.assertEqual(p["tests_failed"], 2)
+        self.assertEqual(p["tests_skipped"], 1)
+
+        u_ok = be.parse_command_outcome("Ran 64 tests in 0.48s\n\nOK\n", is_error=False, exit_code=0, is_verify=True)
+        self.assertEqual(u_ok["verify_status"], "pass")
+        self.assertEqual(u_ok["tests_passed"], 64)
+        self.assertEqual(u_ok["tests_failed"], 0)
+
+        u_fail = be.parse_command_outcome(
+            "Ran 10 tests in 0.12s\n\nFAILED (failures=2, errors=1)\n",
+            is_error=True,
+            is_verify=True,
+        )
+        self.assertEqual(u_fail["verify_status"], "fail")
+        self.assertEqual(u_fail["tests_failed"], 3)
+        self.assertEqual(u_fail["tests_passed"], 7)
+
+        j = be.parse_command_outcome("Tests: 1 failed, 8 passed, 9 total", is_error=True, is_verify=True)
+        self.assertEqual(j["verify_status"], "fail")
+        self.assertEqual(j["tests_passed"], 8)
+        self.assertEqual(j["tests_failed"], 1)
+
+        c = be.parse_command_outcome("test result: ok. 5 passed; 0 failed; 0 ignored", is_error=False, is_verify=True)
+        self.assertEqual(c["verify_status"], "pass")
+        self.assertEqual(c["tests_passed"], 5)
+
+        g = be.parse_command_outcome("--- PASS: TestA\n--- PASS: TestB\nok pkg 0.1s\n", is_error=False, is_verify=True)
+        self.assertEqual(g["verify_status"], "pass")
+        self.assertEqual(g["tests_passed"], 2)
+
+
+class TestClaudeOutcomeChurnAndLatency(unittest.TestCase):
+    def test_episode_split_verify_churn_revert_tokens_and_latency(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = os.path.join(td, "projA")
+            fpath = "/Users/alice/work/projA/auth.py"
+            big_new = "\n".join(f"line_{i} = {i}" for i in range(25))
+
+            rows = [
+                # Episode 1: large edit + rubber-stamp + fail + high-info recovery + self-revert + pass
+                {
+                    "type": "user", "uuid": "u1", "timestamp": "2026-06-01T10:00:00Z", "cwd": "/Users/alice/work/projA",
+                    "message": {"role": "user", "content": "fix token validation in auth.py, keep JWT expiry check"},
+                },
+                {
+                    "type": "assistant", "uuid": "a1", "parentUuid": "u1", "timestamp": "2026-06-01T10:00:20Z",
+                    "message": {
+                        "id": "msg_1", "model": "claude-sonnet-4-6",
+                        "usage": {"input_tokens": 100, "cache_read_input_tokens": 500, "output_tokens": 40},
+                        "content": [{
+                            "type": "tool_use", "id": "t1", "name": "Edit",
+                            "input": {"file_path": fpath, "old_string": "old_block_value()", "new_string": big_new},
+                        }],
+                    },
+                },
+                # Duplicate streaming chunk with same message.id — should take max, not sum!
+                {
+                    "type": "assistant", "uuid": "a1b", "parentUuid": "a1", "timestamp": "2026-06-01T10:00:21Z",
+                    "message": {
+                        "id": "msg_1", "model": "claude-sonnet-4-6",
+                        "usage": {"input_tokens": 100, "cache_read_input_tokens": 500, "output_tokens": 60},
+                        "content": [],
+                    },
+                },
+                # Human responds only 3s after 26-line edit -> fast_rubber_stamps += 1
+                {
+                    "type": "user", "uuid": "u2", "parentUuid": "a1b", "timestamp": "2026-06-01T10:00:24Z",
+                    "message": {"role": "user", "content": "now run pytest tests/test_auth.py"},
+                },
+                {
+                    "type": "assistant", "uuid": "a2", "parentUuid": "u2", "timestamp": "2026-06-01T10:00:35Z",
+                    "message": {
+                        "id": "msg_2", "model": "claude-sonnet-4-6",
+                        "usage": {"input_tokens": 120, "output_tokens": 30},
+                        "content": [{
+                            "type": "tool_use", "id": "t2", "name": "Bash",
+                            "input": {"command": "pytest tests/test_auth.py"},
+                        }],
+                    },
+                },
+                {
+                    "type": "user", "uuid": "u3", "parentUuid": "a2", "timestamp": "2026-06-01T10:00:40Z",
+                    "message": {"role": "user", "content": [{
+                        "type": "tool_result", "tool_use_id": "t2", "is_error": True,
+                        "content": "2 passed, 1 failed\nAssertionError on line 42",
+                    }]},
+                    "toolUseResult": {"exitCode": 1},
+                },
+                # High-info recovery after fail (contains file artifact + >=8 words)
+                {
+                    "type": "user", "uuid": "u4", "parentUuid": "a2", "timestamp": "2026-06-01T10:01:20Z",
+                    "message": {"role": "user", "content": "no, restore old_block_value in auth.py line 42 so test_auth.py passes"},
+                },
+                # 2nd and 3rd edits to same file -> thrash file + self-revert back to old_block_value()
+                {
+                    "type": "assistant", "uuid": "a3", "parentUuid": "u4", "timestamp": "2026-06-01T10:01:30Z",
+                    "message": {
+                        "id": "msg_3", "model": "claude-sonnet-4-6",
+                        "content": [
+                            {
+                                "type": "tool_use", "id": "t3", "name": "Edit",
+                                "input": {"file_path": fpath, "old_string": "x = 1", "new_string": "x = 2\nx = 3"},
+                            },
+                            {
+                                "type": "tool_use", "id": "t4", "name": "Edit",
+                                "input": {"file_path": fpath, "old_string": "x = 2", "new_string": "old_block_value()"},
+                            },
+                            {
+                                "type": "tool_use", "id": "t5", "name": "Bash",
+                                "input": {"command": "pytest tests/test_auth.py"},
+                            },
+                        ],
+                    },
+                },
+                {
+                    "type": "user", "uuid": "u5", "parentUuid": "a3", "timestamp": "2026-06-01T10:01:36Z",
+                    "message": {"role": "user", "content": [{
+                        "type": "tool_result", "tool_use_id": "t5", "is_error": False,
+                        "content": "3 passed in 0.11s",
+                    }]},
+                    "toolUseResult": {"exitCode": 0},
+                },
+                # Explicit /clear splits into Episode 2
+                {
+                    "type": "user", "uuid": "u6", "parentUuid": "u5", "timestamp": "2026-06-01T10:02:00Z",
+                    "message": {"role": "user", "content": "/clear"},
+                },
+                {
+                    "type": "user", "uuid": "u7", "parentUuid": "u6", "timestamp": "2026-06-01T10:02:10Z",
+                    "message": {"role": "user", "content": "write README.md docs"},
+                },
+                {
+                    "type": "assistant", "uuid": "a4", "parentUuid": "u7", "timestamp": "2026-06-01T10:02:20Z",
+                    "message": {
+                        "id": "msg_4", "model": "claude-sonnet-4-6",
+                        "content": [{
+                            "type": "tool_use", "id": "t6", "name": "Write",
+                            "input": {"file_path": "/Users/alice/work/projA/README.md", "content": "# Docs\nhi\n"},
+                        }],
+                    },
+                },
+            ]
+            _write_jsonl(os.path.join(proj, "sess-1.jsonl"), rows)
+
+            bundle = be.build_benchmark_extract(source="claude-code", explicit_path=td, use_git=False)
+            self.assertEqual(bundle["schema"], be.SCHEMA_VERSION)
+            self.assertEqual(len(bundle["sessions"]), 1)
+            self.assertEqual(len(bundle["episodes"]), 2)
+
+            # Streaming msg_1 should NOT double-count input=100; total input = 100 + 120 = 220, output = 60 + 30 = 90
+            tok = bundle["sessions"][0]["tokens"]
+            self.assertEqual(tok["input"], 220)
+            self.assertEqual(tok["output"], 90)
+            # u3 and u4 share parentUuid="a2" -> 1 DAG rewind
+            self.assertEqual(bundle["sessions"][0]["signals"]["dag_rewinds"], 1)
+
+            ep1, ep2 = bundle["episodes"]
+            self.assertEqual(ep1["verify_attempts"], 2)
+            self.assertEqual(ep1["verify_failures"], 1)
+            self.assertEqual(ep1["verify_passes"], 1)
+            self.assertEqual(ep1["tests_passed"], 5)
+            self.assertEqual(ep1["tests_failed"], 1)
+            self.assertTrue(ep1["ended_with_verify_pass"])
+            self.assertFalse(ep1["ended_with_unverified_edits"])
+            self.assertEqual(ep1["fast_rubber_stamps"], 1)
+            self.assertEqual(ep1["recovery_after_fail_high_info"], 1)
+            self.assertEqual(ep1["self_reverts"], 1)
+            self.assertEqual(ep1["thrash_files_count"], 1)
+            self.assertGreater(ep1["lines_added"], 20)
+
+            # Episode 2 had Write with zero verification -> flagged cleanly
+            self.assertEqual(ep2["context_resets"], 1)
+            self.assertEqual(ep2["write_events"], 1)
+            self.assertTrue(ep2["ended_with_unverified_edits"])
+            self.assertEqual(ep2["unverified_edit_episodes"], 1)
+
+            # Privacy: /Users/alice scrubbed everywhere in serialized bundle
+            dumped = json.dumps(bundle)
+            self.assertNotIn("/Users/alice", dumped)
+
+            # Redact mode omits prompt_previews
+            red = be.build_benchmark_extract(source="claude-code", explicit_path=td, use_git=False, redact_text=True)
+            for ep in red["episodes"]:
+                self.assertNotIn("prompt_previews", ep)
+
+
+class TestCodexAndCursorExtraction(unittest.TestCase):
+    def test_codex_rollout_outcomes_diff_lines_and_tokens(self):
+        with tempfile.TemporaryDirectory() as td:
+            rollout = os.path.join(td, "rollout-2026-06-02T09-00-00-xyz.jsonl")
+            rows = [
+                {"timestamp": "2026-06-02T09:00:00Z", "type": "session_meta",
+                 "payload": {"id": "codex-1", "cwd": "/Users/bob/repo", "git": {"repository_url": "https://github.com/bob/repo.git"}}},
+                {"timestamp": "2026-06-02T09:00:01Z", "type": "turn_context", "payload": {"model": "gpt-5-codex"}},
+                {"timestamp": "2026-06-02T09:00:05Z", "type": "response_item",
+                 "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "fix parser bug in parse.py"}]}},
+                {"timestamp": "2026-06-02T09:00:15Z", "type": "response_item",
+                 "payload": {"type": "custom_tool_call", "call_id": "c1", "name": "apply_patch",
+                             "input": "*** Begin Patch\n*** Update File: /Users/bob/repo/parse.py\n@@\n-old1\n+new1\n+new2\n*** End Patch"}},
+                {"timestamp": "2026-06-02T09:00:16Z", "type": "response_item",
+                 "payload": {"type": "custom_tool_call_output", "call_id": "c1", "output": "Done."}},
+                {"timestamp": "2026-06-02T09:00:25Z", "type": "response_item",
+                 "payload": {"type": "function_call", "call_id": "c2", "name": "exec_command",
+                             "arguments": json.dumps({"cmd": "pytest -q"})}},
+                {"timestamp": "2026-06-02T09:00:30Z", "type": "response_item",
+                 "payload": {"type": "function_call_output", "call_id": "c2",
+                             "output": json.dumps({"output": "4 passed in 0.2s", "metadata": {"exit_code": 0}})}},
+                {"timestamp": "2026-06-02T09:00:31Z", "type": "event_msg",
+                 "payload": {"type": "token_count", "info": {"total_token_usage": {
+                     "input_tokens": 1200, "cached_input_tokens": 800, "output_tokens": 250}}}},
+            ]
+            _write_jsonl(rollout, rows)
+            bundle = be.build_benchmark_extract(source="codex", explicit_path=td, use_git=False)
+            self.assertEqual(bundle["summary"]["sources"], ["codex"])
+            ep = bundle["episodes"][0]
+            self.assertEqual(ep["models"], ["gpt-5-codex"])
+            self.assertEqual(ep["lines_added"], 2)
+            self.assertEqual(ep["lines_removed"], 1)
+            self.assertEqual(ep["verify_passes"], 1)
+            self.assertEqual(ep["tests_passed"], 4)
+            self.assertTrue(ep["ended_with_verify_pass"])
+            self.assertEqual(bundle["sessions"][0]["tokens"]["output"], 250)
+            self.assertNotIn("/Users/bob", json.dumps(bundle))
+
+    def test_cursor_db_outcomes_and_veto(self):
+        with tempfile.TemporaryDirectory() as td:
+            db_path = os.path.join(td, "state.vscdb")
+            conn = sqlite3.connect(db_path)
+            conn.execute("CREATE TABLE cursorDiskKV (key TEXT PRIMARY KEY, value BLOB)")
+            conn.execute("CREATE TABLE composerHeaders (composerId TEXT PRIMARY KEY, createdAt INTEGER, isSubagent INTEGER)")
+            conn.execute("INSERT INTO composerHeaders VALUES ('c1', 1, 0)")
+            cdata = {
+                "composerId": "c1",
+                "workspaceIdentifier": {"uri": {"fsPath": "/Users/carol/app"}},
+                "fullConversationHeadersOnly": [
+                    {"bubbleId": "b1", "type": 1},
+                    {"bubbleId": "b2", "type": 2},
+                    {"bubbleId": "b3", "type": 2},
+                ],
+            }
+            conn.execute("INSERT INTO cursorDiskKV VALUES (?, ?)", ("composerData:c1", json.dumps(cdata)))
+            bubbles = [
+                ("bubbleId:c1:b1", json.dumps({"type": 1, "createdAt": "2026-06-03T10:00:00Z", "text": "update utils.py and test it"})),
+                ("bubbleId:c1:b2", json.dumps({
+                    "type": 2, "createdAt": "2026-06-03T10:00:15Z",
+                    "modelInfo": {"modelName": "claude-3.7-sonnet"},
+                    "toolFormerData": {
+                        "name": "edit_file", "status": "completed", "userDecision": "rejected",
+                        "params": json.dumps({"target_file": "/Users/carol/app/utils.py", "old_string": "a", "new_string": "b\nc"}),
+                    },
+                })),
+                ("bubbleId:c1:b3", json.dumps({
+                    "type": 2, "createdAt": "2026-06-03T10:00:30Z",
+                    "toolFormerData": {
+                        "name": "run_terminal_cmd", "status": "error",
+                        "params": json.dumps({"command": "pytest -q"}),
+                        "rawResult": {"exitCode": 1, "output": "1 failed, 2 passed"},
+                    },
+                })),
+            ]
+            for k, v in bubbles:
+                conn.execute("INSERT INTO cursorDiskKV VALUES (?, ?)", (k, v))
+            conn.commit()
+            conn.close()
+
+            bundle = be.build_benchmark_extract(source="cursor", explicit_path=db_path, use_git=False)
+            ep = bundle["episodes"][0]
+            self.assertEqual(ep["models"], ["claude-3.7-sonnet"])
+            self.assertEqual(ep["vetoes"], 1)
+            self.assertEqual(ep["lines_added"], 2)
+            self.assertEqual(ep["lines_removed"], 1)
+            self.assertEqual(ep["verify_failures"], 1)
+            self.assertEqual(ep["tests_failed"], 1)
+            self.assertTrue(ep["ended_with_verify_fail"])
+            self.assertNotIn("/Users/carol", json.dumps(bundle))
+
+
+class TestGitSurvivalGroundTruth(unittest.TestCase):
+    def _git(self, repo, *args, env=None):
+        subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            env=env or os.environ.copy(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+
+    def test_git_commit_match_and_head_blame_survival(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = os.path.join(td, "myrepo")
+            os.makedirs(repo)
+            self._git(repo, "init")
+            self._git(repo, "config", "user.name", "Test User")
+            self._git(repo, "config", "user.email", "test@example.com")
+
+            # Initial commit 10 days ago
+            t0 = datetime(2026, 5, 20, 10, 0, 0, tzinfo=timezone.utc)
+            app_py = os.path.join(repo, "app.py")
+            with open(app_py, "w", encoding="utf-8") as fh:
+                fh.write("def base():\n    return 0\n")
+            self._git(repo, "add", "app.py")
+            env0 = dict(os.environ, GIT_AUTHOR_DATE=t0.isoformat(), GIT_COMMITTER_DATE=t0.isoformat())
+            self._git(repo, "commit", "-m", "initial", env=env0)
+
+            # AI session on Day 0 adds 4 lines to app.py and commits 30 min later
+            t_sess = datetime(2026, 5, 25, 10, 0, 0, tzinfo=timezone.utc)
+            t_commit = t_sess + timedelta(minutes=30)
+            with open(app_py, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "def base():\n    return 0\n"
+                    "def feat_a():\n    return 1\n"
+                    "def feat_b():\n    return 2\n"
+                )
+            self._git(repo, "add", "app.py")
+            env1 = dict(os.environ, GIT_AUTHOR_DATE=t_commit.isoformat(), GIT_COMMITTER_DATE=t_commit.isoformat())
+            self._git(repo, "commit", "-m", "add feat_a and feat_b", env=env1)
+
+            # Follow-up commit 5 days later (outside the 24h window) overwrites feat_b (2 of 4 lines)
+            t_later = t_sess + timedelta(days=5)
+            with open(app_py, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "def base():\n    return 0\n"
+                    "def feat_a():\n    return 1\n"
+                    "def feat_b():\n    return 999\n"
+                )
+            self._git(repo, "add", "app.py")
+            env2 = dict(os.environ, GIT_AUTHOR_DATE=t_later.isoformat(), GIT_COMMITTER_DATE=t_later.isoformat())
+            self._git(repo, "commit", "-m", "rewrite feat_b later", env=env2)
+
+            # Write matching transcript
+            tdir = os.path.join(td, "transcripts", "myrepo")
+            _write_jsonl(os.path.join(tdir, "s-git.jsonl"), [
+                {
+                    "type": "user", "timestamp": t_sess.isoformat(), "cwd": repo,
+                    "message": {"role": "user", "content": "add feat_a and feat_b in app.py"},
+                },
+                {
+                    "type": "assistant", "timestamp": (t_sess + timedelta(seconds=30)).isoformat(),
+                    "message": {
+                        "id": "m1", "model": "claude-opus-4-6",
+                        "content": [{
+                            "type": "tool_use", "id": "t1", "name": "Edit",
+                            "input": {
+                                "file_path": app_py,
+                                "old_string": "    return 0",
+                                "new_string": "    return 0\ndef feat_a():\n    return 1\ndef feat_b():\n    return 2",
+                            },
+                        }],
+                    },
+                },
+            ])
+
+            now_dt = t_sess + timedelta(days=10)
+            bundle = be.build_benchmark_extract(
+                source="claude-code", explicit_path=os.path.join(td, "transcripts"),
+                use_git=True, now_dt=now_dt,
+            )
+            git_m = bundle["episodes"][0]["git"]
+            self.assertEqual(git_m["git_status"], "matched")
+            self.assertEqual(git_m["git_repo"], "myrepo")
+            self.assertEqual(git_m["matched_commits"], 1)
+            self.assertEqual(git_m["committed_files"], 1)
+            self.assertEqual(git_m["commit_file_ratio"], 1.0)
+            self.assertEqual(git_m["lines_committed_in_window"], 4)
+            # def feat_a + return 1 + def feat_b stayed from window commit; return 2 -> return 999 overwritten!
+            self.assertEqual(git_m["lines_surviving_in_head"], 3)
+            self.assertAlmostEqual(git_m["line_survival_rate"], 0.75, places=3)
+            self.assertEqual(git_m["subsequent_commits_on_files"], 1)
+            self.assertGreater(git_m["age_days"], 9.0)
+
+
+class TestCLIEndToEnd(unittest.TestCase):
+    def test_cli_writes_json_bundle_and_flat_episodes_jsonl(self):
+        with tempfile.TemporaryDirectory() as td:
+            tdir = os.path.join(td, "proj")
+            _write_jsonl(os.path.join(tdir, "s1.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-05T12:00:00Z",
+                 "message": {"role": "user", "content": "check tests in foo.py"}},
+                {"type": "assistant", "timestamp": "2026-06-05T12:00:10Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "pytest -q"}}]}},
+                {"type": "user", "timestamp": "2026-06-05T12:00:15Z",
+                 "message": {"role": "user", "content": [
+                     {"type": "tool_result", "tool_use_id": "b1", "is_error": False, "content": "2 passed"}]}},
+            ])
+            out_json = os.path.join(td, "out.json")
+            out_jsonl = os.path.join(td, "episodes.jsonl")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = be.main([
+                    "--source", "claude-code", tdir,
+                    "--no-git", "--redact-text",
+                    "--out", out_json, "--episodes-jsonl", out_jsonl,
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_json, encoding="utf-8") as fh:
+                bundle = json.load(fh)
+            self.assertEqual(bundle["summary"]["verify_passes"], 1)
+            with open(out_jsonl, encoding="utf-8") as fh:
+                lines = [json.loads(line) for line in fh if line.strip()]
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(lines[0]["git_status"], "skipped")
+            self.assertNotIn("prompt_previews", lines[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
