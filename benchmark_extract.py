@@ -57,9 +57,15 @@ _EXIT_CODE_RE = re.compile(
     re.I,
 )
 
-# Test runner outcome patterns (ordered high-signal -> fallback)
-_PYTEST_COUNTS_RE = re.compile(
-    r"(?P<passed>\d+)\s+passed|(?P<failed>\d+)\s+failed|(?P<errors>\d+)\s+errors?|(?P<skipped>\d+)\s+skipped",
+# Test runner outcome patterns (ONLY run on verify/test commands; strict summary lines)
+_PYTEST_TOKEN_RE = re.compile(
+    r"(?P<count>\d+)\s+(?P<kind>passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected)\b",
+    re.I,
+)
+_PYTEST_SUMMARY_LINE_RE = re.compile(
+    r"^\s*=*\s*\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected)"
+    r"(?:\s*,\s*\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected))*"
+    r"(?:\s+in\s+[\d.]+s(?:\s*\([^)]*\))?)?\s*=*\s*$",
     re.I,
 )
 _JEST_COUNTS_RE = re.compile(
@@ -82,6 +88,48 @@ _GENERIC_FAIL_RE = re.compile(
     r"(?:Traceback \(most recent call last\)|AssertionError|FAILURES?:|ERRORS?:|SyntaxError|TypeError|command not found)",
     re.M,
 )
+
+# Encoded home-directory prefixes in Claude Code project folder names (macOS/Linux/Windows)
+_WIN_ENCODED_HOME_RE = re.compile(r"^-?[A-Za-z]-+Users-[^-]+(?:-|$)")
+
+
+def _clean_project_name(name):
+    """Strip encoded home-dir + username prefixes from project folder names."""
+    if not isinstance(name, str) or not name:
+        return "default"
+    if _WIN_ENCODED_HOME_RE.match(name):
+        s = _WIN_ENCODED_HOME_RE.sub("", name).replace("-", " ").strip()
+        return s or "home"
+    if re.match(r"^-?(?:Users|home)-", name):
+        return insight._project_label(name)
+    return name
+
+
+class _Anonymizer:
+    """Per-export deterministic pseudonymizer so bundles are safe to share outside the machine."""
+
+    def __init__(self, salt=None):
+        self.salt = salt if salt is not None else os.urandom(16).hex()
+
+    def _hash(self, namespace, value):
+        h = hashlib.sha256(f"{self.salt}:{namespace}:{value}".encode("utf-8", errors="ignore")).hexdigest()[:12]
+        return f"{namespace}_{h}"
+
+    def project(self, name):
+        return self._hash("proj", name or "default")
+
+    def session(self, sid):
+        return self._hash("sess", sid or "session")
+
+    def repo(self, name):
+        return self._hash("repo", name) if name else None
+
+    def file(self, path):
+        if not path:
+            return None
+        _, ext = os.path.splitext(str(path))
+        ext_clean = ext.lower() if (ext and len(ext) <= 12 and ext[1:].isalnum()) else ""
+        return self._hash("file", path) + ext_clean
 
 
 def _now_utc():
@@ -254,8 +302,39 @@ def _result_text(content):
     return ""
 
 
+def _parse_pytest_summary(text):
+    """Parse counts only from genuine pytest-style summary lines (bottom-up)."""
+    passed = failed = errors = skipped = 0
+    matched = False
+    for line in reversed(text.splitlines()):
+        if not _PYTEST_SUMMARY_LINE_RE.match(line):
+            continue
+        saw_outcome = False
+        lp = lf = le = ls = 0
+        for m in _PYTEST_TOKEN_RE.finditer(line):
+            cnt = int(m.group("count"))
+            kind = m.group("kind").lower()
+            if kind == "passed":
+                lp = cnt
+                saw_outcome = True
+            elif kind == "failed":
+                lf = cnt
+                saw_outcome = True
+            elif kind.startswith("error"):
+                le = cnt
+                saw_outcome = True
+            elif kind == "skipped":
+                ls = cnt
+                saw_outcome = True
+        if saw_outcome:
+            passed, failed, errors, skipped = lp, lf, le, ls
+            matched = True
+            break
+    return matched, passed, failed, errors, skipped
+
+
 def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=False):
-    """Extract exit status and test-runner pass/fail counts from tool output text."""
+    """Extract exit status and (for verify/test commands only) test-runner pass/fail counts."""
     text = output_text or ""
     code = exit_code
     if code is None and text:
@@ -273,55 +352,54 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
     passed = failed = errors = skipped = 0
     recognized = False
 
-    # 1. pytest summary ("12 passed, 2 failed")
-    for m in _PYTEST_COUNTS_RE.finditer(text):
-        recognized = True
-        if m.group("passed"):
-            passed = max(passed, int(m.group("passed")))
-        if m.group("failed"):
-            failed = max(failed, int(m.group("failed")))
-        if m.group("errors"):
-            errors = max(errors, int(m.group("errors")))
-        if m.group("skipped"):
-            skipped = max(skipped, int(m.group("skipped")))
+    if is_verify:
+        # 1. Jest / Vitest ("Tests: 1 failed, 8 passed")
+        jm = _JEST_COUNTS_RE.search(text)
+        if jm:
+            recognized = True
+            passed = max(passed, int(jm.group("passed") or 0))
+            failed = max(failed, int(jm.group("failed") or 0))
+            skipped = max(skipped, int(jm.group("skipped") or 0))
 
-    # 2. Jest / Vitest ("Tests: 1 failed, 8 passed")
-    jm = _JEST_COUNTS_RE.search(text)
-    if jm:
-        recognized = True
-        passed = max(passed, int(jm.group("passed") or 0))
-        failed = max(failed, int(jm.group("failed") or 0))
-        skipped = max(skipped, int(jm.group("skipped") or 0))
+        # 2. cargo test ("test result: ok. 5 passed; 0 failed")
+        cm = _CARGO_COUNTS_RE.search(text)
+        if cm:
+            recognized = True
+            passed = max(passed, int(cm.group("passed") or 0))
+            failed = max(failed, int(cm.group("failed") or 0))
 
-    # 3. cargo test ("test result: ok. 5 passed; 0 failed")
-    cm = _CARGO_COUNTS_RE.search(text)
-    if cm:
-        recognized = True
-        passed = max(passed, int(cm.group("passed") or 0))
-        failed = max(failed, int(cm.group("failed") or 0))
+        # 3. Python unittest ("Ran 64 tests in 0.4s" + OK / FAILED (failures=1, errors=2))
+        um = _UNITTEST_RAN_RE.search(text)
+        if um:
+            recognized = True
+            ran = int(um.group("ran"))
+            fm = _UNITTEST_FAIL_RE.search(text)
+            if fm:
+                f_cnt = int(fm.group("failures") or 0)
+                e_cnt = int(fm.group("errors") or 0)
+                failed = max(failed, f_cnt)
+                errors = max(errors, e_cnt)
+                passed = max(passed, max(0, ran - f_cnt - e_cnt))
+            elif re.search(r"^\s*OK\b", text, re.M):
+                passed = max(passed, ran)
 
-    # 4. Python unittest ("Ran 64 tests in 0.4s" + OK / FAILED (failures=1, errors=2))
-    um = _UNITTEST_RAN_RE.search(text)
-    if um:
-        recognized = True
-        ran = int(um.group("ran"))
-        fm = _UNITTEST_FAIL_RE.search(text)
-        if fm:
-            f_cnt = int(fm.group("failures") or 0)
-            e_cnt = int(fm.group("errors") or 0)
-            failed = max(failed, f_cnt)
-            errors = max(errors, e_cnt)
-            passed = max(passed, max(0, ran - f_cnt - e_cnt))
-        elif re.search(r"^\s*OK\b", text, re.M):
-            passed = max(passed, ran)
+        # 4. go test ("--- PASS:" / "--- FAIL:")
+        go_p = len(_GO_PASS_RE.findall(text))
+        go_f = len(_GO_FAIL_RE.findall(text))
+        if go_p or go_f:
+            recognized = True
+            passed = max(passed, go_p)
+            failed = max(failed, go_f)
 
-    # 5. go test ("--- PASS:" / "--- FAIL:")
-    go_p = len(_GO_PASS_RE.findall(text))
-    go_f = len(_GO_FAIL_RE.findall(text))
-    if go_p or go_f:
-        recognized = True
-        passed = max(passed, go_p)
-        failed = max(failed, go_f)
+        # 5. pytest strict summary line ("=== 12 passed, 2 failed in 0.4s ===")
+        if not recognized:
+            pm, pp, pf, pe, ps = _parse_pytest_summary(text)
+            if pm:
+                recognized = True
+                passed = max(passed, pp)
+                failed = max(failed, pf)
+                errors = max(errors, pe)
+                skipped = max(skipped, ps)
 
     # Decide verify outcome
     verify_status = None
@@ -353,10 +431,10 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
 def _extract_claude_records(path, source_name):
     """Stream raw events from Claude Code or Claude Desktop JSONL including outcomes & tokens."""
     if source_name == "claude-desktop":
-        project = insight.ClaudeDesktopAdapter._project_of(path)
+        project = _clean_project_name(insight.ClaudeDesktopAdapter._project_of(path))
         session_id = os.path.basename(os.path.dirname(path)) or os.path.splitext(os.path.basename(path))[0]
     else:
-        project = os.path.basename(os.path.dirname(path)) or "default"
+        project = _clean_project_name(os.path.basename(os.path.dirname(path)) or "default")
         session_id = os.path.splitext(os.path.basename(path))[0]
 
     cwd_raw = None
@@ -998,7 +1076,7 @@ def discover_sources(source="auto", explicit_path=None):
     sources_to_scan = list(insight.ADAPTERS.keys()) if source == "all" else (
         [insight.detect_adapter().name] if source == "auto" else [source]
     )
-    arch_dir = os.path.expanduser(insight.DEFAULT_ARCHIVE)
+    arch_dir = os.path.expanduser(os.environ.get("CLAUDE_INSIGHT_ARCHIVE", insight.DEFAULT_ARCHIVE_DIR))
     for name in sources_to_scan:
         ad = insight.get_adapter(name)
         if not ad:
@@ -1083,12 +1161,14 @@ def _segment_events_into_episodes(events, episode_gap_seconds=DEFAULT_EPISODE_GA
     return [ep for ep in episodes if any(e.get("kind") in ("prompt", "tool_use", "tool_result") for e in ep)]
 
 
-def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
+def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymizer=None):
     """Compute outcome, churn, review latency, and behavioral metrics for one episode."""
-    sid = session_meta["session_id"]
+    raw_sid = session_meta["session_id"]
+    sid = anonymizer.session(raw_sid) if anonymizer else raw_sid
     ep_id = f"{sid}::ep{ep_idx:02d}"
     source = session_meta["source"]
-    project = session_meta["project"]
+    raw_proj = _clean_project_name(session_meta["project"])
+    project = anonymizer.project(raw_proj) if anonymizer else raw_proj
 
     tool_by_id = {}
     tool_outcomes = []
@@ -1124,7 +1204,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
     recovery_high = recovery_low = 0
 
     edit_events = write_events = 0
-    lines_added = lines_removed = 0
+    edit_lines_added = edit_lines_removed = 0
+    write_lines_added = 0
     file_edit_counts = Counter()
     edited_raw_files = {}       # norm_file -> raw_path (for local git lookup only)
     prior_old_sigs = defaultdict(set)
@@ -1233,14 +1314,15 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
             if ev.get("edits"):
                 for ed in ev["edits"]:
                     act = ed.get("action", "edit")
-                    if act == "write":
-                        write_events += 1
-                    else:
-                        edit_events += 1
                     add_n = int(ed.get("added") or 0)
                     rem_n = int(ed.get("removed") or 0)
-                    lines_added += add_n
-                    lines_removed += rem_n
+                    if act == "write":
+                        write_events += 1
+                        write_lines_added += add_n
+                    else:
+                        edit_events += 1
+                        edit_lines_added += add_n
+                        edit_lines_removed += rem_n
                     pending_edit_lines += add_n + rem_n
                     open_edit_ep = True
                     nf = ed.get("file") or ev.get("file")
@@ -1290,12 +1372,12 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
                 exit_code=ev.get("exit_code"),
                 is_verify=is_verify,
             )
-            tests_passed += parsed["tests_passed"]
-            tests_failed += parsed["tests_failed"]
-            tests_skipped += parsed["tests_skipped"]
 
             if is_verify:
                 verify_attempts += 1
+                tests_passed += parsed["tests_passed"]
+                tests_failed += parsed["tests_failed"]
+                tests_skipped += parsed["tests_skipped"]
                 st = parsed["verify_status"] or "unknown"
                 last_verify_status = st
                 if st == "pass":
@@ -1314,13 +1396,13 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
             elif parsed["is_error"]:
                 recent_fail_or_veto = True
 
-            if is_verify or parsed["is_error"] or parsed["tests_passed"] or parsed["tests_failed"]:
+            if is_verify or parsed["is_error"]:
                 tool_outcomes.append({
                     "episode_id": ep_id,
                     "session_id": sid,
                     "source": source,
                     "tool": tname or "unknown",
-                    "cmd": insight._scrub_paths(cmd[:200]) if cmd else None,
+                    "cmd": None if anonymizer else (insight._scrub_paths(cmd[:200]) if cmd else None),
                     "is_verify": is_verify,
                     "verify_status": parsed["verify_status"],
                     "is_error": parsed["is_error"],
@@ -1355,10 +1437,16 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
     n_prompts = len(prompts)
     total_edits = edit_events + write_events
     re_edits = sum(max(0, cnt - 1) for cnt in file_edit_counts.values())
+    lines_added = edit_lines_added + write_lines_added
+    lines_removed = edit_lines_removed
 
     ended_with_verify_pass = bool(verify_attempts > 0 and last_verify_status == "pass" and not open_edit_ep)
     ended_with_verify_fail = bool(verify_attempts > 0 and last_verify_status == "fail")
     ended_with_unverified_edits = bool(total_edits > 0 and verify_attempts == 0) or open_edit_ep
+
+    edited_files_out = sorted(
+        (anonymizer.file(f) for f in file_edit_counts.keys()) if anonymizer else file_edit_counts.keys()
+    )
 
     record = {
         "episode_id": ep_id,
@@ -1396,6 +1484,9 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
         "re_edits": re_edits,
         "thrash_files_count": len(thrash_files),
         "self_reverts": self_reverts,
+        "edit_lines_added": edit_lines_added,
+        "edit_lines_removed": edit_lines_removed,
+        "write_lines_added": write_lines_added,
         "lines_added": lines_added,
         "lines_removed": lines_removed,
         "verify_attempts": verify_attempts,
@@ -1410,9 +1501,9 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False):
         "ended_with_verify_pass": ended_with_verify_pass,
         "ended_with_verify_fail": ended_with_verify_fail,
         "ended_with_unverified_edits": ended_with_unverified_edits,
-        "edited_files": sorted(file_edit_counts.keys()),
+        "edited_files": edited_files_out,
     }
-    if not redact_text:
+    if not redact_text and not anonymizer:
         record["prompt_previews"] = [insight._scrub_paths(p[:180]) for p in prompts[:5]]
 
     # Internal metadata used only for local git survival join (stripped before serializing)
@@ -1673,12 +1764,15 @@ def build_benchmark_extract(
     repo_root=None,
     use_git=True,
     redact_text=False,
+    anonymize=False,
+    anonymize_salt=None,
     episode_gap_seconds=DEFAULT_EPISODE_GAP_SECONDS,
     commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS,
     now_dt=None,
 ):
     """Run Step 1 extraction and return the structured benchmark extract dict."""
     raw_sessions = extract_raw_sessions(source=source, explicit_path=explicit_path)
+    anon = _Anonymizer(salt=anonymize_salt) if anonymize else None
     episodes_out = []
     sessions_out = []
     tool_outcomes_out = []
@@ -1687,11 +1781,15 @@ def build_benchmark_extract(
         ep_chunks = _segment_events_into_episodes(sess["events"], episode_gap_seconds=episode_gap_seconds)
         sess_ep_ids = []
         sess_verify_att = sess_verify_pass = sess_verify_fail = 0
-        sess_edits = sess_lines_added = sess_lines_removed = 0
+        sess_edits = sess_writes = 0
+        sess_edit_added = sess_edit_removed = sess_write_added = 0
+        sess_lines_added = sess_lines_removed = 0
         sess_review_s = sess_agent_s = 0.0
 
         for idx, ep_events in enumerate(ep_chunks, start=1):
-            ep_rec, ep_outcomes, internal = _summarize_episode(sess, idx, ep_events, redact_text=redact_text)
+            ep_rec, ep_outcomes, internal = _summarize_episode(
+                sess, idx, ep_events, redact_text=(redact_text or anonymize), anonymizer=anon
+            )
             if use_git:
                 git_info = compute_git_survival(
                     ep_rec, internal, explicit_repo_root=repo_root,
@@ -1705,6 +1803,8 @@ def build_benchmark_extract(
                     "line_survival_rate": None, "subsequent_commits_on_files": 0,
                     "age_days": None,
                 }
+            if anon and git_info.get("git_repo"):
+                git_info = dict(git_info, git_repo=anon.repo(git_info["git_repo"]))
             ep_rec["git"] = git_info
             episodes_out.append(ep_rec)
             tool_outcomes_out.extend(ep_outcomes)
@@ -1713,16 +1813,21 @@ def build_benchmark_extract(
             sess_verify_att += ep_rec["verify_attempts"]
             sess_verify_pass += ep_rec["verify_passes"]
             sess_verify_fail += ep_rec["verify_failures"]
-            sess_edits += ep_rec["total_edits"]
+            sess_edits += ep_rec["edit_events"]
+            sess_writes += ep_rec["write_events"]
+            sess_edit_added += ep_rec["edit_lines_added"]
+            sess_edit_removed += ep_rec["edit_lines_removed"]
+            sess_write_added += ep_rec["write_lines_added"]
             sess_lines_added += ep_rec["lines_added"]
             sess_lines_removed += ep_rec["lines_removed"]
             sess_review_s += ep_rec["human_review_seconds"]
             sess_agent_s += ep_rec["agent_work_seconds"]
 
+        clean_proj = _clean_project_name(sess["project"])
         sessions_out.append({
-            "session_id": sess["session_id"],
+            "session_id": anon.session(sess["session_id"]) if anon else sess["session_id"],
             "source": sess["source"],
-            "project": sess["project"],
+            "project": anon.project(clean_proj) if anon else clean_proj,
             "models": sess["models"],
             "tokens": sess["tokens"],
             "signals": sess["signals"],
@@ -1731,7 +1836,12 @@ def build_benchmark_extract(
             "verify_attempts": sess_verify_att,
             "verify_passes": sess_verify_pass,
             "verify_failures": sess_verify_fail,
-            "total_edits": sess_edits,
+            "edit_events": sess_edits,
+            "write_events": sess_writes,
+            "total_edits": sess_edits + sess_writes,
+            "edit_lines_added": sess_edit_added,
+            "edit_lines_removed": sess_edit_removed,
+            "write_lines_added": sess_write_added,
             "lines_added": sess_lines_added,
             "lines_removed": sess_lines_removed,
             "agent_work_seconds": round(sess_agent_s, 2),
@@ -1757,7 +1867,12 @@ def build_benchmark_extract(
         "sessions": len(sessions_out),
         "episodes": len(episodes_out),
         "prompts": sum(e["prompt_count"] for e in episodes_out),
+        "edit_events": sum(e["edit_events"] for e in episodes_out),
+        "write_events": sum(e["write_events"] for e in episodes_out),
         "total_edits": sum(e["total_edits"] for e in episodes_out),
+        "edit_lines_added": sum(e["edit_lines_added"] for e in episodes_out),
+        "edit_lines_removed": sum(e["edit_lines_removed"] for e in episodes_out),
+        "write_lines_added": sum(e["write_lines_added"] for e in episodes_out),
         "lines_added": sum(e["lines_added"] for e in episodes_out),
         "lines_removed": sum(e["lines_removed"] for e in episodes_out),
         "thrash_files_total": sum(e["thrash_files_count"] for e in episodes_out),
@@ -1775,6 +1890,7 @@ def build_benchmark_extract(
         "tokens": dict(total_tokens),
         "git_matched_episodes": len(matched_git_eps),
         "git_mean_line_survival_rate": round(sum(surv_rates) / len(surv_rates), 4) if surv_rates else None,
+        "anonymized": bool(anonymize),
     }
 
     return {
@@ -1810,6 +1926,10 @@ def main(argv=None):
     p.add_argument("--repo", default=None, help="Explicit git repository root for survival lookup")
     p.add_argument("--no-git", action="store_true", help="Skip local git log / blame survival checks")
     p.add_argument("--redact-text", action="store_true", help="Omit prompt_previews from output for privacy")
+    p.add_argument(
+        "--anonymize", action="store_true",
+        help="Share-safe export: hash project/session/repo/file names, drop prompt_previews & shell commands",
+    )
     p.add_argument("--episode-gap-min", type=float, default=15.0, help="Idle gap (minutes) to split episodes")
     p.add_argument("--commit-window-hours", type=float, default=24.0, help="Hours after episode to match commits")
     p.add_argument("--out", default=None, help="Write full structured JSON extract to path")
@@ -1823,7 +1943,8 @@ def main(argv=None):
         explicit_path=args.path,
         repo_root=args.repo,
         use_git=(not args.no_git),
-        redact_text=args.redact_text,
+        redact_text=(args.redact_text or args.anonymize),
+        anonymize=args.anonymize,
         episode_gap_seconds=max(60.0, args.episode_gap_min * 60.0),
         commit_window_hours=max(0.5, args.commit_window_hours),
     )
@@ -1862,7 +1983,8 @@ def main(argv=None):
             f"(tests passed: {sm['tests_passed_total']}, failed: {sm['tests_failed_total']})"
         )
         print(
-            f"  Edits & churn: +{sm['lines_added']}/-{sm['lines_removed']} lines across {sm['total_edits']} edits "
+            f"  Edits & writes: +{sm['edit_lines_added']}/-{sm['edit_lines_removed']} lines across {sm['edit_events']} edits; "
+            f"+{sm['write_lines_added']} lines across {sm['write_events']} file writes "
             f"(thrash files: {sm['thrash_files_total']}, self-reverts: {sm['self_reverts_total']})"
         )
         if sm["git_matched_episodes"]:

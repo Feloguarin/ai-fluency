@@ -435,5 +435,158 @@ class TestCLIEndToEnd(unittest.TestCase):
             self.assertNotIn("prompt_previews", lines[0])
 
 
+class TestRealWorldRegressionsAndPrivacy(unittest.TestCase):
+    def test_default_discovery_all_sources_uses_archive_dir(self):
+        """Regression for Bug 1: discover_sources(source='all', explicit_path=None) must use
+        insight.DEFAULT_ARCHIVE_DIR and deduplicate live + archive sessions without crashing."""
+        import insight
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            live = os.path.join(td, "live")
+            arch = os.path.join(td, "archive")
+            _write_jsonl(os.path.join(live, "proj1", "s-live.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-01T10:00:00Z", "message": {"role": "user", "content": "hi"}}
+            ])
+            _write_jsonl(os.path.join(arch, "proj1", "s-old.jsonl"), [
+                {"type": "user", "timestamp": "2026-04-01T10:00:00Z", "message": {"role": "user", "content": "old"}}
+            ])
+            with mock.patch.object(insight, "DEFAULT_DIRS", [live]), \
+                 mock.patch.object(insight, "DEFAULT_ARCHIVE_DIR", arch), \
+                 mock.patch.object(insight, "_CODEX_ROOTS", [os.path.join(td, "no-codex")]), \
+                 mock.patch.object(insight, "_desktop_roots", return_value=[]), \
+                 mock.patch.object(insight, "_cursor_global_paths", return_value=[]), \
+                 mock.patch.object(insight, "_cursor_workspace_dirs", return_value=[]), \
+                 mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CLAUDE_PROJECTS_DIR", None)
+                os.environ.pop("CLAUDE_INSIGHT_ARCHIVE", None)
+                found = be.discover_sources(source="all", explicit_path=None)
+                self.assertIn("claude-code", found)
+                basenames = sorted(os.path.basename(p) for p in found["claude-code"])
+                self.assertEqual(basenames, ["s-live.jsonl", "s-old.jsonl"])
+
+    def test_non_verify_commands_never_inflate_test_counts_and_strict_pytest(self):
+        """Regression for Bug 2: non-test commands printing '<N> failed' or '<N> errors'
+        must contribute 0 test counts, and prose lines inside test stdout must be ignored."""
+        # Non-verify command with giant numbers in stdout
+        r = be.parse_command_outcome(
+            "processed 643512 failed rows, 122245 passed rows, 99999 errors",
+            is_error=False,
+            is_verify=False,
+        )
+        self.assertEqual(r["tests_passed"], 0)
+        self.assertEqual(r["tests_failed"], 0)
+        self.assertEqual(r["tests_skipped"], 0)
+
+        # Verify command with noisy log line before genuine pytest summary
+        noisy_verify = be.parse_command_outcome(
+            "WARNING: imported 643512 errors from fixture\n=== 4 passed, 1 skipped in 0.12s ===",
+            is_error=False,
+            exit_code=0,
+            is_verify=True,
+        )
+        self.assertEqual(noisy_verify["verify_status"], "pass")
+        self.assertEqual(noisy_verify["tests_passed"], 4)
+        self.assertEqual(noisy_verify["tests_failed"], 0)
+        self.assertEqual(noisy_verify["tests_skipped"], 1)
+
+        # End-to-end episode with zero test commands but huge numbers in Bash & Read output
+        with tempfile.TemporaryDirectory() as td:
+            tdir = os.path.join(td, "proj")
+            _write_jsonl(os.path.join(tdir, "s-notest.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-05T12:00:00Z",
+                 "message": {"role": "user", "content": "inspect the error log"}},
+                {"type": "assistant", "timestamp": "2026-06-05T12:00:05Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "cat server.log"}},
+                     {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "/tmp/stats.txt"}},
+                 ]}},
+                {"type": "user", "timestamp": "2026-06-05T12:00:06Z",
+                 "message": {"role": "user", "content": [
+                     {"type": "tool_result", "tool_use_id": "b1", "is_error": False,
+                      "content": "summary: 643512 failed, 122245 passed, 50000 errors"},
+                     {"type": "tool_result", "tool_use_id": "r1", "is_error": False,
+                      "content": "Ran 999999 tests in 1.0s\nFAILED (failures=500000)"},
+                 ]}},
+            ])
+            bundle = be.build_benchmark_extract(source="claude-code", explicit_path=tdir, use_git=False)
+            ep = bundle["episodes"][0]
+            self.assertEqual(ep["verify_attempts"], 0)
+            self.assertEqual(ep["tests_passed"], 0)
+            self.assertEqual(ep["tests_failed"], 0)
+            self.assertEqual(bundle["summary"]["tests_passed_total"], 0)
+            self.assertEqual(bundle["summary"]["tests_failed_total"], 0)
+
+    def test_edit_vs_write_lines_separated(self):
+        """Incremental Edit churn must be separated from whole-file Write line counts."""
+        with tempfile.TemporaryDirectory() as td:
+            tdir = os.path.join(td, "proj")
+            _write_jsonl(os.path.join(tdir, "s-ew.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-05T12:00:00Z",
+                 "message": {"role": "user", "content": "create data.txt and update app.py"}},
+                {"type": "assistant", "timestamp": "2026-06-05T12:00:10Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "w1", "name": "Write",
+                      "input": {"file_path": "/tmp/data.txt", "content": "\n".join(f"row {i}" for i in range(500))}},
+                     {"type": "tool_use", "id": "e1", "name": "Edit",
+                      "input": {"file_path": "/tmp/app.py", "old_string": "a = 1", "new_string": "a = 2\nb = 3"}},
+                 ]}},
+            ])
+            bundle = be.build_benchmark_extract(source="claude-code", explicit_path=tdir, use_git=False)
+            ep = bundle["episodes"][0]
+            self.assertEqual(ep["edit_events"], 1)
+            self.assertEqual(ep["write_events"], 1)
+            self.assertEqual(ep["edit_lines_added"], 2)
+            self.assertEqual(ep["edit_lines_removed"], 1)
+            self.assertEqual(ep["write_lines_added"], 500)
+            self.assertEqual(bundle["summary"]["edit_lines_added"], 2)
+            self.assertEqual(bundle["summary"]["write_lines_added"], 500)
+
+    def test_project_username_scrubbed_and_anonymize_is_share_safe(self):
+        """Encoded -Users-<name>- project folders never leak username; --anonymize strips
+        project/session/repo/file names, prompt previews, and raw shell commands."""
+        with tempfile.TemporaryDirectory() as td:
+            proj_dir = os.path.join(td, "-Users-felipeguarin-Dropbox-AI-Muse")
+            _write_jsonl(os.path.join(proj_dir, "real-session-uuid-123.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-05T12:00:00Z",
+                 "message": {"role": "user", "content": "fix secret_client.py for my-private-repo"}},
+                {"type": "assistant", "timestamp": "2026-06-05T12:00:10Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "e1", "name": "Edit",
+                      "input": {"file_path": "/Users/felipeguarin/Dropbox/AI-Muse/secret_client.py",
+                                "old_string": "x = 1", "new_string": "x = 2"}},
+                     {"type": "tool_use", "id": "b1", "name": "Bash",
+                      "input": {"command": "pytest /Users/felipeguarin/Dropbox/AI-Muse/tests/test_secret.py"}},
+                 ]}},
+                {"type": "user", "timestamp": "2026-06-05T12:00:12Z",
+                 "message": {"role": "user", "content": [
+                     {"type": "tool_result", "tool_use_id": "b1", "is_error": False, "content": "3 passed in 0.1s"}]}},
+            ])
+
+            # Normal run still strips username prefix from Claude Code project folder name
+            plain = be.build_benchmark_extract(source="claude-code", explicit_path=td, use_git=False)
+            self.assertEqual(plain["sessions"][0]["project"], "AI Muse")
+            self.assertNotIn("felipeguarin", json.dumps(plain))
+
+            # Anonymized run strips project name, session id, filenames (preserving ext), prompt text, & commands
+            anon = be.build_benchmark_extract(
+                source="claude-code", explicit_path=td, use_git=False, anonymize=True, anonymize_salt="test-salt"
+            )
+            dumped = json.dumps(anon)
+            for sensitive in ("felipeguarin", "AI Muse", "real-session-uuid-123", "secret_client", "test_secret", "my-private-repo"):
+                self.assertNotIn(sensitive, dumped)
+            ep = anon["episodes"][0]
+            self.assertTrue(ep["project"].startswith("proj_"))
+            self.assertTrue(ep["session_id"].startswith("sess_"))
+            self.assertEqual(ep["session_id"], anon["sessions"][0]["session_id"])
+            self.assertTrue(ep["episode_id"].startswith(ep["session_id"] + "::ep"))
+            self.assertEqual(len(ep["edited_files"]), 1)
+            self.assertTrue(ep["edited_files"][0].startswith("file_"))
+            self.assertTrue(ep["edited_files"][0].endswith(".py"))
+            self.assertNotIn("prompt_previews", ep)
+            self.assertIsNone(anon["tool_outcomes"][0]["cmd"])
+            self.assertTrue(anon["summary"]["anonymized"])
+
+
 if __name__ == "__main__":
     unittest.main()
