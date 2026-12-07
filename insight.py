@@ -29,6 +29,7 @@ pass --no-archive to skip that and read your transcripts without copying them.
 """
 
 import argparse
+import base64
 import glob
 import hashlib
 import html
@@ -41,9 +42,10 @@ import sqlite3
 import statistics
 import sys
 import tempfile
+import urllib.parse
 import webbrowser
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 
 # --------------------------------------------------------------------------- #
 # Constants & tunables (documented; shown in the report's methodology appendix)
@@ -318,12 +320,23 @@ ARCHETYPE_MARGIN = 0.06   # cosine-similarity margin below which we emit a blend
 # --------------------------------------------------------------------------- #
 
 def _parse_ts(s):
-    if not s:
+    if s is None or s == "" or isinstance(s, bool):
         return None
+    if isinstance(s, (int, float)):
+        if s <= 0:
+            return None
+        sec = s / 1000.0 if s >= 1e11 else float(s)
+        try:
+            return datetime.fromtimestamp(sec, tz=timezone.utc)
+        except (OSError, OverflowError, ValueError):
+            return None
     try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     except (ValueError, AttributeError):
         return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def _text_of(content):
@@ -597,7 +610,12 @@ class ClaudeCodeAdapter:
 
     @staticmethod
     def owns_file(path):
-        return not _is_cowork(path)
+        base = os.path.basename(path)
+        if _is_cowork(path) or base in ("transcript.jsonl", "transcript_full.jsonl", "events.jsonl"):
+            return False
+        if base.startswith("rollout-"):
+            return False
+        return True
 
     @staticmethod
     def discover(explicit):
@@ -1331,8 +1349,712 @@ class CursorAdapter:
         return (n or "tool"), _normalize_path(f), None
 
 
+# --- Google Antigravity (CLI + Desktop IDE) ------------------------------------------------- #
+
+_DEFAULT_ANTIGRAVITY_ROOTS = [
+    "~/.gemini/antigravity",
+    "~/.gemini/antigravity-cli",
+    "~/.gemini/antigravity-ide",
+]
+_ANTIGRAVITY_ROOTS = list(_DEFAULT_ANTIGRAVITY_ROOTS)
+
+_AG_USER_REQ_RE = re.compile(r"<USER_REQUEST>(.*?)</USER_REQUEST>", re.S)
+_AG_META_BLOCK_RE = re.compile(
+    r"<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>",
+    re.S,
+)
+
+
+def _antigravity_conv_id(path):
+    """Extract <conversation-id> from .../brain/<cid>/.system_generated/logs/transcript.jsonl."""
+    parts = os.path.normpath(path).split(os.sep)
+    if ".system_generated" in parts:
+        idx = len(parts) - 1 - parts[::-1].index(".system_generated")
+        if idx > 0 and parts[idx - 1]:
+            return parts[idx - 1]
+    if "brain" in parts:
+        idx = len(parts) - 1 - parts[::-1].index("brain")
+        if idx + 1 < len(parts) and parts[idx + 1]:
+            return parts[idx + 1]
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def _antigravity_app_root(path):
+    """Return the enclosing Antigravity root (parent of brain/) for a transcript path, or None."""
+    parts = os.path.normpath(path).split(os.sep)
+    if "brain" in parts:
+        idx = len(parts) - 1 - parts[::-1].index("brain")
+        if idx > 0:
+            return os.sep.join(parts[:idx]) or os.sep
+    return None
+
+
+def _antigravity_workspace_project(uris_json):
+    """Parse workspace_uris JSON array (['file:///.../repo']) into a local project basename."""
+    if not uris_json or not isinstance(uris_json, str):
+        return None
+    try:
+        uris = json.loads(uris_json)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(uris, list) or not uris:
+        return None
+    names = set()
+    for u in uris:
+        if not isinstance(u, str):
+            continue
+        parsed = urllib.parse.urlsplit(u)
+        if parsed.scheme == "file":
+            fsp = urllib.parse.unquote(parsed.path or "").rstrip("/\\")
+        elif u.startswith("/") or (len(u) > 2 and u[1] == ":"):
+            fsp = u.rstrip("/\\")
+        else:
+            continue
+        base = os.path.basename(fsp)
+        if base:
+            names.add(base)
+    return next(iter(names)) if len(names) == 1 else None
+
+
+def _antigravity_read_summaries(app_roots):
+    """WAL-safely read conversation_summaries.db (+ history.jsonl fallback) across app_roots.
+    Returns ({conv_id: project_name}, set_of_subagent_conv_ids). Never touches OAuth or MCP files."""
+    projects = {}
+    subagents = set()
+    seen_roots = set()
+    for root in app_roots:
+        if not root or root in seen_roots or not os.path.isdir(root):
+            continue
+        seen_roots.add(root)
+        # 1) Optional history.jsonl workspace fallback (only conversationId + workspace fields).
+        hist_path = os.path.join(root, "history.jsonl")
+        if os.path.isfile(hist_path):
+            try:
+                with open(hist_path, encoding="utf-8") as fh:
+                    for line in fh:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            rec = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        cid = rec.get("conversationId")
+                        ws = rec.get("workspace")
+                        if isinstance(cid, str) and cid and isinstance(ws, str) and ws:
+                            base = os.path.basename(ws.rstrip("/\\"))
+                            if base and cid not in projects:
+                                projects[cid] = base
+            except OSError:
+                pass
+        # 2) conversation_summaries.db (WAL-safe temp copy, mode=ro).
+        db_path = os.path.join(root, "conversation_summaries.db")
+        if not os.path.isfile(db_path):
+            continue
+        tmpdir = tempfile.mkdtemp(prefix="insight-ag-")
+        tmpdb = os.path.join(tmpdir, "conversation_summaries.db")
+        conn = None
+        try:
+            shutil.copyfile(db_path, tmpdb)
+            for sfx in ("-wal", "-shm"):
+                side = db_path + sfx
+                if os.path.exists(side):
+                    try:
+                        shutil.copyfile(side, tmpdb + sfx)
+                    except OSError:
+                        pass
+            conn = sqlite3.connect(f"file:{tmpdb}?mode=ro", uri=True)
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(conversation_summaries)")}
+            if "conversation_id" not in cols:
+                continue
+            ws_col = "workspace_uris" if "workspace_uris" in cols else "NULL"
+            par_col = "parent_conversation_id" if "parent_conversation_id" in cols else "NULL"
+            for cid, ws_uris, parent_id in conn.execute(
+                f"SELECT conversation_id, {ws_col}, {par_col} FROM conversation_summaries"
+            ):
+                if not isinstance(cid, str) or not cid:
+                    continue
+                if isinstance(parent_id, str) and parent_id.strip() and parent_id.strip() != cid:
+                    subagents.add(cid)
+                proj = _antigravity_workspace_project(ws_uris)
+                if proj:
+                    projects[cid] = proj
+        except (OSError, sqlite3.Error):
+            pass
+        finally:
+            if conn is not None:
+                conn.close()
+            shutil.rmtree(tmpdir, ignore_errors=True)
+    return projects, subagents
+
+
+def _antigravity_looks_like_transcript(path):
+    """Require at least one step_index + string type record so non-Antigravity JSONL
+    under ~/.gemini is never mis-claimed."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            checked = 0
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                checked += 1
+                if isinstance(obj, dict) and obj.get("step_index") is not None and isinstance(obj.get("type"), str):
+                    return True
+                if checked >= 10:
+                    break
+    except OSError:
+        return False
+    return False
+
+
+def _antigravity_decode_args(raw):
+    """Antigravity JSON-encodes each tool arg value individually as a string."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(v, str):
+            try:
+                out[k] = json.loads(v)
+            except (ValueError, TypeError):
+                out[k] = v
+        else:
+            out[k] = v
+    return out
+
+
+def _antigravity_unwrap_user(content):
+    if not isinstance(content, str):
+        return ""
+    m = _AG_USER_REQ_RE.search(content)
+    if m:
+        return m.group(1).strip()
+    cleaned = _AG_META_BLOCK_RE.sub("", content)
+    return cleaned.strip()
+
+
+def _antigravity_full_step_content(transcript_path, step_index):
+    """When USER_INPUT was clipped in transcript.jsonl, read its untruncated content
+    from sibling transcript_full.jsonl if present."""
+    if step_index is None:
+        return None
+    full_path = os.path.join(os.path.dirname(transcript_path), "transcript_full.jsonl")
+    if not os.path.isfile(full_path):
+        return None
+    try:
+        with open(full_path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(obj, dict) and obj.get("step_index") == step_index:
+                    c = obj.get("content")
+                    return c if isinstance(c, str) else None
+    except OSError:
+        return None
+    return None
+
+
+def _antigravity_map_tool(name, raw_args):
+    n = (name or "").strip().lower()
+    args = _antigravity_decode_args(raw_args)
+    if n == "run_command":
+        cmd = args.get("CommandLine") or args.get("command")
+        meta = {}
+        if args.get("IsDaemon"):
+            meta["background"] = True
+        return {"role": "tool", "name": "bash", "file": None, "cmd": cmd, "meta": meta}
+    if n in ("view_file", "view_file_outline", "view_code_item", "read_file"):
+        fpath = args.get("AbsolutePath") or args.get("File") or args.get("file_path") or args.get("path")
+        return {"role": "tool", "name": "read", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+    if n in ("grep_search", "grep_files"):
+        fpath = args.get("SearchPath") or args.get("path")
+        return {"role": "tool", "name": "grep", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+    if n in ("find_by_name", "list_dir", "glob_files"):
+        fpath = args.get("SearchDirectory") or args.get("DirectoryPath") or args.get("path")
+        return {"role": "tool", "name": "glob", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+    if n == "write_to_file":
+        fpath = args.get("TargetFile") or args.get("file_path") or args.get("path")
+        return {"role": "tool", "name": "write", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+    if n in ("replace_file_content", "multi_replace_file_content", "edit_file"):
+        fpath = args.get("TargetFile") or args.get("file_path") or args.get("path")
+        return {"role": "tool", "name": "edit", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+    if n in ("invoke_subagent", "swarm", "browser_subagent"):
+        return {"role": "tool", "name": "agent", "file": None, "cmd": None, "meta": {}}
+    if n == "search_web":
+        return {"role": "tool", "name": "web_search", "file": None, "cmd": None, "meta": {}}
+    if n in ("read_url_content", "browse"):
+        return {"role": "tool", "name": "web_fetch", "file": None, "cmd": None, "meta": {}}
+    fpath = args.get("TargetFile") or args.get("AbsolutePath") or args.get("File") or args.get("path")
+    return {"role": "tool", "name": n or "tool", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
+
+
+class AntigravityAdapter:
+    """Google Antigravity (CLI + Desktop IDE) — ~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl.
+    Step-based JSONL logs with <USER_REQUEST> prompt envelopes, per-value JSON-encoded tool args,
+    and optional conversation_summaries.db sidecar for project attribution and subagent exclusion.
+    Never reads OAuth tokens, MCP configs, or encrypted loose .pb blobs."""
+
+    name = "antigravity"
+    archive_enabled = False   # brain/ logs have no 30-day auto-cleanup TTL
+    capabilities = {"prompts": True, "edits": True, "verify": True,
+                    "reads": True, "delegation": True}
+
+    @staticmethod
+    def _roots():
+        return [os.path.expanduser(r) for r in _ANTIGRAVITY_ROOTS]
+
+    @staticmethod
+    def detect():
+        for root in AntigravityAdapter._roots():
+            if os.path.isdir(root) and glob.glob(
+                os.path.join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl")
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def owns_file(path):
+        return os.path.basename(path) in ("transcript.jsonl", "transcript_full.jsonl")
+
+    @staticmethod
+    def discover(explicit):
+        if explicit:
+            p = os.path.expanduser(explicit)
+            if os.path.isfile(p) and p.endswith(".jsonl"):
+                return [p]
+            if os.path.isdir(p):
+                raw = sorted(glob.glob(os.path.join(p, "**", "transcript.jsonl"), recursive=True))
+                if not raw:
+                    raw = [f for f in sorted(glob.glob(os.path.join(p, "**", "*.jsonl"), recursive=True))
+                           if _antigravity_looks_like_transcript(f)]
+            else:
+                return []
+            roots = []
+            for f in raw:
+                ar = _antigravity_app_root(f)
+                if ar:
+                    roots.append(ar)
+            roots.append(p)
+        else:
+            raw = []
+            roots = AntigravityAdapter._roots()
+            for root in roots:
+                if os.path.isdir(root):
+                    raw.extend(glob.glob(
+                        os.path.join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl")
+                    ))
+        if not raw:
+            return []
+        _, subagents = _antigravity_read_summaries(roots)
+        # Deduplicate across sibling roots (antigravity / antigravity-cli / antigravity-ide) by
+        # conversation ID, keeping the largest (most complete) transcript.
+        best = {}
+        for path in raw:
+            cid = _antigravity_conv_id(path)
+            if cid in subagents:
+                continue
+            try:
+                st = os.stat(path)
+                rank = (st.st_size, st.st_mtime)
+            except OSError:
+                rank = (-1, -1.0)
+            cur = best.get(cid)
+            if cur is None or rank > cur[0]:
+                best[cid] = (rank, path)
+        return sorted(p for _, p in best.values())
+
+    @staticmethod
+    def iter_events(path):
+        cid = _antigravity_conv_id(path)
+        app_root = _antigravity_app_root(path)
+        projects, _ = _antigravity_read_summaries([app_root] if app_root else [])
+        project = projects.get(cid, "antigravity")
+        yield {"role": "session", "project": project, "session_id": cid}
+        if not _antigravity_looks_like_transcript(path):
+            return
+        try:
+            fh = open(path, encoding="utf-8")
+        except OSError:
+            return
+        with fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    e = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(e, dict):
+                    continue
+                ts = e.get("created_at")
+                if ts is not None:
+                    yield {"role": "ts", "ts": ts}
+                typ = e.get("type")
+                if typ == "USER_INPUT":
+                    src = e.get("source")
+                    if src and src != "USER_EXPLICIT":
+                        yield {"role": "drop", "reason": "meta-injected"}
+                        continue
+                    content = e.get("content")
+                    tfields = e.get("truncated_fields")
+                    if isinstance(tfields, list) and "content" in tfields:
+                        full = _antigravity_full_step_content(path, e.get("step_index"))
+                        if full:
+                            content = full
+                    text = _antigravity_unwrap_user(content)
+                    if not text:
+                        yield {"role": "drop", "reason": "empty"}
+                        continue
+                    if _looks_injected(text):
+                        yield {"role": "drop", "reason": "injected / pasted"}
+                        continue
+                    yield {"role": "user", "text": text}
+                elif typ == "PLANNER_RESPONSE":
+                    calls = e.get("tool_calls")
+                    if isinstance(calls, list):
+                        for call in calls:
+                            if isinstance(call, dict) and call.get("name"):
+                                yield _antigravity_map_tool(call.get("name"), call.get("args"))
+
+
+# --- Vercel fx (vercel-labs/fx) ------------------------------------------------------------- #
+
+_DEFAULT_FX_ROOTS = ["~/.fx/sessions"]
+_FX_ROOTS = list(_DEFAULT_FX_ROOTS)
+_FX_RESERVED_DIRS = {"latest", "v2"}
+
+
+def _fx_durable_str(val):
+    """Decode fx's durable-bytes representation: plain str, or {"encoding":"base64","data":...}."""
+    if isinstance(val, str):
+        return val
+    if isinstance(val, dict) and val.get("encoding") == "base64" and isinstance(val.get("data"), str):
+        try:
+            raw = base64.b64decode(val["data"], validate=True)
+            return raw.decode("utf-8", errors="replace")
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
+def _fx_resolve_path(fpath, workspace_root):
+    """Resolve workspace-relative fx tool paths against workspace_root before home-path scrubbing,
+    so read_file('src/a.ts') and edit_file('/Users/.../repo/src/a.ts') match in Context scoring."""
+    if not fpath or not isinstance(fpath, str):
+        return None
+    p = fpath.strip()
+    if not p:
+        return None
+    is_abs = p.startswith("/") or p.startswith("~") or (len(p) > 2 and p[1] == ":" and p[2] in ("/", "\\"))
+    if not is_abs and isinstance(workspace_root, str) and workspace_root.strip():
+        p = os.path.normpath(os.path.join(workspace_root.strip(), p))
+    return _normalize_path(p)
+
+
+def _fx_read_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _fx_child_ids(session_dir):
+    """Read subagent/children.json to identify internal child sessions excluded from discovery."""
+    cpath = os.path.join(session_dir, "subagent", "children.json")
+    if not os.path.isfile(cpath):
+        return set()
+    try:
+        with open(cpath, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError, TypeError):
+        return set()
+    out = set()
+    items = data if isinstance(data, list) else (data.get("children") if isinstance(data, dict) else None)
+    if isinstance(items, list):
+        for it in items:
+            if isinstance(it, str) and it:
+                out.add(it)
+            elif isinstance(it, dict):
+                for k in ("session_id", "id", "child_session_id"):
+                    if isinstance(it.get(k), str) and it[k]:
+                        out.add(it[k])
+    elif isinstance(data, dict):
+        for v in data.values():
+            if isinstance(v, str) and v:
+                out.add(v)
+            elif isinstance(v, dict):
+                for k in ("session_id", "id", "child_session_id"):
+                    if isinstance(v.get(k), str) and v[k]:
+                        out.add(v[k])
+    return out
+
+
+def _fx_session_file(session_dir):
+    """Return the discovery unit for one fx session dir (checkpoint.json or schema-4 events.jsonl)."""
+    manifest = os.path.join(session_dir, "session.json")
+    if not os.path.isfile(manifest):
+        return None
+    ckpt = os.path.join(session_dir, "checkpoint.json")
+    if os.path.isfile(ckpt):
+        return ckpt
+    # Schema-3 directories without a checkpoint keep authority.json; their events.jsonl is
+    # write-ahead infrastructure, not a conversation log.
+    if os.path.isfile(os.path.join(session_dir, "authority.json")):
+        return None
+    ev = os.path.join(session_dir, "events.jsonl")
+    if not os.path.isfile(ev):
+        return None
+    meta = _fx_read_json(manifest)
+    sv = meta.get("schema_version")
+    if isinstance(sv, int) and sv < 4:
+        return None
+    return ev
+
+
+def _fx_scan_sessions_root(root):
+    if not os.path.isdir(root):
+        return []
+    candidates = []
+    child_ids = set()
+    try:
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return []
+    for name in entries:
+        if name.lower() in _FX_RESERVED_DIRS:
+            continue
+        sdir = os.path.join(root, name)
+        if not os.path.isdir(sdir):
+            continue
+        child_ids.update(_fx_child_ids(sdir))
+        sf = _fx_session_file(sdir)
+        if sf:
+            candidates.append((name, sf))
+    return [sf for sid, sf in candidates if sid not in child_ids]
+
+
+def _fx_map_tool(name, args, workspace_root):
+    """Map an fx built-in or MCP tool call to normalized event(s)."""
+    n = (name or "").strip().lower()
+    if not isinstance(args, dict):
+        args = {}
+    if n in ("shell", "shell_runner", "shell_process_only", "shell_process_only_runner"):
+        action = (args.get("action") or "run").lower()
+        if action == "run":
+            meta = {"background": True} if args.get("background") else {}
+            return [{"role": "tool", "name": "bash", "file": None,
+                     "cmd": args.get("command"), "meta": meta}]
+        return [{"role": "tool", "name": f"shell_{action}", "file": None, "cmd": None, "meta": {}}]
+    if n == "run_command":
+        meta = {"background": True} if args.get("background") else {}
+        return [{"role": "tool", "name": "bash", "file": None,
+                 "cmd": args.get("command"), "meta": meta}]
+    if n == "read_file":
+        return [{"role": "tool", "name": "read",
+                 "file": _fx_resolve_path(args.get("path"), workspace_root),
+                 "cmd": None, "meta": {}}]
+    if n in ("glob_files", "list_files"):
+        return [{"role": "tool", "name": "glob",
+                 "file": _fx_resolve_path(args.get("path"), workspace_root),
+                 "cmd": None, "meta": {}}]
+    if n == "grep_files":
+        return [{"role": "tool", "name": "grep",
+                 "file": _fx_resolve_path(args.get("path"), workspace_root),
+                 "cmd": None, "meta": {}}]
+    if n == "write_file":
+        return [{"role": "tool", "name": "write",
+                 "file": _fx_resolve_path(args.get("path"), workspace_root),
+                 "cmd": None, "meta": {}}]
+    if n == "edit_file":
+        return [{"role": "tool", "name": "edit",
+                 "file": _fx_resolve_path(args.get("path"), workspace_root),
+                 "cmd": None, "meta": {}}]
+    if n == "subagent":
+        action = (args.get("action") or "").lower()
+        if action == "deny":
+            return [{"role": "signal", "name": "permission_denials", "value": 1}]
+        if action == "message":
+            return [{"role": "tool", "name": "agent", "file": None, "cmd": None, "meta": {}}]
+        return [{"role": "tool", "name": f"subagent_{action or 'op'}", "file": None, "cmd": None, "meta": {}}]
+    if n == "toolbox":
+        run_target = args.get("run")
+        if isinstance(run_target, str) and run_target.strip():
+            return [{"role": "tool", "name": _denamespace_tool(run_target.strip()),
+                     "file": None, "cmd": None, "meta": {}}]
+        return [{"role": "tool", "name": "tool_search", "file": None, "cmd": None, "meta": {}}]
+    if n in ("web_search", "web_fetch"):
+        return [{"role": "tool", "name": n, "file": None, "cmd": None, "meta": {}}]
+    fpath = _fx_resolve_path(args.get("path") or args.get("file_path"), workspace_root)
+    return [{"role": "tool", "name": _denamespace_tool(n) or "tool", "file": fpath, "cmd": None, "meta": {}}]
+
+
+class FxAdapter:
+    """Vercel fx (vercel-labs/fx) — ~/.fx/sessions/<session-id>/.
+    Supports both Schema 4 (fx 0.0.8+: session.json + events.jsonl ConversationEnvelope frames)
+    and Schema 3 (fx <= 0.0.7: session.json + checkpoint.json). Excludes child subagent sessions
+    registered in subagent/children.json and reserved latest/ & v2/ directories."""
+
+    name = "fx"
+    archive_enabled = False   # persistent local store with no auto-deletion TTL
+    capabilities = {"prompts": True, "edits": True, "verify": True,
+                    "reads": True, "delegation": True}
+
+    @staticmethod
+    def _roots():
+        return [os.path.expanduser(r) for r in _FX_ROOTS]
+
+    @staticmethod
+    def detect():
+        return any(_fx_scan_sessions_root(r) for r in FxAdapter._roots())
+
+    @staticmethod
+    def owns_file(path):
+        return os.path.basename(path) in ("events.jsonl", "checkpoint.json")
+
+    @staticmethod
+    def discover(explicit):
+        if explicit:
+            p = os.path.expanduser(explicit)
+            if os.path.isfile(p) and os.path.basename(p) in ("events.jsonl", "checkpoint.json"):
+                return [p]
+            if not os.path.isdir(p):
+                return []
+            # Single session directory?
+            sf = _fx_session_file(p)
+            if sf:
+                return [sf]
+            # Data root (~/.fx) containing sessions/?
+            sub_sessions = os.path.join(p, "sessions")
+            if os.path.isdir(sub_sessions):
+                return _fx_scan_sessions_root(sub_sessions)
+            return _fx_scan_sessions_root(p)
+        out = []
+        for r in FxAdapter._roots():
+            out.extend(_fx_scan_sessions_root(r))
+        return sorted(set(out))
+
+    @staticmethod
+    def iter_events(path):
+        sdir = os.path.dirname(path)
+        meta = _fx_read_json(os.path.join(sdir, "session.json"))
+        session_id = os.path.basename(sdir) or meta.get("id") or "fx"
+        ws = meta.get("workspace_root") or meta.get("origin_workspace_root") or ""
+        if os.path.basename(path) == "checkpoint.json":
+            ckpt = _fx_read_json(path)
+            state = ckpt.get("state") if isinstance(ckpt.get("state"), dict) else {}
+            if not ws:
+                ws = state.get("workspace_root") or state.get("origin_workspace_root") or ""
+            project = os.path.basename(ws.rstrip("/\\")) if isinstance(ws, str) and ws else "fx"
+            yield {"role": "session", "project": project or "fx", "session_id": session_id}
+            if meta.get("created_at_ms"):
+                yield {"role": "ts", "ts": meta["created_at_ms"]}
+            history = state.get("history") if isinstance(state.get("history"), list) else []
+            for turn in history:
+                if not isinstance(turn, dict):
+                    continue
+                user = turn.get("user")
+                if isinstance(user, dict):
+                    text = (_fx_durable_str(user.get("text")) or "").strip()
+                    if not text:
+                        yield {"role": "drop", "reason": "empty"}
+                    elif _looks_injected(text):
+                        yield {"role": "drop", "reason": "injected / pasted"}
+                    else:
+                        yield {"role": "user", "text": text}
+                execution = turn.get("execution")
+                if isinstance(execution, dict):
+                    for step in execution.get("tool_steps") or []:
+                        if not isinstance(step, dict):
+                            continue
+                        for call in step.get("tool_calls") or []:
+                            if not isinstance(call, dict):
+                                continue
+                            cname = _fx_durable_str(call.get("name")) or ""
+                            cargs = _codex_args(_fx_durable_str(call.get("arguments_json")))
+                            yield from _fx_map_tool(cname, cargs, ws)
+                        for res in step.get("tool_results") or []:
+                            if isinstance(res, dict) and res.get("created_at_ms"):
+                                yield {"role": "ts", "ts": res["created_at_ms"]}
+                dangling = turn.get("tool_call")
+                if isinstance(dangling, dict):
+                    cname = _fx_durable_str(dangling.get("name")) or ""
+                    cargs = _codex_args(_fx_durable_str(dangling.get("arguments_json")))
+                    yield from _fx_map_tool(cname, cargs, ws)
+            if meta.get("updated_at_ms"):
+                yield {"role": "ts", "ts": meta["updated_at_ms"]}
+            return
+
+        # Schema 4: events.jsonl
+        project = os.path.basename(ws.rstrip("/\\")) if isinstance(ws, str) and ws else "fx"
+        yield {"role": "session", "project": project or "fx", "session_id": session_id}
+        try:
+            fh = open(path, encoding="utf-8")
+        except OSError:
+            return
+        saw_ts = False
+        with fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                ts = obj.get("timestamp_ms")
+                if ts is not None:
+                    saw_ts = True
+                    yield {"role": "ts", "ts": ts}
+                env = obj.get("event")
+                if not isinstance(env, dict) or len(env) != 1:
+                    continue
+                kind, payload = next(iter(env.items()))
+                if not isinstance(payload, dict):
+                    continue
+                if kind in ("user", "steering"):
+                    text = (_fx_durable_str(payload.get("text")) or "").strip()
+                    if not text:
+                        yield {"role": "drop", "reason": "empty"}
+                    elif _looks_injected(text):
+                        yield {"role": "drop", "reason": "injected / pasted"}
+                    else:
+                        yield {"role": "user", "text": text}
+                elif kind == "tool_call":
+                    tname = _fx_durable_str(payload.get("tool_name")) or ""
+                    raw_args = _fx_durable_str(payload.get("arguments_json"))
+                    args = _codex_args(raw_args if raw_args is not None else payload.get("arguments"))
+                    yield from _fx_map_tool(tname, args, ws)
+                elif kind in ("turn_completed", "interrupted"):
+                    summary = payload.get("turn_summary")
+                    if isinstance(summary, dict) and summary.get("started_at_ms"):
+                        saw_ts = True
+                        yield {"role": "ts", "ts": summary["started_at_ms"]}
+        if not saw_ts:
+            for k in ("created_at_ms", "updated_at_ms"):
+                if meta.get(k):
+                    yield {"role": "ts", "ts": meta[k]}
+
+
 # Registry of available sources. Order matters for auto-detection (claude-code first).
-ADAPTERS = {a.name: a for a in (ClaudeCodeAdapter, ClaudeDesktopAdapter, CodexAdapter, CursorAdapter)}
+ADAPTERS = {a.name: a for a in (
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, CodexAdapter, CursorAdapter,
+    AntigravityAdapter, FxAdapter,
+)}
 
 
 def get_adapter(name):
@@ -2445,7 +3167,8 @@ def _analysis_section_html(analysis, dim_html=""):
 
 # Human-friendly source labels for the report.
 NICE_SOURCE = {"claude-code": "Claude Code", "claude-desktop": "Cowork (Claude desktop)",
-               "codex": "Codex / ChatGPT app", "cursor": "Cursor"}
+               "codex": "Codex / ChatGPT app", "cursor": "Cursor",
+               "antigravity": "Antigravity", "fx": "Vercel fx"}
 
 
 def _dim_sources_note(result, name, n_sources):
@@ -2894,13 +3617,13 @@ def _rules_generator_html(corpus, cards, source=None):
         rules.append("- Prefer search/read tools over guessing paths; ask before adding new dependencies.")
 
     default_file = "CLAUDE.md"
-    if source == "codex":
+    if source in ("codex", "fx", "antigravity"):
         default_file = "AGENTS.md"
     elif source == "cursor":
         default_file = ".cursorrules"
 
     tabs = []
-    for fn in ("CLAUDE.md", "AGENTS.md", ".cursorrules"):
+    for fn in ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules"):
         act = " active" if fn == default_file else ""
         tabs.append(f'<button type="button" class="rftab{act}" onclick="setRuleFile(this,\'{fn}\')">{fn}</button>')
 

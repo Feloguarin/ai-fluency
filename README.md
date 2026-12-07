@@ -2,7 +2,7 @@
 
 See how you *actually* build with AI — across every coding agent you use. AI Fluency reads
 your local transcripts from **Claude Code, Cowork (Claude desktop), Codex (incl. the
-ChatGPT desktop app), and Cursor**, and turns them into one self-contained HTML report:
+ChatGPT desktop app), Cursor, Google Antigravity, and Vercel `fx`**, and turns them into one self-contained HTML report:
 **one fluency score and one builder profile across all your tools**, per-tool sub-scores, a
 4-competency skill map, and the few highest-leverage things to change next — with
 "before/after" rewrites drawn from your own prompts.
@@ -109,6 +109,8 @@ python3 insight.py --source all              # ONE combined report across every 
 python3 insight.py --source claude-desktop   # or a single source: Cowork (Claude desktop)
 python3 insight.py --source codex            # OpenAI Codex — CLI and the ChatGPT desktop app
 python3 insight.py --source cursor           # Cursor IDE (agent + chat sessions)
+python3 insight.py --source antigravity      # Google Antigravity (CLI + Desktop IDE)
+python3 insight.py --source fx               # Vercel fx (Schema 3 & 4 local sessions)
 ```
 
 **How the blend stays honest.** Each dimension is scored over the merged data of only the
@@ -123,8 +125,10 @@ the per-dimension confidence shrinkage then works exactly as it does for a singl
 | `claude-desktop` | Cowork `audit.jsonl` sessions (read-only; archived like Claude Code) | all 5 dimensions |
 | `codex` | `~/.codex/sessions/**/rollout-*.jsonl` | 4 of 5 — Context-setting isn't observable (no read tool) and is **marked "not measurable", never guessed**; weights renormalize |
 | `cursor` | `state.vscdb` (copied WAL-safely, opened read-only) | all 5 for agent/Composer data; chat-only data honestly masks the tool dimensions |
+| `antigravity` | `~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl` + WAL-safe `conversation_summaries.db` | all 5 dimensions (subagent conversations excluded; loose `.pb`/OAuth files never read) |
+| `fx` | `~/.fx/sessions/<id>/` (`events.jsonl` Schema 4 & `checkpoint.json` Schema 3) | all 5 dimensions (relative paths resolved via `workspace_root`; `subagent/children.json` excluded) |
 
-Two notes worth knowing:
+Three notes worth knowing:
 
 - **The "ChatGPT app" is Codex now.** Since July 9, 2026 the ChatGPT desktop app IS the
   Codex app (`com.openai.codex`) and writes plaintext session logs to `~/.codex` — so
@@ -132,6 +136,9 @@ Two notes worth knowing:
   `rollout-*.jsonl`; credentials files (`auth.json`, `config.toml`) are never touched.
   ChatGPT *chat* history has no readable local store (encrypted / server-side) and is
   deliberately not supported.
+- **Vercel `fx` vs. `v0`.** Local `fx` (`vercel-labs/fx`) sessions under `~/.fx/sessions`
+  emit full 5-dimension transcripts. Cloud-hosted `v0` sessions have no local transcript
+  store and are not auto-discovered.
 - **Honesty over coverage.** When a source can't observe a dimension, the report says
   "not measurable from <source>" and re-weights the score over what was observed — an
   unobservable habit is never scored as 0 and never imputed.
