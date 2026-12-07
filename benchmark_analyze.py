@@ -259,19 +259,21 @@ def _habit_lift_test(name, question, group_a, group_b, outcome_fn, label_a, labe
 def compute_habit_lifts(episodes, min_group_n=10):
     """Test concrete habit -> outcome relationships across the dataset."""
     lifts = []
-    code_eps = [e for e in episodes if e.get("work_track") == "build_code"]
-    know_eps = [e for e in episodes if e.get("work_track") in ("create_knowledge", "explore_personal")]
+    prompted = [e for e in episodes if int(e.get("prompt_count") or 0) >= 1]
+    multi_turn = [e for e in prompted if int(e.get("prompt_count") or 0) >= 2]
+    code_eps = [e for e in prompted if e.get("work_track") == "build_code"]
+    know_eps = [e for e in prompted if e.get("work_track") in ("create_knowledge", "explore_personal")]
 
-    # 1. Constraints upfront -> fewer rework loops (universal across all work tracks)
+    # 1. Constraints upfront -> fewer rework loops (multi-turn episodes where rework is possible)
     t1 = _habit_lift_test(
         "constraints_reduce_rework",
-        "Do constraints upfront lead to fewer correction/rewrite loops?",
-        [e for e in episodes if float(e.get("constraint_rate") or 0.0) > 0],
-        [e for e in episodes if float(e.get("constraint_rate") or 0.0) == 0],
+        "In multi-turn tasks, do constraints upfront cut correction/rewrite loops?",
+        [e for e in multi_turn if float(e.get("constraint_rate") or 0.0) > 0],
+        [e for e in multi_turn if float(e.get("constraint_rate") or 0.0) == 0],
         lambda e: (int(e.get("correction_count") or 0) + int(e.get("rewrite_cues") or 0)) == 0,
         "With constraints",
         "No constraints",
-        "Zero-rework episode rate",
+        "Zero-rework episode rate (2+ turns)",
         min_n=min_group_n,
     )
     if t1:
@@ -294,7 +296,7 @@ def compute_habit_lifts(episodes, min_group_n=10):
         lifts.append(t2)
 
     # 3. Source-grounded writing -> first-pass clean acceptance (Create / Write episodes)
-    write_eps = [e for e in episodes if int(e.get("write_events") or 0) > 0]
+    write_eps = [e for e in prompted if int(e.get("write_events") or 0) > 0]
     t3 = _habit_lift_test(
         "source_grounding_clean_writes",
         "Do new docs/files turn out cleaner when AI reads sources first?",
@@ -309,16 +311,19 @@ def compute_habit_lifts(episodes, min_group_n=10):
     if t3:
         lifts.append(t3)
 
-    # 4. High-info failure recovery -> ending with passing verification
-    fail_eps = [e for e in code_eps if int(e.get("verify_failures") or 0) > 0]
+    # 4. High-info failure recovery -> ending with passing verification (human-replied failures only)
+    human_fail_eps = [
+        e for e in code_eps
+        if (int(e.get("recovery_after_fail_high_info") or 0) + int(e.get("recovery_after_fail_low_info") or 0)) > 0
+    ]
     t4 = _habit_lift_test(
         "specific_fail_recovery",
         "After a test fails, does giving specific details help recover to green?",
-        [e for e in fail_eps if int(e.get("recovery_after_fail_high_info") or 0) > 0],
-        [e for e in fail_eps if int(e.get("recovery_after_fail_high_info") or 0) == 0],
+        [e for e in human_fail_eps if int(e.get("recovery_after_fail_high_info") or 0) > 0],
+        [e for e in human_fail_eps if int(e.get("recovery_after_fail_high_info") or 0) == 0],
         lambda e: bool(e.get("ended_with_verify_pass")),
         "Specific recovery",
-        "Vague / none",
+        "Vague recovery",
         "Recovered & ended passing",
         min_n=min_group_n,
     )
