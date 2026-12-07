@@ -1243,7 +1243,7 @@ def _segment_events_into_episodes(events, episode_gap_seconds=DEFAULT_EPISODE_GA
 
         if ts is not None and last_ts is not None and cur and cur_has_work:
             gap = (ts - last_ts).total_seconds()
-            if gap > episode_gap_seconds and kind in ("prompt", "tool_use"):
+            if gap > episode_gap_seconds and kind == "prompt":
                 episodes.append(cur)
                 cur = []
                 cur_has_work = False
@@ -1256,7 +1256,7 @@ def _segment_events_into_episodes(events, episode_gap_seconds=DEFAULT_EPISODE_GA
 
     if cur:
         episodes.append(cur)
-    return [ep for ep in episodes if any(e.get("kind") in ("prompt", "tool_use", "tool_result") for e in ep)]
+    return [ep for ep in episodes if any(e.get("kind") == "prompt" for e in ep)]
 
 
 def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymizer=None):

@@ -179,6 +179,49 @@ class TestBenchmarkAnalyze(unittest.TestCase):
             self.assertIn("Create (Knowledge Work)", html)
             self.assertIn("What Habits Actually Move Outcomes?", html)
 
+    def test_no_ghost_zero_prompt_episodes_and_fair_lift_denominators(self):
+        # 1. Long idle gap before a tool_use must NOT spawn a 0-prompt ghost episode;
+        #    a session with only tool/meta records and 0 prompts produces 0 episodes.
+        with tempfile.TemporaryDirectory() as td:
+            _write_jsonl(os.path.join(td, "proj", "s-gap.jsonl"), [
+                {"type": "user", "timestamp": "2026-06-01T10:00:00Z",
+                 "message": {"role": "user", "content": "run a long build"}},
+                {"type": "assistant", "timestamp": "2026-06-01T10:25:00Z",
+                 "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "pytest -q"}}]}},
+            ])
+            _write_jsonl(os.path.join(td, "proj", "s-ghost.jsonl"), [
+                {"type": "assistant", "timestamp": "2026-06-01T11:00:00Z",
+                 "message": {"id": "m2", "content": [
+                     {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "/tmp/x.py"}}]}},
+            ])
+            bundle = be.build_benchmark_extract(source="claude-code", explicit_path=td, use_git=False)
+            self.assertEqual(len(bundle["episodes"]), 1)
+            self.assertEqual(bundle["episodes"][0]["prompt_count"], 1)
+            self.assertEqual(bundle["episodes"][0]["verify_attempts"], 1)
+
+        # 2. Rework lift ignores 1-prompt episodes; fail-recovery ignores autonomous AI fixes.
+        eps = [
+            # 1-prompt episode without constraints (must be excluded from rework lift)
+            {"work_track": "build_code", "prompt_count": 1, "constraint_rate": 0.0, "correction_count": 0, "rewrite_cues": 0},
+            # 2-prompt episodes
+            {"work_track": "build_code", "prompt_count": 2, "constraint_rate": 0.5, "correction_count": 0, "rewrite_cues": 0},
+            {"work_track": "build_code", "prompt_count": 2, "constraint_rate": 0.0, "correction_count": 1, "rewrite_cues": 0},
+            # Autonomous AI fail recovery (0 human recovery prompts -> must be excluded from specific_fail_recovery)
+            {"work_track": "build_code", "prompt_count": 1, "verify_failures": 1, "ended_with_verify_pass": True,
+             "recovery_after_fail_high_info": 0, "recovery_after_fail_low_info": 0},
+            # Human-replied fail recoveries (1 high-info pass, 1 low-info fail)
+            {"work_track": "build_code", "prompt_count": 2, "verify_failures": 1, "ended_with_verify_pass": True,
+             "recovery_after_fail_high_info": 1, "recovery_after_fail_low_info": 0},
+            {"work_track": "build_code", "prompt_count": 2, "verify_failures": 1, "ended_with_verify_pass": False,
+             "recovery_after_fail_high_info": 0, "recovery_after_fail_low_info": 1},
+        ]
+        lifts = {lf["id"]: lf for lf in ba.compute_habit_lifts(eps, min_group_n=2)}
+        self.assertEqual(lifts["constraints_reduce_rework"]["group_without"]["n"], 3)  # only the 2-prompt rows, not 1-prompt rows
+        self.assertEqual(lifts["specific_fail_recovery"]["group_with"]["n"], 1)
+        self.assertEqual(lifts["specific_fail_recovery"]["group_without"]["n"], 1)
+        self.assertEqual(lifts["specific_fail_recovery"]["delta_percentage_points"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()
