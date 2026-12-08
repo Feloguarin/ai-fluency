@@ -399,6 +399,14 @@ class TestGitSurvivalGroundTruth(unittest.TestCase):
             self.assertAlmostEqual(git_m["line_survival_rate"], 0.75, places=3)
             self.assertEqual(git_m["subsequent_commits_on_files"], 1)
             self.assertGreater(git_m["age_days"], 9.0)
+            # All 4 committed lines were written by the agent; 3 of them are still in HEAD
+            self.assertEqual(git_m["ai_lines_committed"], 4)
+            self.assertEqual(git_m["ai_lines_surviving_in_head"], 3)
+            self.assertAlmostEqual(git_m["ai_line_survival_rate"], 0.75, places=3)
+            # 10 days old is below the 14-day maturity bar, so it stays out of the headline number
+            self.assertFalse(git_m["survival_mature"])
+            self.assertEqual(bundle["summary"]["git_ai_survival_mature_episodes"], 0)
+            self.assertIsNone(bundle["summary"]["git_mean_ai_line_survival_rate_mature"])
 
 
 class TestCLIEndToEnd(unittest.TestCase):
@@ -620,6 +628,155 @@ class TestRealWorldRegressionsAndPrivacy(unittest.TestCase):
         self.assertEqual(ep["edit_events"], 1)
         self.assertEqual(ep["verify_attempts"], 1)
         self.assertIsNone(ep["verify_pass_rate"])  # unknown exit status must not report 0%
+
+
+def _git(cwd, *args, env=None):
+    subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.PIPE,
+                   stderr=subprocess.PIPE, env=env or os.environ.copy())
+
+
+class TestReviewFixes(unittest.TestCase):
+    """Regression tests for the issues found reviewing the benchmark extractor."""
+
+    def test_check_kind_ignores_installs_servers_and_mentions(self):
+        for cmd in [
+            "python -m pip install pytest",
+            "pip install ruff mypy",
+            "npm install --save-dev jest",
+            "python3 -m http.server 8000",
+            "curl localhost:3000/health",
+            "docker compose up -d",
+            "lsof -ti :3000 | xargs kill",
+            "cat pytest.ini",
+            "grep -rn eslint package.json",
+            "ruff format .",
+        ]:
+            self.assertIsNone(be.check_kind(cmd), cmd)
+        for cmd, kind in [
+            ("pytest -q", "test"),
+            ("cd api && python -m pytest tests/", "test"),
+            ("uv run pytest -x", "test"),
+            ("npm test", "test"),
+            ("pnpm run test:unit", "test"),
+            ("python manage.py test", "test"),
+            ("npx tsc --noEmit", "typecheck"),
+            ("ruff check .", "lint"),
+            ("npm run lint", "lint"),
+            ("cargo build --release", "build"),
+            ("pip install -e . && pytest", "test"),
+            (["bash", "-lc", "go test ./..."], "test"),
+        ]:
+            self.assertEqual(be.check_kind(cmd), kind, cmd)
+
+    def test_passing_suite_not_flipped_by_log_noise(self):
+        # "status 200" in test output used to be read as exit code 200 -> fail
+        p = be.parse_command_outcome("test_api ... HTTP status 200\n===== 5 passed in 0.2s =====",
+                                     is_error=False, is_verify=True)
+        self.assertEqual(p["verify_status"], "pass")
+        self.assertIsNone(p["exit_code"])
+        # An expected, logged traceback inside a passing unittest run used to force "fail"
+        u = be.parse_command_outcome(
+            "Traceback (most recent call last):\n  logged on purpose\nRan 10 tests in 0.1s\n\nOK",
+            is_error=False, is_verify=True)
+        self.assertEqual(u["verify_status"], "pass")
+        self.assertEqual(u["tests_passed"], 10)
+        # Codex has no error flag, so the text exit code is still used there
+        c = be.parse_command_outcome("Exit code: 1\nWall time: 2s", is_error=None, is_verify=True)
+        self.assertEqual(c["exit_code"], 1)
+        self.assertEqual(c["verify_status"], "fail")
+
+    def test_unittest_failed_with_skips_is_counted(self):
+        p = be.parse_command_outcome("Ran 10 tests in 0.1s\n\nFAILED (failures=2, skipped=1)",
+                                     is_error=True, is_verify=True)
+        self.assertEqual(p["tests_failed"], 2)
+        self.assertEqual(p["tests_skipped"], 1)
+        self.assertEqual(p["tests_passed"], 7)
+
+    def test_edit_line_counts_ignore_unchanged_context(self):
+        eds = be._parse_claude_edit_stats("Edit", {
+            "file_path": "a.py",
+            "old_string": "alpha = 1\nbeta = 2\ngamma = 3\ndelta = 4\nepsilon = 5",
+            "new_string": "alpha = 1\nbeta = 2\ngamma = 30\ndelta = 4\nepsilon = 5",
+        })
+        self.assertEqual((eds[0]["added"], eds[0]["removed"]), (1, 1))
+        self.assertEqual(eds[0]["added_lines"], ["gamma = 30"])
+        multi = be._parse_claude_edit_stats("MultiEdit", {
+            "file_path": "a.py",
+            "edits": [{"old_string": "x = 1\ny = 2", "new_string": "x = 1\ny = 2\nz = 3"}],
+        })
+        self.assertEqual((multi[0]["added"], multi[0]["removed"]), (1, 0))
+
+    def test_codex_legacy_shell_argv_counts_as_check(self):
+        with tempfile.TemporaryDirectory() as td:
+            _write_jsonl(os.path.join(td, "rollout-2025-06-02T09-00-00-abc.jsonl"), [
+                {"timestamp": "2025-06-02T09:00:00Z", "type": "session_meta", "payload": {"id": "cx-old"}},
+                {"timestamp": "2025-06-02T09:00:05Z", "type": "response_item",
+                 "payload": {"type": "message", "role": "user",
+                             "content": [{"type": "input_text", "text": "run the tests"}]}},
+                {"timestamp": "2025-06-02T09:00:10Z", "type": "response_item",
+                 "payload": {"type": "function_call", "call_id": "s1", "name": "shell",
+                             "arguments": json.dumps({"command": ["bash", "-lc", "pytest -q"]})}},
+                {"timestamp": "2025-06-02T09:00:20Z", "type": "response_item",
+                 "payload": {"type": "function_call_output", "call_id": "s1",
+                             "output": json.dumps({"output": "3 passed in 0.1s",
+                                                   "metadata": {"exit_code": 0}})}},
+            ])
+            bundle = be.build_benchmark_extract(source="codex", explicit_path=td, use_git=False)
+            ep = bundle["episodes"][0]
+            self.assertEqual(ep["verify_attempts"], 1)
+            self.assertEqual(ep["verify_passes"], 1)
+            self.assertEqual(ep["tests_passed"], 3)
+
+    def test_human_lines_in_same_commit_not_credited_to_ai_and_maturity(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = os.path.join(td, "r")
+            os.makedirs(repo)
+            _git(repo, "init", "-q")
+            _git(repo, "config", "user.name", "T")
+            _git(repo, "config", "user.email", "t@example.com")
+            t0 = datetime(2026, 3, 1, 10, 0, 0, tzinfo=timezone.utc)
+            f = os.path.join(repo, "svc.py")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("def base_function():\n    return 0\n")
+            _git(repo, "add", "svc.py")
+            _git(repo, "commit", "-qm", "init",
+                 env=dict(os.environ, GIT_AUTHOR_DATE=t0.isoformat(), GIT_COMMITTER_DATE=t0.isoformat()))
+            t_sess = t0 + timedelta(days=1)
+            # The commit holds 2 AI lines plus 2 lines the human typed by hand
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("def base_function():\n    return 0\n"
+                         "def ai_helper_one():\n    return 'from the agent'\n"
+                         "def human_written_fn():\n    return 'typed by a person'\n")
+            _git(repo, "add", "svc.py")
+            tc = t_sess + timedelta(minutes=20)
+            _git(repo, "commit", "-qm", "work",
+                 env=dict(os.environ, GIT_AUTHOR_DATE=tc.isoformat(), GIT_COMMITTER_DATE=tc.isoformat()))
+            tdir = os.path.join(td, "transcripts", "r")
+            _write_jsonl(os.path.join(tdir, "s.jsonl"), [
+                {"type": "user", "timestamp": t_sess.isoformat(), "cwd": repo,
+                 "message": {"role": "user", "content": "add a helper to svc.py"}},
+                {"type": "assistant", "timestamp": (t_sess + timedelta(seconds=20)).isoformat(),
+                 "message": {"id": "m1", "model": "claude-opus-4-6", "content": [{
+                     "type": "tool_use", "id": "t1", "name": "Edit",
+                     "input": {"file_path": f, "old_string": "    return 0",
+                               "new_string": "    return 0\ndef ai_helper_one():\n    return 'from the agent'"}}]}},
+            ])
+            bundle = be.build_benchmark_extract(
+                source="claude-code", explicit_path=os.path.join(td, "transcripts"),
+                use_git=True, now_dt=t_sess + timedelta(days=30), anonymize=True, anonymize_salt="x")
+            ep = bundle["episodes"][0]
+            g = ep["git"]
+            self.assertEqual(g["lines_committed_in_window"], 4)
+            self.assertEqual(g["ai_lines_committed"], 2)
+            self.assertAlmostEqual(g["ai_share_of_committed_lines"], 0.5)
+            self.assertEqual(g["ai_lines_surviving_in_head"], 2)
+            self.assertTrue(g["survival_mature"])
+            self.assertEqual(bundle["summary"]["git_ai_survival_mature_episodes"], 1)
+            self.assertEqual(bundle["summary"]["git_mean_ai_line_survival_rate_mature"], 1.0)
+            # Share-safe export keeps the day only (exact times can be matched to public commits)
+            self.assertEqual(ep["start_ts"], "2026-03-02")
+            self.assertEqual(len(bundle["extracted_at"]), 10)
+            self.assertIsInstance(g["age_days"], int)
 
 
 if __name__ == "__main__":
