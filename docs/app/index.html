@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Fluency Benchmark | Your private AI report</title>
+<meta name="description" content="See how you actually work with AI. A private report on your AI habits, built entirely in your browser. Nothing to install, nothing uploaded.">
+<meta property="og:title" content="AI Fluency Benchmark | How do you actually work with AI?">
+<meta property="og:description" content="A private report on your AI habits, built in your browser. Then, if you want, see how you stack up against other builders, anonymously.">
+<meta property="og:type" content="website">
+<script>
+  // Site configuration. COMPARE_URL is the anonymous compare service (see /compare-service).
+  // Leave it empty and the rank button explains that comparisons aren't switched on yet.
+  window.AIF_CONFIG = Object.assign({
+    PYODIDE_BASE: "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/",
+    COMPARE_URL: "",
+    MIN_BUILDERS_FOR_RANKING: 20,
+  }, window.AIF_CONFIG || {});
+</script>
+<style>
+  :root {
+    --paper: #f5f2eb; --paper-2: #ece7dc; --ink: #131210; --ink-2: #4a463f; --muted: #807a6f;
+    --rule: #d8d1c3; --mark: #e4f55a; --ok: #2f6b3a; --warn: #8a4b12;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .shell { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+  .mono-label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  mark { background: var(--mark); color: var(--ink); padding: 0 .15em; }
+
+  /* Top bar */
+  .topbar { position: sticky; top: 0; z-index: 10; background: rgba(245,242,235,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+  .topbar-inner { display: flex; align-items: center; gap: 18px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-decoration: none; }
+  .brand-mark { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+  .brand-mark i { display: block; width: 4px; background: var(--ink); }
+  .brand-mark i:nth-child(1) { height: 6px; } .brand-mark i:nth-child(2) { height: 10px; } .brand-mark i:nth-child(3) { height: 14px; background: var(--ink); box-shadow: inset 0 -5px 0 var(--mark); }
+  .badge { border: 1px solid var(--rule); padding: 2px 8px; border-radius: 99px; }
+  .nav { margin-left: auto; display: flex; gap: 22px; }
+  .nav a { font-size: 13px; text-decoration: none; color: var(--ink-2); }
+  .nav a:hover { color: var(--ink); }
+  @media (max-width: 720px) { .nav { display: none; } .badge { display: none; } }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; gap: 8px; font: 600 14px var(--sans); border: 1px solid var(--ink); background: var(--ink); color: var(--paper); padding: 11px 18px; border-radius: 4px; cursor: pointer; text-decoration: none; }
+  .btn:hover { background: #2a2824; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.ghost { background: transparent; color: var(--ink); }
+  .btn.ghost:hover { background: var(--paper-2); }
+  .btn.small { padding: 6px 10px; font-size: 12px; }
+  .linkbtn { background: none; border: none; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; color: var(--ink-2); }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; padding: 72px 0 56px; border-bottom: 1px solid var(--rule); align-items: end; }
+  @media (max-width: 880px) { .hero { grid-template-columns: 1fr; padding-top: 48px; } }
+  .eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(47,107,58,.15); }
+  h1 { font-size: clamp(44px, 7vw, 82px); line-height: .98; letter-spacing: -.035em; font-weight: 700; }
+  .hero p.lede { margin-top: 24px; font-size: 18px; color: var(--ink-2); max-width: 34em; }
+  .hero-cta { margin-top: 28px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .caption { margin-top: 14px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: flex-start; }
+  .snapshot { border: 1px solid var(--ink); background: var(--paper); }
+  .snapshot-top { display: flex; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--ink); }
+  .snapshot-grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .stat { padding: 18px 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .stat:nth-child(2n) { border-right: none; }
+  .stat-value { font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  .stat-value small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .snapshot-bottom { padding: 12px 16px; font-size: 12px; color: var(--ink-2); }
+  .meter { height: 6px; background: var(--paper-2); margin-top: 8px; }
+  .meter > i { display: block; height: 100%; background: var(--ink); }
+
+  /* Sections */
+  section.block { padding: 64px 0; border-bottom: 1px solid var(--rule); }
+  .kicker { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .num { font-family: var(--mono); font-size: 11px; background: var(--ink); color: var(--paper); padding: 2px 6px; }
+  h2 { font-size: clamp(28px, 4vw, 42px); letter-spacing: -.025em; line-height: 1.1; }
+  .section-lede { margin-top: 10px; color: var(--ink-2); max-width: 40em; }
+
+  /* Step 1: sources */
+  .sources { margin-top: 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); border-top: 1px solid var(--ink); }
+  .source { padding: 18px 18px 20px 0; border-bottom: 1px solid var(--rule); }
+  .source h3 { font-size: 15px; margin-bottom: 4px; }
+  .source p { font-size: 13px; color: var(--ink-2); }
+  .path { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-family: var(--mono); font-size: 12px; background: var(--paper-2); padding: 4px 8px; border-radius: 3px; word-break: break-all; }
+  .path button { font: 11px var(--mono); border: none; background: none; cursor: pointer; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+  .how { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--rule); }
+  .how > div { padding: 16px; border-right: 1px solid var(--rule); font-size: 14px; }
+  .how > div:last-child { border-right: none; }
+  .how b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+  @media (max-width: 720px) { .how { grid-template-columns: 1fr; } .how > div { border-right: none; border-bottom: 1px solid var(--rule); } }
+
+  .drop { margin-top: 26px; border: 1.5px dashed var(--ink-2); padding: 34px 24px; text-align: center; background: rgba(255,255,255,.35); transition: background .15s; }
+  .drop.over { background: var(--mark); }
+  .drop h3 { font-size: 20px; letter-spacing: -.01em; }
+  .drop p { color: var(--ink-2); font-size: 14px; margin-top: 6px; }
+  .drop .row { margin-top: 18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .added { margin-top: 16px; }
+  .added li { list-style: none; display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+  .added li span.mono-label { text-transform: none; }
+  .run-row { margin-top: 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .status { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+  .status.err { color: var(--warn); white-space: pre-wrap; }
+  .browser-note { margin-top: 12px; font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--mark); padding-left: 10px; }
+
+  /* Report */
+  #report-block[hidden], #compare-block[hidden] { display: none; }
+  .report-frame { margin-top: 24px; width: 100%; height: 80vh; min-height: 560px; border: 1px solid var(--ink); background: #fff; }
+  .report-actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* Compare */
+  .compare { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+  @media (max-width: 880px) { .compare { grid-template-columns: 1fr; } }
+  .notice { border: 1px solid var(--ink); padding: 20px; background: #fff; }
+  .notice h3 { font-size: 16px; margin-bottom: 8px; }
+  .notice ul { margin: 10px 0 0 18px; font-size: 14px; color: var(--ink-2); }
+  .notice li { margin: 4px 0; }
+  .notice .never { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13px; }
+  pre.payload { margin-top: 12px; font: 12px/1.5 var(--mono); background: var(--ink); color: #e9e5da; padding: 14px; overflow: auto; max-height: 340px; }
+  .rank { border: 1px solid var(--ink); }
+  .rank-head { padding: 18px; border-bottom: 1px solid var(--ink); }
+  .rank-big { font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+  .rank-row { display: grid; grid-template-columns: 120px 1fr 52px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+  .rank-row:last-child { border-bottom: none; }
+  .bar { position: relative; height: 8px; background: var(--paper-2); }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+
+  /* Privacy */
+  .flow { margin-top: 28px; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 16px; align-items: stretch; }
+  .flow .arrow { align-self: center; font-family: var(--mono); color: var(--muted); }
+  .flow .step { border: 1px solid var(--rule); padding: 18px; background: rgba(255,255,255,.4); }
+  .flow h3 { font-size: 16px; margin: 6px 0; }
+  .flow p { font-size: 13px; color: var(--ink-2); }
+  @media (max-width: 880px) { .flow { grid-template-columns: 1fr; } .flow .arrow { display: none; } }
+  .faq { margin-top: 28px; }
+  .faq details { border-top: 1px solid var(--rule); padding: 14px 0; }
+  .faq summary { cursor: pointer; font-weight: 600; }
+  .faq p { margin-top: 8px; color: var(--ink-2); font-size: 14px; max-width: 46em; }
+
+  footer { padding: 32px 0 48px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="shell topbar-inner">
+  <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>AI FLUENCY BENCHMARK</a>
+  <span class="badge mono-label">OPEN SOURCE · MIT</span>
+  <nav class="nav" aria-label="Main navigation">
+    <a href="#build">Build your report</a>
+    <a href="#compare-block">Compare</a>
+    <a href="#privacy">Privacy</a>
+    <a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noreferrer">GitHub ↗</a>
+  </nav>
+</div></header>
+
+<main class="shell" id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div>
+      <div class="eyebrow mono-label"><span class="dot"></span>Private by default · Runs in your browser</div>
+      <h1 id="hero-title">How do you<br>actually work<br>with AI?</h1>
+      <p class="lede">A private report on your AI habits, from your own logs. See your strengths, your blind spots, and the one change that would help most. Nothing to install, and your logs never leave this tab.</p>
+      <div class="hero-cta">
+        <a class="btn" href="#build">Build my private report →</a>
+        <a class="btn ghost" href="#privacy">How privacy works</a>
+      </div>
+      <p class="caption"><span aria-hidden="true">🛡</span><span>Your report is built on your computer, by this page. Comparing with others is a separate, optional step.</span></p>
+    </div>
+    <aside class="snapshot" aria-label="Community benchmark">
+      <div class="snapshot-top"><span class="mono-label"><span class="dot" style="display:inline-block;margin-right:6px"></span>The community benchmark</span><span class="mono-label">v0.1</span></div>
+      <div class="snapshot-grid">
+        <div class="stat"><div class="stat-value" id="snap-n">—</div><div class="mono-label">Builders so far</div></div>
+        <div class="stat"><div class="stat-value" id="snap-need">20</div><div class="mono-label">Needed for rankings</div></div>
+        <div class="stat"><div class="stat-value" id="snap-median">—</div><div class="mono-label">Median score</div></div>
+        <div class="stat"><div class="stat-value" id="snap-top">—</div><div class="mono-label">Top 10% starts at</div></div>
+      </div>
+      <div class="snapshot-bottom">
+        <div id="snap-note">Rankings switch on once 20 people have shared. Be one of the first.</div>
+        <div class="meter" aria-hidden="true"><i id="snap-meter" style="width:0%"></i></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="block" id="build" aria-labelledby="build-title">
+    <div class="kicker"><span class="num">01</span><span class="mono-label">Build your private report</span></div>
+    <h2 id="build-title">Point this page at your AI logs.</h2>
+    <p class="section-lede">Your AI tools already keep a history of your sessions on your computer. Pick the folders below that you have. This page reads them in your browser and turns them into your report.</p>
+
+    <div class="sources">
+      <div class="source"><h3>Claude Code</h3><p>Every session from the terminal and IDE.</p><span class="path">~/.claude<button data-copy="~/.claude">copy</button></span></div>
+      <div class="source"><h3>Claude desktop (Cowork)</h3><p>Tasks you ran in the Claude app.</p><span class="path">~/Library/Application Support/Claude/local-agent-mode-sessions<button data-copy="~/Library/Application Support/Claude/local-agent-mode-sessions">copy</button></span></div>
+      <div class="source"><h3>Codex and the ChatGPT app</h3><p>Codex CLI and desktop sessions.</p><span class="path">~/.codex<button data-copy="~/.codex">copy</button></span></div>
+      <div class="source"><h3>Cursor</h3><p>Agent and chat history.</p><span class="path">~/Library/Application Support/Cursor<button data-copy="~/Library/Application Support/Cursor">copy</button></span></div>
+      <div class="source"><h3>Google Antigravity</h3><p>Agent conversations.</p><span class="path">~/.gemini<button data-copy="~/.gemini">copy</button></span></div>
+      <div class="source"><h3>Vercel fx</h3><p>Agent sessions.</p><span class="path">~/.fx<button data-copy="~/.fx">copy</button></span></div>
+    </div>
+
+    <div class="how">
+      <div><b>1 · COPY A PATH</b>Use the copy button next to a tool you use.</div>
+      <div><b>2 · OPEN THE PICKER</b>Click “Choose a folder”, then press <strong>⌘ ⇧ G</strong> (Mac) and paste the path. These folders are hidden, so this is the easy way in.</div>
+      <div><b>3 · ADD MORE, THEN BUILD</b>Add one folder per tool you use. Or drag the folders straight onto the box.</div>
+    </div>
+
+    <div class="drop" id="drop">
+      <h3>Drop your AI log folders here</h3>
+      <p>or choose them one at a time. Only session logs are read; everything else in the folder is skipped.</p>
+      <div class="row">
+        <button class="btn" id="pick">Choose a folder</button>
+        <input type="file" id="picker" webkitdirectory directory multiple hidden>
+      </div>
+      <p class="browser-note" style="text-align:left;display:inline-block;margin-top:16px">Your browser may ask to “upload” files. That's its standard wording for letting a page read them. This page sends nothing anywhere; you can turn off your Wi-Fi and it still works.</p>
+    </div>
+    <ul class="added" id="added" aria-live="polite"></ul>
+    <div class="run-row">
+      <button class="btn" id="run" disabled>Build my report</button>
+      <span class="status" id="status"></span>
+    </div>
+  </section>
+
+  <section class="block" id="report-block" hidden aria-labelledby="report-title">
+    <div class="kicker"><span class="num">02</span><span class="mono-label">Your report · only you can see this</span></div>
+    <h2 id="report-title">Here's how you work with AI.</h2>
+    <p class="section-lede">Built from your logs, in this tab. Close the tab and it's gone, unless you save it.</p>
+    <div class="report-actions">
+      <button class="btn ghost small" id="open-full">Open full screen ↗</button>
+      <button class="btn ghost small" id="save">Save report (.html)</button>
+      <a class="btn small" href="#compare-block">See how I rank →</a>
+    </div>
+    <iframe class="report-frame" id="report" title="Your AI fluency report" sandbox="allow-scripts allow-popups"></iframe>
+  </section>
+
+  <section class="block" id="compare-block" hidden aria-labelledby="compare-title">
+    <div class="kicker"><span class="num">03</span><span class="mono-label">Optional · anonymous</span></div>
+    <h2 id="compare-title">See how you rank against other builders.</h2>
+    <p class="section-lede">To see where you stand, you add your scores to the community benchmark. Read exactly what that sends before you decide.</p>
+    <div class="compare">
+      <div class="notice" role="note">
+        <h3>What this button does</h3>
+        <p style="font-size:14px">It sends <strong>your scores only</strong> to the benchmark, and shows you how they compare. That's your overall score and level, your 5 habit scores, your builder type, which tools you use, and rough ranges for how much you use them.</p>
+        <ul>
+          <li>No prompts, chats, code or file contents</li>
+          <li>No file names, folder names or project names</li>
+          <li>No name, email, account, date or device id</li>
+          <li>No cookie, and nothing is saved to your computer</li>
+          <li>The service doesn't record your IP address</li>
+        </ul>
+        <p class="never">Shared scores can't be traced back to you, so they can't be edited or deleted later. <button class="linkbtn" id="toggle-payload">Show the exact data</button></p>
+        <pre class="payload" id="payload" hidden></pre>
+        <div class="run-row">
+          <button class="btn" id="share">Share anonymously and see my rank</button>
+          <span class="status" id="share-status"></span>
+        </div>
+      </div>
+      <div class="rank" id="rank" hidden aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="block" id="privacy" aria-labelledby="privacy-title">
+    <div class="kicker"><span class="num">04</span><span class="mono-label">Trust is part of the method</span></div>
+    <h2 id="privacy-title">Your logs stay yours.</h2>
+    <p class="section-lede">This measures how you work with AI, not what you work on. The analysis code is open source, so anyone can check these claims.</p>
+    <div class="flow">
+      <div class="step"><span class="mono-label">01 / Your browser</span><h3>Your logs are read here</h3><p>The page loads the open-source analysis engine and runs it inside this tab. Your original files are never changed.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><span class="mono-label">02 / Your report</span><h3>Only you see it</h3><p>The report exists only in this tab. Nothing is sent while it's built, and no account is needed.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Anonymous scores only</h3><p>Pressing “See how I rank” sends scores and rough ranges, never content. You see every field first.</p></div>
+    </div>
+    <div class="faq">
+      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page load the engine, and then nothing else. Or turn off your Wi-Fi after the page loads: the report still builds.</p></details>
+      <details><summary>Why does the browser say “upload”?</summary><p>That's the browser's wording for any page that reads files you pick. Here the files are read into this tab's memory and analyzed there. They are never sent to a server.</p></details>
+      <details><summary>Does writing, research or slide work count?</summary><p>Yes, when it happens in the tools above, including Claude desktop tasks. Chats in ChatGPT and Claude on the web aren't stored on your computer, so they aren't included yet. Support for their export files is next on the list.</p></details>
+      <details><summary>What does a high score mean?</summary><p>That you have a process that reliably gets good work out of AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="shell">
+  <span>Built in public by <a href="https://felipeguarin.com" target="_blank" rel="noreferrer">Felipe Guarin</a> · Open source (MIT)</span>
+  <span><a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noreferrer">GitHub repo ↗</a></span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

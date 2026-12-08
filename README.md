@@ -10,6 +10,14 @@ ChatGPT desktop app), Cursor, Google Antigravity, and Vercel `fx`**, and turns t
 It all runs on your machine. Your transcripts never leave it, and the originals are never
 touched.
 
+## 🌐 No install: build your report in the browser
+
+Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)**, pick your AI
+log folders, and get the same report without installing anything. The engine runs inside the
+page (Python compiled to WebAssembly), so your logs never leave your computer. Comparing your
+scores with other builders is a separate, opt-in button that sends only anonymous scores
+(see [`compare-service/`](compare-service/)).
+
 ## ⚡ Install in 5 seconds
 
 ```bash

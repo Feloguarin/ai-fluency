@@ -1,0 +1,13 @@
+name = "ai-fluency-compare"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Create the namespace once with:  npx wrangler kv namespace create BENCH
+# then paste the id it prints below.
+[[kv_namespaces]]
+binding = "BENCH"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+# Don't keep request logs (they would include IP addresses).
+[observability]
+enabled = false
