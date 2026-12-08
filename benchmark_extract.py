@@ -16,6 +16,7 @@ Pure Python 3.8+ standard library. Leaves insight.py and its golden tests untouc
 """
 
 import argparse
+import difflib
 import glob
 import hashlib
 import json
@@ -41,6 +42,7 @@ HUMAN_REVIEW_CAP_SECONDS = 30 * 60        # cap per-turn human review span
 RUBBER_STAMP_MAX_SECONDS = 5.0            # <=5s after >=20 lines changed = rubber stamp
 RUBBER_STAMP_MIN_LINES = 20
 DEFAULT_COMMIT_WINDOW_HOURS = 24.0
+SURVIVAL_MIN_AGE_DAYS = 14.0             # survival is only meaningful once code has had time to be replaced
 
 # Control/context commands detected before de-contamination drops them
 _CONTEXT_RESET_RE = re.compile(r"^\s*/(?:clear|compact|rewind|reset|new)\b", re.I)
@@ -53,7 +55,7 @@ _TOOL_VETO_RE = re.compile(
 
 # Exit code patterns across shell runners
 _EXIT_CODE_RE = re.compile(
-    r"(?:exit(?:ed with)?\s*(?:code|status)|return\s*code|status)\s*[:=]?\s*(-?\d+)",
+    r"(?:exit(?:ed with)?\s*(?:code|status)|return\s*code)\s*[:=]?\s*(-?\d+)",
     re.I,
 )
 
@@ -73,9 +75,7 @@ _JEST_COUNTS_RE = re.compile(
     re.I,
 )
 _UNITTEST_RAN_RE = re.compile(r"Ran\s+(?P<ran>\d+)\s+tests?\s+in\s+[\d.]+s", re.I)
-_UNITTEST_FAIL_RE = re.compile(
-    r"FAILED\s*\((?:failures=(?P<failures>\d+))?(?:,\s*)?(?:errors=(?P<errors>\d+))?\)"
-)
+_UNITTEST_FAIL_RE = re.compile(r"^FAILED\s*\((?P<fields>[^)]*)\)", re.M)
 _CARGO_COUNTS_RE = re.compile(
     r"test result:\s*(?P<status>ok|FAILED)\.\s*(?P<passed>\d+)\s+passed;\s*(?P<failed>\d+)\s+failed",
     re.I,
@@ -88,6 +88,91 @@ _GENERIC_FAIL_RE = re.compile(
     r"(?:Traceback \(most recent call last\)|AssertionError|FAILURES?:|ERRORS?:|SyntaxError|TypeError|command not found)",
     re.M,
 )
+
+# Outcome checks: commands whose pass/fail says something about the work itself.
+# insight.VERIFY_RE is a broader *habit* matcher (it also counts `python -m pip install`,
+# `curl localhost`, `docker compose up`, `lsof -ti`), so a successful install or server
+# start would be scored as a "passed check". The benchmark uses this stricter list.
+_PM = r"(?:npm|yarn|pnpm|bun)"
+_CHECK_KIND_RES = (
+    ("test", re.compile(
+        r"\b(?:pytest|py\.test|unittest|jest|vitest|mocha|ava|tap|go\s+test|cargo\s+(?:test|nextest)|"
+        + _PM + r"\s+(?:run\s+)?test(?::[\w:-]+)?|make\s+test|playwright\s+test|phpunit|pest|"
+        r"php\s+artisan\s+test|rspec|dotnet\s+test|mvn\s+(?:test|verify)|(?:\./)?gradlew?\s+test|"
+        r"manage\.py\s+test|deno\s+test|swift\s+test|xcodebuild\s+test|tox|nox|composer\s+(?:run-script\s+)?test)\b",
+        re.I)),
+    ("typecheck", re.compile(
+        r"\b(?:mypy|pyright|tsc|cargo\s+check|go\s+vet|" + _PM + r"\s+(?:run\s+)?(?:typecheck|type-check|tsc)|"
+        r"phpstan|psalm)\b",
+        re.I)),
+    ("lint", re.compile(
+        r"\b(?:ruff(?!\s+format)|eslint|flake8|pylint|golangci-lint|cargo\s+clippy|rubocop|shellcheck|"
+        r"pre-commit(?:\s+run)?|biome\s+(?:check|lint|ci)|prettier\s+(?:--check|-c)\b|"
+        + _PM + r"\s+(?:run\s+)?lint(?::[\w:-]+)?|make\s+(?:lint|check)|php\s+-l|"
+        r"composer\s+(?:run-script\s+)?(?:lint|check|analyse))\b",
+        re.I)),
+    ("build", re.compile(
+        r"\b(?:cargo\s+build|go\s+build|" + _PM + r"\s+(?:run\s+)?build(?::[\w:-]+)?|make\s+build|"
+        r"xcodebuild|swift\s+build|vite\s+build|next\s+build|(?:\./)?gradlew?\s+(?:build|assemble\w*)|"
+        r"mvn\s+(?:package|install|compile))\b",
+        re.I)),
+)
+# Segments that merely mention a check tool (install it, read its config, grep for it).
+_NON_RUN_HEADS = {
+    "cat", "less", "more", "head", "tail", "grep", "rg", "ag", "echo", "printf", "ls", "find",
+    "which", "type", "command", "sed", "awk", "open", "code", "vim", "nano", "man", "brew",
+    "apt", "apt-get", "git", "wc", "diff", "cp", "mv", "rm", "touch", "mkdir", "export",
+}
+_INSTALL_RE = re.compile(
+    r"\b(?:pip3?|uv\s+pip|python\d?(?:\.\d+)?\s+-m\s+pip|npm|yarn|pnpm|bun|poetry|uv|cargo|go|gem|composer|brew)"
+    r"\s+(?:install|add|i|uninstall|remove|get)\b",
+    re.I,
+)
+_SEGMENT_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
+
+
+def _cmd_text(cmd):
+    """Normalize a shell command that may arrive as a string or an argv list."""
+    if isinstance(cmd, str):
+        return cmd
+    if isinstance(cmd, (list, tuple)):
+        parts = [str(c) for c in cmd if c is not None]
+        # ["bash", "-lc", "pytest -q"] -> "pytest -q"
+        if len(parts) >= 3 and os.path.basename(parts[0]) in ("bash", "sh", "zsh") and parts[1] in ("-c", "-lc"):
+            return parts[-1]
+        return " ".join(parts)
+    return ""
+
+
+def check_kind(cmd):
+    """Return 'test' / 'typecheck' / 'lint' / 'build' when a shell command runs an outcome
+    check, else None. Installs, servers, curls and commands that only mention a tool are None."""
+    text = _cmd_text(cmd)
+    if not text:
+        return None
+    found = set()
+    for seg in _SEGMENT_SPLIT_RE.split(text):
+        seg = seg.strip()
+        if not seg:
+            continue
+        words = seg.split()
+        # Skip leading VAR=value assignments and cd before reading the head word
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]
+        if not words:
+            continue
+        head = os.path.basename(words[0]).lower()
+        if head in _NON_RUN_HEADS or _INSTALL_RE.search(seg):
+            continue
+        for kind, rx in _CHECK_KIND_RES:
+            if rx.search(seg):
+                found.add(kind)
+                break
+    for kind, _ in _CHECK_KIND_RES:
+        if kind in found:
+            return kind
+    return None
+
 
 # Encoded home-directory prefixes in Claude Code project folder names (macOS/Linux/Windows)
 _WIN_ENCODED_HOME_RE = re.compile(r"^-?[A-Za-z]-+Users-[^-]+(?:-|$)")
@@ -276,6 +361,37 @@ def _norm_snippet_hash(text):
     return hashlib.sha1(norm.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
 
+def _ai_line_key(line):
+    """Whitespace-normalized key for matching an AI-written line against git content.
+    Trivial lines (braces, blank, very short) are skipped: they match everything."""
+    if not isinstance(line, str):
+        return None
+    norm = " ".join(line.split())
+    if len(norm) < 8:
+        return None
+    return norm
+
+
+def _diff_line_stats(old_s, new_s):
+    """Real (+added, -removed, added_lines) between two snippets.
+
+    Claude/Cursor edits carry unchanged context lines inside old_string/new_string, so
+    counting every line of each snippet overstates churn (a one-line change shown with
+    four lines of context used to count as +5/-5)."""
+    old_lines = (old_s or "").splitlines()
+    new_lines = (new_s or "").splitlines()
+    added = removed = 0
+    added_lines = []
+    sm = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag in ("replace", "delete"):
+            removed += i2 - i1
+        if tag in ("replace", "insert"):
+            added += j2 - j1
+            added_lines.extend(new_lines[j1:j2])
+    return added, removed, added_lines
+
+
 def _parse_claude_edit_stats(tool_name, inp):
     """Return list of per-file edit dicts: {file_raw, file, action, added, removed, old_sig, new_sig}."""
     lname = tool_name.lower()
@@ -284,14 +400,22 @@ def _parse_claude_edit_stats(tool_name, inp):
         return out
     fpath = inp.get("file_path") or inp.get("path") or inp.get("notebook_path")
     if lname == "multiedit" and isinstance(inp.get("edits"), list):
-        added = sum(_line_count(e.get("new_string", "")) for e in inp["edits"] if isinstance(e, dict))
-        removed = sum(_line_count(e.get("old_string", "")) for e in inp["edits"] if isinstance(e, dict))
+        added = removed = 0
+        added_lines = []
+        for e in inp["edits"]:
+            if not isinstance(e, dict):
+                continue
+            a, r, al = _diff_line_stats(e.get("old_string") or "", e.get("new_string") or "")
+            added += a
+            removed += r
+            added_lines.extend(al)
         out.append({
             "file_raw": fpath,
             "file": insight._normalize_path(fpath),
             "action": "edit",
             "added": added,
             "removed": removed,
+            "added_lines": added_lines,
             "old_sig": None,
             "new_sig": None,
         })
@@ -302,15 +426,17 @@ def _parse_claude_edit_stats(tool_name, inp):
         diff_s = inp.get("diff") or ""
         if diff_s and not (old_s or new_s):
             added, removed = _count_diff_lines(diff_s)
+            added_lines = [ln[1:] for ln in diff_s.splitlines()
+                           if ln.startswith("+") and not ln.startswith("+++")]
         else:
-            added = _line_count(new_s)
-            removed = _line_count(old_s)
+            added, removed, added_lines = _diff_line_stats(old_s, new_s)
         out.append({
             "file_raw": fpath,
             "file": insight._normalize_path(fpath),
             "action": "edit",
             "added": added,
             "removed": removed,
+            "added_lines": added_lines,
             "old_sig": _norm_snippet_hash(old_s),
             "new_sig": _norm_snippet_hash(new_s),
         })
@@ -323,6 +449,7 @@ def _parse_claude_edit_stats(tool_name, inp):
             "action": "write",
             "added": _line_count(content),
             "removed": 0,
+            "added_lines": content.splitlines() if isinstance(content, str) else [],
             "old_sig": None,
             "new_sig": _norm_snippet_hash(content),
         })
@@ -365,6 +492,7 @@ def _parse_codex_patch_stats(patch_text):
                     "action": action,
                     "added": 0,
                     "removed": 0,
+                    "added_lines": [],
                     "old_sig": None,
                     "new_sig": None,
                 }
@@ -375,6 +503,7 @@ def _parse_codex_patch_stats(patch_text):
             continue
         if line.startswith("+") and not line.startswith("+++"):
             cur["added"] += 1
+            cur["added_lines"].append(line[1:])
         elif line.startswith("-") and not line.startswith("---"):
             cur["removed"] += 1
     return files
@@ -435,7 +564,7 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
     """Extract exit status and (for verify/test commands only) test-runner pass/fail counts."""
     text = output_text or ""
     code = exit_code
-    if code is None and text:
+    if code is None and is_error is None and text:
         m = _EXIT_CODE_RE.search(text)
         if m:
             try:
@@ -473,11 +602,13 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
             ran = int(um.group("ran"))
             fm = _UNITTEST_FAIL_RE.search(text)
             if fm:
-                f_cnt = int(fm.group("failures") or 0)
-                e_cnt = int(fm.group("errors") or 0)
+                fields = dict(re.findall(r"(\w+)=(\d+)", fm.group("fields")))
+                f_cnt = int(fields.get("failures") or 0)
+                e_cnt = int(fields.get("errors") or 0)
+                skipped = max(skipped, int(fields.get("skipped") or 0))
                 failed = max(failed, f_cnt)
                 errors = max(errors, e_cnt)
-                passed = max(passed, max(0, ran - f_cnt - e_cnt))
+                passed = max(passed, max(0, ran - f_cnt - e_cnt - skipped))
             elif re.search(r"^\s*OK\b", text, re.M):
                 passed = max(passed, ran)
 
@@ -504,10 +635,12 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
     if is_verify:
         if err is True or (code is not None and code != 0) or failed > 0 or errors > 0:
             verify_status = "fail"
+        elif recognized and passed > 0:
+            # A recognized runner summary with zero failures outranks stray log text
+            # (a passing suite may print expected tracebacks or "TypeError" in captured logs).
+            verify_status = "pass"
         elif _GO_SUMMARY_FAIL_RE.search(text) or _GENERIC_FAIL_RE.search(text):
             verify_status = "fail"
-        elif recognized and passed > 0 and failed == 0 and errors == 0:
-            verify_status = "pass"
         elif _GO_SUMMARY_OK_RE.search(text) or (code == 0 and err is False):
             verify_status = "pass"
         elif err is False and text.strip():
@@ -816,16 +949,18 @@ def _extract_codex_records(path):
                 name = (payload.get("name") or "").strip()
                 args = insight._codex_args(payload.get("arguments"))
                 call_id = payload.get("call_id")
-                if name == "exec_command":
+                if name in ("exec_command", "shell", "local_shell", "container.exec"):
+                    # Older Codex rollouts call `shell` with an argv list
+                    # (["bash", "-lc", "pytest -q"]); newer ones call `exec_command` with a string.
                     events.append({
                         "kind": "tool_use",
                         "ts": ts,
                         "tool_id": call_id,
                         "name": "bash",
-                        "raw_name": "exec_command",
+                        "raw_name": name,
                         "file_raw": None,
                         "file": None,
-                        "cmd": args.get("cmd") or args.get("command"),
+                        "cmd": _cmd_text(args.get("cmd") or args.get("command")),
                         "edits": [],
                         "delegation": False,
                     })
@@ -905,7 +1040,7 @@ def _extract_codex_records(path):
                     })
                 continue
 
-            if ptype in ("function_call_output", "custom_tool_call_output"):
+            if ptype in ("function_call_output", "custom_tool_call_output", "local_shell_call_output"):
                 raw_out = payload.get("output")
                 out_txt = ""
                 exit_code = None
@@ -934,6 +1069,22 @@ def _extract_codex_records(path):
                     "output": out_txt,
                     "is_error": is_err,
                     "exit_code": exit_code,
+                })
+                continue
+
+            if ptype == "local_shell_call":
+                action = payload.get("action") if isinstance(payload.get("action"), dict) else {}
+                events.append({
+                    "kind": "tool_use",
+                    "ts": ts,
+                    "tool_id": payload.get("call_id"),
+                    "name": "bash",
+                    "raw_name": "local_shell_call",
+                    "file_raw": None,
+                    "file": None,
+                    "cmd": _cmd_text(action.get("command")),
+                    "edits": [],
+                    "delegation": False,
                 })
                 continue
 
@@ -1390,6 +1541,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     write_lines_added = 0
     file_edit_counts = Counter()
     edited_raw_files = {}       # norm_file -> raw_path (for local git lookup only)
+    ai_line_keys = defaultdict(set)  # norm_file -> normalized lines the AI wrote (git attribution only)
     prior_old_sigs = defaultdict(set)
     prior_new_sigs = defaultdict(set)
     self_reverts = 0
@@ -1508,8 +1660,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                 delegation_events += 1
 
             tname = (ev.get("name") or "").lower()
-            cmd = ev.get("cmd") or ""
-            is_verify_cmd = (tname == "bash" and bool(insight.VERIFY_RE.search(cmd)))
+            cmd = _cmd_text(ev.get("cmd"))
+            is_verify_cmd = (tname == "bash" and check_kind(cmd) is not None)
 
             if tname in insight.READ_TOOLS:
                 read_events += 1
@@ -1553,6 +1705,10 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                         file_edit_counts[nf] += 1
                         if rf and nf not in edited_raw_files:
                             edited_raw_files[nf] = rf
+                        for ln in ed.get("added_lines") or ():
+                            k = _ai_line_key(ln)
+                            if k:
+                                ai_line_keys[nf].add(k)
                         if recent_fail_or_veto:
                             edits_after_fail.add(nf)
                         if ed.get("new_sig") and ed["new_sig"] in prior_old_sigs[nf]:
@@ -1594,9 +1750,10 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
 
         if kind == "tool_result":
             src_tool = tool_by_id.get(ev.get("tool_id"))
-            cmd = (src_tool or {}).get("cmd") or ""
+            cmd = _cmd_text((src_tool or {}).get("cmd"))
             tname = (src_tool or {}).get("name") or ""
-            is_verify = (tname == "bash" and bool(insight.VERIFY_RE.search(cmd)))
+            ck = check_kind(cmd) if tname == "bash" else None
+            is_verify = ck is not None
             parsed = parse_command_outcome(
                 ev.get("output", ""),
                 is_error=ev.get("is_error"),
@@ -1636,6 +1793,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     "tool": tname or "unknown",
                     "cmd": None if anonymizer else (insight._scrub_paths(cmd[:200]) if cmd else None),
                     "is_verify": is_verify,
+                    "check_kind": ck,
                     "verify_status": parsed["verify_status"],
                     "is_error": parsed["is_error"],
                     "exit_code": parsed["exit_code"],
@@ -1657,7 +1815,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
             and ev.get("tool_id")
             and ev.get("tool_id") not in seen_verify_ids
             and ev.get("name") == "bash"
-            and insight.VERIFY_RE.search(ev.get("cmd") or "")
+            and check_kind(ev.get("cmd")) is not None
         ):
             verify_attempts += 1
             verify_unknown += 1
@@ -1803,6 +1961,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     internal = {
         "cwd_raw": session_meta.get("cwd_raw"),
         "edited_raw_files": edited_raw_files,
+        "ai_line_keys": dict(ai_line_keys),
         "start_dt": tss_sorted[0] if tss_sorted else None,
         "end_dt": tss_sorted[-1] if tss_sorted else None,
     }
@@ -1887,25 +2046,83 @@ def _commit_added_lines(repo_root, sha, rel_files):
     return added
 
 
-def _blame_survival(repo_root, rel_file, window_shas):
-    """Return (total_lines_in_head, lines_blamed_to_window_shas) for `rel_file` at HEAD."""
+def _blame_survival(repo_root, rel_file, window_shas, ai_keys=None):
+    """Return (total_lines_in_head, lines_blamed_to_window_shas, ai_lines_blamed_to_window_shas)
+    for `rel_file` at HEAD. A line counts as AI-written when its normalized text matches a
+    line the agent wrote in this episode."""
     rc, out = _run_git(["blame", "--line-porcelain", "HEAD", "--", rel_file], repo_root, timeout=10)
     if rc != 0 or not out:
-        return 0, 0
+        return 0, 0, 0
     total = 0
     surviving = 0
+    ai_surviving = 0
+    cur_in_window = False
     for line in out.splitlines():
         # Porcelain header lines begin with 40-char SHA followed by orig_line final_line [group_lines]
         if len(line) >= 42 and line[40] == " " and all(c in "0123456789abcdef" for c in line[:40]):
             total += 1
-            if line[:40] in window_shas:
+            cur_in_window = line[:40] in window_shas
+            if cur_in_window:
                 surviving += 1
-    return total, surviving
+        elif line.startswith("\t"):
+            if cur_in_window and ai_keys:
+                k = _ai_line_key(line[1:])
+                if k and k in ai_keys:
+                    ai_surviving += 1
+    return total, surviving, ai_surviving
+
+
+def _commit_ai_lines(repo_root, sha, rel_files, ai_keys_by_rel):
+    """Count lines added in commit `sha` whose text matches a line the agent wrote."""
+    rc, out = _run_git(["show", "-U0", "--no-color", "--format=", sha, "--", *rel_files], repo_root)
+    hits = Counter()
+    if rc != 0:
+        return hits
+    cur = None
+    for line in out.splitlines():
+        if line.startswith("+++ "):
+            path = line[4:].strip()
+            cur = path[2:] if path.startswith("b/") else None
+            continue
+        if cur and line.startswith("+"):
+            k = _ai_line_key(line[1:])
+            if k and k in ai_keys_by_rel.get(cur, ()):
+                hits[cur] += 1
+    return hits
+
+
+_GIT_AI_DEFAULTS = {
+    "ai_lines_committed": 0,
+    "ai_lines_surviving_in_head": 0,
+    "ai_line_survival_rate": None,
+    "ai_share_of_committed_lines": None,
+    "survival_mature": False,
+}
 
 
 def compute_git_survival(episode_record, internal, explicit_repo_root=None,
-                         commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS, now_dt=None):
-    """Join one episode's edited files & timestamps against local git history + HEAD blame."""
+                         commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS, now_dt=None,
+                         survival_min_age_days=SURVIVAL_MIN_AGE_DAYS):
+    """Join one episode's edited files & timestamps against local git history + HEAD blame.
+
+    Two survival numbers come out:
+      - line_survival_rate: every line added to the edited files by commits in the window
+        (includes lines a human or another session wrote in those commits).
+      - ai_line_survival_rate: only lines whose text matches what the agent wrote in this
+        episode. This is the one that means "the AI's code survived".
+    survival_mature is True once the episode is at least `survival_min_age_days` old; a
+    survival rate measured the same day the code was written is ~100% by construction."""
+    out = _compute_git_survival(episode_record, internal, explicit_repo_root,
+                                commit_window_hours, now_dt)
+    merged = dict(_GIT_AI_DEFAULTS)
+    merged.update(out)
+    age = merged.get("age_days")
+    merged["survival_mature"] = bool(age is not None and age >= survival_min_age_days)
+    return merged
+
+
+def _compute_git_survival(episode_record, internal, explicit_repo_root=None,
+                          commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS, now_dt=None):
     now_dt = now_dt or _now_utc()
     raw_files = internal.get("edited_raw_files") or {}
     if not raw_files:
@@ -1938,10 +2155,14 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
         }
 
     rel_files = []
-    for rf in raw_files.values():
+    ai_keys_by_rel = {}
+    raw_ai_keys = internal.get("ai_line_keys") or {}
+    for nf, rf in raw_files.items():
         rel = _to_repo_rel(rf, repo_root, internal.get("cwd_raw"))
         if rel and rel not in rel_files:
             rel_files.append(rel)
+        if rel:
+            ai_keys_by_rel.setdefault(rel, set()).update(raw_ai_keys.get(nf) or ())
 
     repo_name = os.path.basename(repo_root)
     start_dt = internal.get("start_dt")
@@ -2004,8 +2225,11 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
 
     # Sum lines committed per file in the window & check subsequent commits after window
     committed_per_file = Counter()
+    ai_committed_per_file = Counter()
     for sha in window_shas:
         committed_per_file.update(_commit_added_lines(repo_root, sha, rel_files))
+        if any(ai_keys_by_rel.values()):
+            ai_committed_per_file.update(_commit_ai_lines(repo_root, sha, rel_files, ai_keys_by_rel))
 
     rc_after, after_out = _run_git(
         ["log", f"--since=@{until_epoch + 1}", "--format=%H", "--", *rel_files],
@@ -2021,11 +2245,14 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
     head_existing = set(head_ls.splitlines()) if rc_head_files == 0 else set()
 
     surviving_lines = 0
+    ai_surviving_lines = 0
     for rf in committed_files:
         if rf in head_existing:
-            _, surv = _blame_survival(repo_root, rf, window_shas)
+            _, surv, ai_surv = _blame_survival(repo_root, rf, window_shas, ai_keys_by_rel.get(rf))
             # Cap per-file surviving lines to lines added in window (handles multi-commit overlap)
             surviving_lines += min(surv, committed_per_file[rf])
+            ai_surviving_lines += min(ai_surv, ai_committed_per_file[rf])
+    ai_committed = sum(ai_committed_per_file.values())
 
     denom_files = max(1, len(rel_files))
     survival_rate = (
@@ -2044,6 +2271,14 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
         "line_survival_rate": survival_rate,
         "subsequent_commits_on_files": len(after_shas),
         "age_days": age_days,
+        "ai_lines_committed": ai_committed,
+        "ai_lines_surviving_in_head": ai_surviving_lines,
+        "ai_line_survival_rate": (
+            round(min(1.0, ai_surviving_lines / ai_committed), 4) if ai_committed > 0 else None
+        ),
+        "ai_share_of_committed_lines": (
+            round(min(1.0, ai_committed / total_committed_lines), 4) if total_committed_lines > 0 else None
+        ),
     }
 
 
@@ -2062,6 +2297,7 @@ def build_benchmark_extract(
     episode_gap_seconds=DEFAULT_EPISODE_GAP_SECONDS,
     commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS,
     now_dt=None,
+    survival_min_age_days=SURVIVAL_MIN_AGE_DAYS,
 ):
     """Run Step 1 extraction and return the structured benchmark extract dict."""
     raw_sessions = extract_raw_sessions(source=source, explicit_path=explicit_path)
@@ -2087,6 +2323,7 @@ def build_benchmark_extract(
                 git_info = compute_git_survival(
                     ep_rec, internal, explicit_repo_root=repo_root,
                     commit_window_hours=commit_window_hours, now_dt=now_dt,
+                    survival_min_age_days=survival_min_age_days,
                 )
             else:
                 git_info = {
@@ -2096,8 +2333,16 @@ def build_benchmark_extract(
                     "line_survival_rate": None, "subsequent_commits_on_files": 0,
                     "age_days": None,
                 }
+                git_info.update(_GIT_AI_DEFAULTS)
             if anon and git_info.get("git_repo"):
                 git_info = dict(git_info, git_repo=anon.repo(git_info["git_repo"]))
+            if anon:
+                # Exact timestamps let anyone line an episode up with public commit times
+                # (and so re-identify the repo). Share-safe exports keep the day only.
+                ep_rec["start_ts"] = (ep_rec.get("start_ts") or "")[:10] or None
+                ep_rec["end_ts"] = (ep_rec.get("end_ts") or "")[:10] or None
+                if git_info.get("age_days") is not None:
+                    git_info = dict(git_info, age_days=int(git_info["age_days"]))
             ep_rec["git"] = git_info
             episodes_out.append(ep_rec)
             tool_outcomes_out.extend(ep_outcomes)
@@ -2151,6 +2396,10 @@ def build_benchmark_extract(
         e["git"]["line_survival_rate"] for e in matched_git_eps
         if e["git"].get("line_survival_rate") is not None
     ]
+    ai_surv_mature = [
+        e["git"]["ai_line_survival_rate"] for e in matched_git_eps
+        if e["git"].get("ai_line_survival_rate") is not None and e["git"].get("survival_mature")
+    ]
     total_tokens = Counter()
     for s in sessions_out:
         total_tokens.update(s["tokens"])
@@ -2193,12 +2442,17 @@ def build_benchmark_extract(
         "tokens": dict(total_tokens),
         "git_matched_episodes": len(matched_git_eps),
         "git_mean_line_survival_rate": round(sum(surv_rates) / len(surv_rates), 4) if surv_rates else None,
+        "git_survival_min_age_days": survival_min_age_days,
+        "git_ai_survival_mature_episodes": len(ai_surv_mature),
+        "git_mean_ai_line_survival_rate_mature": (
+            round(sum(ai_surv_mature) / len(ai_surv_mature), 4) if ai_surv_mature else None
+        ),
         "anonymized": bool(anonymize),
     }
 
     return {
         "schema": SCHEMA_VERSION,
-        "extracted_at": _iso_utc(now_dt or _now_utc()),
+        "extracted_at": (_iso_utc(now_dt or _now_utc())[:10] if anonymize else _iso_utc(now_dt or _now_utc())),
         "summary": summary,
         "sessions": sessions_out,
         "episodes": episodes_out,
@@ -2235,6 +2489,10 @@ def main(argv=None):
     )
     p.add_argument("--episode-gap-min", type=float, default=15.0, help="Idle gap (minutes) to split episodes")
     p.add_argument("--commit-window-hours", type=float, default=24.0, help="Hours after episode to match commits")
+    p.add_argument(
+        "--survival-min-age-days", type=float, default=SURVIVAL_MIN_AGE_DAYS,
+        help="Only episodes at least this old count toward the headline AI-line survival rate",
+    )
     p.add_argument("--out", default=None, help="Write full structured JSON extract to path")
     p.add_argument("--episodes-jsonl", default=None, help="Write flat NDJSON/JSONL episode table for DuckDB/Parquet")
     p.add_argument("--json", action="store_true", help="Emit full JSON bundle to stdout")
@@ -2250,6 +2508,7 @@ def main(argv=None):
         anonymize=args.anonymize,
         episode_gap_seconds=max(60.0, args.episode_gap_min * 60.0),
         commit_window_hours=max(0.5, args.commit_window_hours),
+        survival_min_age_days=max(0.0, args.survival_min_age_days),
     )
 
     if args.out:
@@ -2298,7 +2557,16 @@ def main(argv=None):
         )
         if sm["git_matched_episodes"]:
             surv = f"{sm['git_mean_line_survival_rate']*100:.1f}%" if sm["git_mean_line_survival_rate"] is not None else "n/a"
-            print(f"  Git ground truth: {sm['git_matched_episodes']} episodes matched (mean HEAD survival: {surv})")
+            print(
+                f"  Git ground truth: {sm['git_matched_episodes']} episodes matched "
+                f"(all lines in matched commits still in HEAD: {surv})"
+            )
+        if sm.get("git_ai_survival_mature_episodes"):
+            print(
+                f"  AI-written lines still in HEAD after >= {sm['git_survival_min_age_days']:g} days: "
+                f"{sm['git_mean_ai_line_survival_rate_mature']*100:.1f}% "
+                f"(n={sm['git_ai_survival_mature_episodes']} episodes)"
+            )
         if args.out:
             print(f"  JSON bundle: {args.out}")
         if args.episodes_jsonl:

@@ -150,6 +150,20 @@ def _rate(num, den):
     return round(num / den, 4) if den > 0 else None
 
 
+def _git_field(e, key):
+    """Read a git metric from a flattened JSONL row or a nested bundle episode."""
+    if key in e:
+        return e.get(key)
+    return (e.get("git") or {}).get(key)
+
+
+def _survival_label(t):
+    n = t.get("git_ai_survival_mature_episodes") or 0
+    if not n:
+        return "n/a"
+    return f"{_pct(t.get('git_mean_ai_line_survival_rate_mature'))} (n={n})"
+
+
 def _summarize_group(eps):
     """Compute fair multi-track metrics over an episode subset."""
     n = len(eps)
@@ -183,10 +197,14 @@ def _summarize_group(eps):
         if (e.get("git_status") or (e.get("git") or {}).get("git_status")) == "matched"
     ]
     git_rates = []
+    ai_mature_rates = []
     for e in git_matched:
-        sr = e.get("line_survival_rate") if "line_survival_rate" in e else (e.get("git") or {}).get("line_survival_rate")
+        sr = _git_field(e, "line_survival_rate")
         if sr is not None:
             git_rates.append(float(sr))
+        ar = _git_field(e, "ai_line_survival_rate")
+        if ar is not None and _git_field(e, "survival_mature"):
+            ai_mature_rates.append(float(ar))
 
     # Knowledge-work metrics (source-grounded writes & rewrite loops)
     write_eps = [e for e in eps if int(e.get("write_events") or 0) > 0]
@@ -218,6 +236,8 @@ def _summarize_group(eps):
         "source_grounded_write_rate": _rate(grounded_writes, total_writes),
         "git_matched_episodes": len(git_matched),
         "git_mean_line_survival_rate": _mean(git_rates),
+        "git_ai_survival_mature_episodes": len(ai_mature_rates),
+        "git_mean_ai_line_survival_rate_mature": _mean(ai_mature_rates),
     }
 
 
@@ -470,7 +490,7 @@ def build_insights_html(insights):
         if tk == "build_code":
             kpis = (
                 f"<div><span>Checks passed</span><b>{esc(_pct(t.get('verify_pass_rate')))}</b></div>"
-                f"<div><span>Git HEAD survival</span><b>{esc(_pct(t.get('git_mean_line_survival_rate')))}</b></div>"
+                f"<div><span>AI lines alive after 14d+</span><b>{esc(_survival_label(t))}</b></div>"
                 f"<div><span>File thrash rate</span><b>{esc(_pct(t.get('thrash_episode_rate')))}</b></div>"
                 f"<div><span>First-pass clean</span><b>{esc(_pct(t.get('first_pass_clean_rate')))}</b></div>"
             )
@@ -529,7 +549,7 @@ def build_insights_html(insights):
             f"<td>{wt.get('build_code', 0)}</td><td>{wt.get('create_knowledge', 0)}</td><td>{wt.get('explore_personal', 0)}</td>"
             f"<td>{esc(_pct(sr.get('first_pass_clean_rate')))}</td>"
             f"<td>{esc(_pct(sr.get('verify_pass_rate')))}</td>"
-            f"<td>{esc(_pct(sr.get('git_mean_line_survival_rate')))}</td></tr>"
+            f"<td>{esc(_survival_label(sr))}</td></tr>"
         )
 
     return f"""<!DOCTYPE html>
@@ -577,7 +597,7 @@ th{{color:var(--muted);font-weight:600;font-size:12px}}
   <div class="panel">
     <h2>By Tool / Source</h2>
     <table>
-      <thead><tr><th>Source</th><th>Episodes</th><th>Build</th><th>Create</th><th>Explore</th><th>First-Pass Clean</th><th>Checks Pass</th><th>Git Survival</th></tr></thead>
+      <thead><tr><th>Source</th><th>Episodes</th><th>Build</th><th>Create</th><th>Explore</th><th>First-Pass Clean</th><th>Checks Pass</th><th>AI Lines Alive 14d+</th></tr></thead>
       <tbody>{"".join(src_rows)}</tbody>
     </table>
   </div>
@@ -631,7 +651,7 @@ def main(argv=None):
             if tk == "build_code":
                 extra = (
                     f"checks={_pct(t.get('verify_pass_rate'))}, "
-                    f"git_survival={_pct(t.get('git_mean_line_survival_rate'))}, "
+                    f"ai_lines_alive_14d={_survival_label(t)}, "
                     f"thrash={_pct(t.get('thrash_episode_rate'))}"
                 )
             elif tk == "create_knowledge":
