@@ -7,56 +7,9 @@
   const CFG = window.AIF_CONFIG;
   const $ = (id) => document.getElementById(id);
 
-  // ---- Which files to keep, and where the engine expects them -------------------------
-  const KEEP_EXT = /\.(jsonl|json|db|db-wal|db-shm|vscdb|vscdb-wal|vscdb-shm)$/i;
-  const SKIP_DIR = /(^|\/)(node_modules|\.git|debug|file-history|shell-snapshots|plugins|todos|statsig|cache|Cache|CachedData|logs\/(?!transcript)|History|extensions|Crashpad|GPUCache|blob_storage|IndexedDB|Local Storage|Session Storage|Service Worker)(\/|$)/;
-  const MAX_FILE = 600 * 1024 * 1024;
+  // Which files to keep, and where the engine expects them, live in paths.js.
+  const { KEEP_EXT, MAX_FILE, mapPath, toolOf, skipDir } = window.AIF_PATHS;
 
-  // Maps a picked path ("<picked folder>/rest/of/path") to a path under the engine's home
-  // directory, using each tool's standard (Linux-style) location. Returns null to skip.
-  function mapPath(rel) {
-    rel = rel.replace(/\\/g, "/").replace(/^\/+/, "");
-    const parts = rel.split("/");
-    const top = parts[0];
-    const rest = parts.slice(1).join("/");
-    const name = parts[parts.length - 1];
-    if (!KEEP_EXT.test(name) || SKIP_DIR.test(rel)) return null;
-    if (parts.length === 1) return ".claude/projects/dropped/" + name;
-
-    if (top === ".claude") {
-      return /^(projects|sessions|insight-archive)\//.test(rest) ? ".claude/" + rest : null;
-    }
-    if (top === "projects" || top === "insight-archive") return ".claude/" + rel;
-    if (top === ".codex") return /^(sessions|archived_sessions)\//.test(rest) ? ".codex/" + rest : null;
-    if (top === "sessions" || top === "archived_sessions") {
-      return /(^|\/)rollout-[^/]*\.jsonl$/.test(rest) ? ".codex/" + rel : ".claude/" + rel;
-    }
-    if (top === "local-agent-mode-sessions") return ".config/Claude/" + rel;
-    if (top === "Claude") return /^local-agent-mode-sessions\//.test(rest) ? ".config/Claude/" + rest : null;
-    if (top === "Cursor" || top === "User") {
-      const sub = top === "Cursor" ? rest : "User/" + rest;
-      if (/^User\/globalStorage\/state\.vscdb(-wal|-shm)?$/.test(sub)) return ".config/Cursor/" + sub;
-      if (/^User\/workspaceStorage\/[^/]+\/(state\.vscdb(-wal|-shm)?|workspace\.json)$/.test(sub)) return ".config/Cursor/" + sub;
-      return null;
-    }
-    if (top === ".gemini") return /^antigravity/.test(rest) ? ".gemini/" + rest : null;
-    if (/^antigravity/.test(top)) return ".gemini/" + rel;
-    if (top === ".fx") return ".fx/" + rest;
-    // Anything else: treat its .jsonl files as Claude Code project logs.
-    return /\.jsonl$/i.test(name) ? ".claude/projects/" + rel : null;
-  }
-
-  function toolOf(dest) {
-    if (dest.startsWith(".claude/")) return "Claude Code";
-    if (dest.startsWith(".config/Claude/")) return "Claude desktop";
-    if (dest.startsWith(".codex/")) return "Codex";
-    if (dest.startsWith(".config/Cursor/")) return "Cursor";
-    if (dest.startsWith(".gemini/")) return "Antigravity";
-    if (dest.startsWith(".fx/")) return "Vercel fx";
-    return "Other";
-  }
-
-  // ---- Collected files ------------------------------------------------------------------
   const collected = new Map(); // dest path -> File
   const groups = new Map();    // picked folder label -> {files, bytes, tools:Set}
 
@@ -95,7 +48,7 @@
       li.style.color = "var(--warn)";
       ul.append(li);
     }
-    $("run").disabled = collected.size === 0;
+    $("run").disabled = building || collected.size === 0;
     let total = 0; for (const f of collected.values()) total += f.size;
     $("status").className = "status";
     $("status").textContent = collected.size
@@ -136,7 +89,7 @@
       if (!KEEP_EXT.test(entry.name)) return Promise.resolve();
       return new Promise((res) => entry.file((f) => { addFile(path, f, label); res(); }, () => res()));
     }
-    if (SKIP_DIR.test(path + "/")) return Promise.resolve();
+    if (skipDir(path)) return Promise.resolve();
     const reader = entry.createReader();
     return new Promise((res) => {
       const all = [];
@@ -156,9 +109,11 @@
   }));
 
   // ---- Build the report -------------------------------------------------------------------
-  let worker = null, reportHtml = null, share = null;
+  let worker = null, reportHtml = null, share = null, building = false;
 
   $("run").addEventListener("click", () => {
+    if (building) return;
+    building = true;
     $("run").disabled = true;
     const status = $("status");
     status.className = "status";
@@ -167,7 +122,8 @@
     worker.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === "progress") { status.textContent = m.text; return; }
-      $("run").disabled = false;
+      building = false;
+      $("run").disabled = collected.size === 0;
       if (!m.result.ok) {
         status.className = "status err";
         status.textContent = "Couldn't build a report. " + (m.result.log || "").split("\n").filter(Boolean).slice(-3).join("\n");
@@ -182,7 +138,7 @@
       $("report-block").scrollIntoView({ behavior: "smooth" });
     };
     const files = [...collected].map(([path, file]) => ({ path, file }));
-    worker.postMessage({ type: "run", pyodideBase: CFG.PYODIDE_BASE, files });
+    worker.postMessage({ type: "run", files });
   });
 
   function reportBlobUrl() { return URL.createObjectURL(new Blob([reportHtml], { type: "text/html" })); }
@@ -198,10 +154,17 @@
     $("toggle-payload").textContent = p.hidden ? "Show the exact data" : "Hide the data";
   });
 
-  function pct(values, v) {
-    if (!values || !values.length) return null;
-    const below = values.filter((x) => x < v).length, equal = values.filter((x) => x === v).length;
-    return Math.round(((below + equal / 2) / values.length) * 100);
+  // The service publishes frozen weekly releases of merged score bins ({lo, hi, count}),
+  // never individual scores. Your rank is worked out here, in your browser.
+  function pctFromBins(bins, v) {
+    if (!bins || !bins.length) return null;
+    const n = bins.reduce((a, b) => a + b.count, 0);
+    let below = 0;
+    for (const b of bins) {
+      if (v > b.hi) below += b.count;
+      else if (v >= b.lo) { below += b.count / 2; break; }
+    }
+    return Math.round((below / n) * 100);
   }
 
   function ordinal(n) {
@@ -209,29 +172,28 @@
     return n + (t >= 11 && t <= 13 ? "th" : o === 1 ? "st" : o === 2 ? "nd" : o === 3 ? "rd" : "th");
   }
 
-  function renderRank(stats) {
+  function renderRank(rel) {
     const el = $("rank"); el.hidden = false; el.innerHTML = "";
-    const n = stats.n || 0, need = CFG.MIN_BUILDERS_FOR_RANKING;
     const head = document.createElement("div"); head.className = "rank-head";
-    if (n < need) {
-      head.innerHTML = '<div class="mono-label">You\'re in</div><div class="rank-big"></div><p style="margin-top:8px;font-size:14px;color:var(--ink-2)"></p>';
-      head.querySelector(".rank-big").textContent = "Builder #" + n;
-      head.querySelector("p").textContent = "Rankings switch on at " + need + " builders, so they mean something. " + (need - n) + " to go. Share this page with someone who uses AI every day, and check back soon.";
+    if (!rel.ready) {
+      head.innerHTML = '<div class="mono-label">You\'re counted</div><div class="rank-big"></div><p style="margin-top:8px;font-size:14px;color:var(--ink-2)"></p>';
+      head.querySelector(".rank-big").textContent = roughCount(rel.n) + " of " + rel.min_n;
+      head.querySelector("p").textContent = "Rankings start once " + rel.min_n + " people have shared, and then update once a week. Your scores are in the next update. Check back then.";
       el.append(head); return;
     }
-    const p = pct(stats.scores, share.score);
+    const p = pctFromBins(rel.score, share.score);
     head.innerHTML = '<div class="mono-label">Your overall score</div><div class="rank-big"></div><p style="margin-top:8px;font-size:14px;color:var(--ink-2)"></p>';
-    head.querySelector(".rank-big").textContent = p >= 50 ? "Top " + Math.max(1, 100 - p) + "%" : ordinal(p) + " percentile";
-    head.querySelector("p").textContent = "You scored " + share.score + ", higher than " + p + "% of " + n + " builders.";
+    head.querySelector(".rank-big").textContent = "About the " + ordinal(p) + " percentile";
+    head.querySelector("p").textContent = "Compared with " + rel.n + " people in the " + rel.week + " release. Your own scores join a later update. Ranges are grouped, so this is approximate.";
     el.append(head);
     for (const [dim, v] of Object.entries(share.dimensions)) {
-      const dp = pct((stats.dimensions || {})[dim], v);
+      const dp = pctFromBins((rel.dimensions || {})[dim], v);
       if (dp === null) continue;
       const row = document.createElement("div"); row.className = "rank-row";
       row.innerHTML = '<span></span><span class="bar"><i></i></span><span class="mono-label"></span>';
       row.children[0].textContent = dim;
       row.querySelector("i").style.width = dp + "%";
-      row.children[2].textContent = ordinal(dp);
+      row.children[2].textContent = "~" + ordinal(dp);
       el.append(row);
     }
   }
@@ -250,9 +212,9 @@
         body: JSON.stringify(share), credentials: "omit", referrerPolicy: "no-referrer",
       });
       if (!res.ok) throw new Error("The benchmark answered " + res.status);
-      const stats = await res.json();
+      const out = await res.json();
       st.textContent = "Shared. Thank you for adding to the benchmark.";
-      renderRank(stats); loadSnapshot(stats);
+      renderRank(out.release); loadSnapshot(out.release);
     } catch (e) {
       $("share").disabled = false;
       st.textContent = "Couldn't reach the benchmark. Nothing else was sent. " + e.message;
@@ -260,19 +222,35 @@
   });
 
   // ---- Hero snapshot (public aggregate, sends nothing about you) -------------------------
-  function median(a) { if (!a || !a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
-  function loadSnapshot(stats) {
-    const n = stats.n || 0, need = CFG.MIN_BUILDERS_FOR_RANKING;
-    $("snap-n").textContent = n;
-    $("snap-need").textContent = n >= need ? "✓" : need - n;
+  // Before the first release the service only gives a count rounded down to 10.
+  function roughCount(n) { return n >= 10 ? n + "+" : "Under 10"; }
+  // The published range that holds the top 10%, or null if the bins are too coarse to say.
+  function topTenRange(bins) {
+    const n = bins.reduce((a, b) => a + b.count, 0);
+    let acc = 0;
+    for (let i = bins.length - 1; i >= 0; i--) {
+      acc += bins[i].count;
+      if (acc >= n * 0.1) return bins[i].lo > 0 ? bins[i].lo + "–100" : null;
+    }
+    return null;
+  }
+  function binMedian(bins) {
+    const n = bins.reduce((a, b) => a + b.count, 0);
+    let acc = 0;
+    for (const b of bins) { acc += b.count; if (acc >= n / 2) return b.lo + "–" + b.hi; }
+    return null;
+  }
+  function loadSnapshot(rel) {
+    const n = rel.n || 0, need = rel.min_n || CFG.MIN_BUILDERS_FOR_RANKING;
+    $("snap-n").textContent = rel.ready ? n : roughCount(n);
+    $("snap-need").textContent = rel.ready ? "Live" : need;
     $("snap-meter").style.width = Math.min(100, (n / need) * 100) + "%";
-    if (n >= need) {
-      const s = [...stats.scores].sort((x, y) => x - y);
-      $("snap-median").textContent = median(s);
-      $("snap-top").textContent = s[Math.floor(s.length * 0.9)] + "+";
-      $("snap-note").textContent = "Live numbers from everyone who has shared so far.";
+    if (rel.ready) {
+      $("snap-median").textContent = binMedian(rel.score);
+      $("snap-top").textContent = topTenRange(rel.score) || "—";
+      $("snap-note").textContent = "From the " + rel.week + " release. Updates weekly, once " + need + " new people have shared.";
     } else {
-      $("snap-note").textContent = n + " of " + need + " builders so far. Rankings switch on at " + need + ".";
+      $("snap-note").textContent = roughCount(n) + " of " + need + " so far. Rankings start once " + need + " people have shared.";
     }
   }
   if (CFG.COMPARE_URL) {

@@ -50,21 +50,20 @@ def _sources_present():
 
 
 def share_payload():
-    """The exact anonymous record the 'compare' button would send. Scores and coarse
-    ranges only: no prompts, no file or project names, no paths, no dates, no ids."""
-    r, c = _captured["result"], _captured["corpus"]
-    dims = {k: round(v) for k, v in r["shrunk"].items() if k in r.get("measurable", r["shrunk"])}
+    """The exact anonymous record the 'compare' button would send: the overall score and
+    the habit scores, nothing else. No builder type, tool list or usage ranges either:
+    combined, those few extra fields could single a person out of a small benchmark.
+    Habit scores go as all five or none: a partial set (say, no Context score) would hint at
+    which tools someone uses, so if any habit can't be measured only the overall score goes."""
+    r = _captured["result"]
+    measurable = set(r.get("measurable", r["shrunk"]))
+    dims = {}
+    if all(k in measurable for k in insight.WEIGHTS):
+        dims = {k: round(r["shrunk"][k]) for k in insight.WEIGHTS}
     return {
-        "schema": "ai-fluency-share/1",
+        "schema": "ai-fluency-share/2",
         "score": round(r["overall"]),
-        "band": r["band"],
-        "archetype": r["archetype"]["primary"],
         "dimensions": dims,
-        "tools": sorted(_sources_present()),
-        "prompts_range": _bucket(len(c.real_prompts), [50, 200, 500, 1000, 2500, 5000]),
-        "active_hours_range": _bucket(int(c.active_seconds // 3600), [5, 20, 50, 100, 250, 500]),
-        "projects_range": _bucket(len(c.projects), [2, 5, 10, 25, 50]),
-        "engine_version": getattr(insight, "__version__", "main"),
     }
 
 

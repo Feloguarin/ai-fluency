@@ -2,6 +2,8 @@
 These tests keep that copy in sync and pin down exactly what the share payload holds."""
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,8 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_insight import TestClaudeCodeGolden  # noqa: E402
 
-ALLOWED_KEYS = {"schema", "score", "band", "archetype", "dimensions", "tools",
-                "prompts_range", "active_hours_range", "projects_range", "engine_version"}
+ALLOWED_KEYS = {"schema", "score", "dimensions"}
 
 
 class TestWebApp(unittest.TestCase):
@@ -44,10 +45,65 @@ class TestWebApp(unittest.TestCase):
         # Nothing from the person's files: no paths, project names or prompt text.
         for leak in ("projA", "projB", "auth.py", home, "login", "/"):
             if leak == "/":
-                # Ranges like "0-49" and the schema id are the only places a slash may appear.
+                # The schema id is the only place a slash may appear.
                 self.assertEqual(text.count("/"), 1)
             else:
                 self.assertNotIn(leak, text)
+
+
+    def test_share_payload_sends_all_five_habits_or_none(self):
+        sys.path.insert(0, ENGINE)
+        try:
+            import runner
+        finally:
+            sys.path.remove(ENGINE)
+        shrunk = {"Direction": 70.4, "Verification": 55.0, "Context": 60.2, "Iteration": 58.0, "Toolcraft": 49.6}
+        runner._captured["result"] = {"overall": 61.2, "shrunk": shrunk, "measurable": list(shrunk)}
+        self.assertEqual(set(runner.share_payload()["dimensions"]), set(shrunk))
+        # Codex can't show Context; a partial set would hint at the tool, so none are sent.
+        runner._captured["result"] = {"overall": 61.2, "shrunk": shrunk,
+                                      "measurable": [k for k in shrunk if k != "Context"]}
+        out = runner.share_payload()
+        self.assertEqual(out["dimensions"], {})
+        self.assertEqual(out["score"], 61)
+
+
+NODE = shutil.which("node")
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class TestWebAppPaths(unittest.TestCase):
+    """docs/app/paths.js decides which picked files the browser keeps."""
+
+    def _js(self, expr):
+        script = ("const p = require(%s); process.stdout.write(JSON.stringify(%s));"
+                  % (json.dumps(os.path.join(ROOT, "docs", "app", "paths.js")), expr))
+        return json.loads(subprocess.check_output([NODE, "-e", script]))
+
+    def test_dropped_antigravity_folder_reaches_the_transcript(self):
+        # Walking a dropped ~/.gemini folder must go into .system_generated/logs ...
+        self.assertFalse(self._js('p.skipDir(".gemini/antigravity/brain/c1/.system_generated/logs")'))
+        # ... and keep the transcript, while other logs folders stay skipped.
+        self.assertEqual(
+            self._js('p.mapPath(".gemini/antigravity/brain/c1/.system_generated/logs/transcript.jsonl")'),
+            "antigravity/brain/c1/.system_generated/logs/transcript.jsonl".join([".gemini/", ""]))
+        self.assertTrue(self._js('p.skipDir("Cursor/logs")'))
+        self.assertIsNone(self._js('p.mapPath(".gemini/antigravity/logs/main.json")'))
+        # Other files next to the transcript are not read.
+        self.assertIsNone(self._js('p.mapPath(".gemini/antigravity/brain/c1/.system_generated/logs/diagnostics.json")'))
+        self.assertIsNone(self._js('p.mapPath(".gemini/settings.json")'))
+        self.assertEqual(self._js('p.mapPath("antigravity/conversation_summaries.db")'),
+                         ".gemini/antigravity/conversation_summaries.db")
+
+    def test_fx_keeps_only_session_files(self):
+        self.assertEqual(self._js('p.mapPath(".fx/sessions/s1/checkpoint.json")'), ".fx/sessions/s1/checkpoint.json")
+        self.assertEqual(self._js('p.mapPath(".fx/sessions/s1/events.jsonl")'), ".fx/sessions/s1/events.jsonl")
+        self.assertIsNone(self._js('p.mapPath(".fx/config.json")'))
+        self.assertIsNone(self._js('p.mapPath(".fx/credentials.json")'))
+        self.assertIsNone(self._js('p.mapPath(".fx/sessions/s1/notes/anything.json")'))
+
+    def test_codex_never_reads_auth(self):
+        self.assertIsNone(self._js('p.mapPath(".codex/auth.json")'))
 
 
 if __name__ == "__main__":

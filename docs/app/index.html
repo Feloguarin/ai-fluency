@@ -12,9 +12,8 @@
   // Site configuration. COMPARE_URL is the anonymous compare service (see /compare-service).
   // Leave it empty and the rank button explains that comparisons aren't switched on yet.
   window.AIF_CONFIG = Object.assign({
-    PYODIDE_BASE: "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/",
     COMPARE_URL: "",
-    MIN_BUILDERS_FOR_RANKING: 20,
+    MIN_BUILDERS_FOR_RANKING: 50,
   }, window.AIF_CONFIG || {});
 </script>
 <style>
@@ -166,18 +165,18 @@
         <a class="btn" href="#build">Build my private report →</a>
         <a class="btn ghost" href="#privacy">How privacy works</a>
       </div>
-      <p class="caption"><span aria-hidden="true">🛡</span><span>Your report is built on your computer, by this page. Comparing with others is a separate, optional step.</span></p>
+      <p class="caption"><span>Your report is built on your computer, by this page. Comparing with others is a separate, optional step.</span></p>
     </div>
     <aside class="snapshot" aria-label="Community benchmark">
       <div class="snapshot-top"><span class="mono-label"><span class="dot" style="display:inline-block;margin-right:6px"></span>The community benchmark</span><span class="mono-label">v0.1</span></div>
       <div class="snapshot-grid">
         <div class="stat"><div class="stat-value" id="snap-n">—</div><div class="mono-label">Builders so far</div></div>
-        <div class="stat"><div class="stat-value" id="snap-need">20</div><div class="mono-label">Needed for rankings</div></div>
+        <div class="stat"><div class="stat-value" id="snap-need">50</div><div class="mono-label">Needed for rankings</div></div>
         <div class="stat"><div class="stat-value" id="snap-median">—</div><div class="mono-label">Median score</div></div>
-        <div class="stat"><div class="stat-value" id="snap-top">—</div><div class="mono-label">Top 10% starts at</div></div>
+        <div class="stat"><div class="stat-value" id="snap-top">—</div><div class="mono-label">Top 10% are in</div></div>
       </div>
       <div class="snapshot-bottom">
-        <div id="snap-note">Rankings switch on once 20 people have shared. Be one of the first.</div>
+        <div id="snap-note">Rankings start once 50 people have shared. Be one of the first.</div>
         <div class="meter" aria-hidden="true"><i id="snap-meter" style="width:0%"></i></div>
       </div>
     </aside>
@@ -210,7 +209,7 @@
         <button class="btn" id="pick">Choose a folder</button>
         <input type="file" id="picker" webkitdirectory directory multiple hidden>
       </div>
-      <p class="browser-note" style="text-align:left;display:inline-block;margin-top:16px">Your browser may ask to “upload” files. That's its standard wording for letting a page read them. This page sends nothing anywhere; you can turn off your Wi-Fi and it still works.</p>
+      <p class="browser-note" style="text-align:left;display:inline-block;margin-top:16px">Your browser may ask to “upload” files. That's its standard wording for letting a page read them. This page sends nothing about you anywhere. When you press Build, it downloads the open-source engine (about 14 MB, checked against pinned copies), and from then on it works with your Wi-Fi off.</p>
     </div>
     <ul class="added" id="added" aria-live="polite"></ul>
     <div class="run-row">
@@ -238,15 +237,19 @@
     <div class="compare">
       <div class="notice" role="note">
         <h3>What this button does</h3>
-        <p style="font-size:14px">It sends <strong>your scores only</strong> to the benchmark, and shows you how they compare. That's your overall score and level, your 5 habit scores, your builder type, which tools you use, and rough ranges for how much you use them.</p>
+        <p style="font-size:14px">It sends <strong>your scores only</strong>: your overall score and your 5 habit scores. Nothing else, not even which tools you use. (If your tools can't show one of the habits, only the overall score is sent.)</p>
         <ul>
           <li>No prompts, chats, code or file contents</li>
           <li>No file names, folder names or project names</li>
           <li>No name, email, account, date or device id</li>
           <li>No cookie, and nothing is saved to your computer</li>
-          <li>The service doesn't record your IP address</li>
+          <li>The service doesn't store your IP address. To block spam, Cloudflare counts requests per connection for one minute, then forgets them</li>
+          <li>Your scores are added to counts and then thrown away. No list of people is kept</li>
+          <li>Results update at most once a week, only after 50 or more new shares, and with a little random noise added, so one person's score can't be read off them</li>
+          <li>The limit: the service can't check that each share comes from a different person. Someone who sends many fake scores in the same week as you could still guess your score's rough range. Share only if that's fine with you</li>
+          <li>The counters' storage keeps a 30-day backup that only the site owner can open</li>
         </ul>
-        <p class="never">Shared scores can't be traced back to you, so they can't be edited or deleted later. <button class="linkbtn" id="toggle-payload">Show the exact data</button></p>
+        <p class="never">Once counted, your scores can't be traced back to you, so they can't be removed later. <button class="linkbtn" id="toggle-payload">Show the exact data</button></p>
         <pre class="payload" id="payload" hidden></pre>
         <div class="run-row">
           <button class="btn" id="share">Share anonymously and see my rank</button>
@@ -266,10 +269,10 @@
       <div class="arrow">→</div>
       <div class="step"><span class="mono-label">02 / Your report</span><h3>Only you see it</h3><p>The report exists only in this tab. Nothing is sent while it's built, and no account is needed.</p></div>
       <div class="arrow">→</div>
-      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Anonymous scores only</h3><p>Pressing “See how I rank” sends scores and rough ranges, never content. You see every field first.</p></div>
+      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Anonymous scores only</h3><p>Pressing “See how I rank” sends your scores, never content. You see every field first.</p></div>
     </div>
     <div class="faq">
-      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page load the engine, and then nothing else. Or turn off your Wi-Fi after the page loads: the report still builds.</p></details>
+      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page, the public benchmark totals and the engine files load, and then nothing else. The engine only accepts files that match pinned fingerprints, and it can't reach any other address. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
       <details><summary>Why does the browser say “upload”?</summary><p>That's the browser's wording for any page that reads files you pick. Here the files are read into this tab's memory and analyzed there. They are never sent to a server.</p></details>
       <details><summary>Does writing, research or slide work count?</summary><p>Yes, when it happens in the tools above, including Claude desktop tasks. Chats in ChatGPT and Claude on the web aren't stored on your computer, so they aren't included yet. Support for their export files is next on the list.</p></details>
       <details><summary>What does a high score mean?</summary><p>That you have a process that reliably gets good work out of AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
@@ -282,6 +285,7 @@
   <span><a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noreferrer">GitHub repo ↗</a></span>
 </footer>
 
+<script src="paths.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

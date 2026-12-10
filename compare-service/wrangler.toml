@@ -2,11 +2,29 @@ name = "ai-fluency-compare"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
-# Create the namespace once with:  npx wrangler kv namespace create BENCH
-# then paste the id it prints below.
-[[kv_namespaces]]
-binding = "BENCH"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
+# One Durable Object holds the counters. It handles one request at a time, so two
+# submissions can't overwrite each other. Deploy with:  npx wrangler deploy
+[[durable_objects.bindings]]
+name = "BENCH"
+class_name = "Bench"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bench"]
+
+# Only the site's own pages may submit. Comma-separated list of origins.
+[vars]
+ALLOWED_ORIGINS = "https://feloguarin.github.io"
+
+# Flood control at Cloudflare's edge: at most 5 submissions a minute per connection.
+# Cloudflare keeps this count for one minute; the service never sees or stores it.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
 
 # Don't keep request logs (they would include IP addresses).
 [observability]
