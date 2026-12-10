@@ -31,3 +31,6 @@ insight-archive/
 
 # macOS
 .DS_Store
+
+# Claude Code test hook state (local)
+.claude/.last-test-run

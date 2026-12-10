@@ -186,7 +186,16 @@ PRAISE_CUE = re.compile(
 CORRECTION_RATE_CEILING = 0.35   # a "high" correction rate; lower is better
 
 # Delegation / planning tool signals.
-DELEGATION_TOOLS = {"agent", "task", "workflow", "exitplanmode", "enterplanmode"}
+DELEGATION_TOOLS = {"agent", "task", "workflow", "exitplanmode", "enterplanmode", "browser_subagent"}
+# Tools that check work by looking at the running result (a browser or screenshot), counted as a
+# check when they follow an edit. De-namespaced names, so MCP browser tools match too.
+BROWSER_CHECK_RE = re.compile(
+    r"^(browser_subagent|playwright\w*|browser_(take_)?screenshot|browser_snapshot|"
+    r"take_screenshot|preview_(screenshot|snapshot))$", re.I)
+
+# What an Antigravity browser_subagent task says when it is checking the running result.
+_BROWSER_CHECK_TASK_RE = re.compile(
+    r"localhost|127\.0\.0\.1|0\.0\.0\.0|file://|\bpreview\b|\bverif|\bcheck|\btest|screenshot", re.I)
 
 # Dimension weights (sum to 1.0).
 WEIGHTS = {
@@ -853,8 +862,12 @@ _CODEX_ROOTS = ["~/.codex/sessions", "~/.codex/archived_sessions"]
 # live OAuth tokens and config.toml can hold MCP credentials — they must not be ingested.
 
 # Wrappers the Codex harness injects into otherwise-user-role text (not human-typed).
-_CODEX_INJECT_PREFIXES = ("<environment_context>", "# agents.md instructions for",
-                          "<turn_aborted>", "# in app browser:", "<image")
+_CODEX_INJECT_PREFIXES = ("<environment_context>", "<turn_aborted>", "# in app browser:", "<image")
+# The AGENTS.md wrapper: "# AGENTS.md instructions for <path>" (older), or a bare
+# "# AGENTS.md instructions" header followed by an <INSTRUCTIONS> block (newer). A person who
+# starts a prompt with that heading but no <INSTRUCTIONS> block is still a person.
+_CODEX_AGENTS_MD_RE = re.compile(
+    r"^# agents\.md instructions(?: for \S[^\n]*(?:\n|$)| *\n\s*<instructions>)", re.I)
 
 
 def _codex_args(a):
@@ -882,6 +895,8 @@ def _codex_is_injected(text):
     if _looks_injected(text):
         return True
     low = text.lstrip().lower()
+    if _CODEX_AGENTS_MD_RE.match(low):
+        return True
     return any(low.startswith(p) for p in _CODEX_INJECT_PREFIXES)
 
 
@@ -1042,7 +1057,12 @@ class CodexAdapter:
                     evs.append({"role": "ts", "ts": ts})
                 if typ == "response_item":
                     evs.extend(_codex_response_events(payload))
-                # turn_context / event_msg / compacted contribute only their timestamp (active time)
+                elif (typ == "event_msg" and payload.get("type") == "turn_aborted"
+                      and payload.get("reason") == "interrupted"):
+                    # The person stopped the agent mid-turn: a steering signal, not noise.
+                    # (Other reasons, like a turn replaced by a new one, aren't the person.)
+                    evs.append({"role": "signal", "name": "interrupts", "value": 1})
+                # turn_context / other event_msg / compacted contribute only their timestamp
                 if header is None:
                     pending.extend(evs)
                 else:
@@ -1588,7 +1608,13 @@ def _antigravity_map_tool(name, raw_args):
     if n in ("replace_file_content", "multi_replace_file_content", "edit_file"):
         fpath = args.get("TargetFile") or args.get("file_path") or args.get("path")
         return {"role": "tool", "name": "edit", "file": _normalize_path(fpath), "cmd": None, "meta": {}}
-    if n in ("invoke_subagent", "swarm", "browser_subagent"):
+    if n == "browser_subagent":
+        # It counts as a check only when its task points at the running result (a local
+        # page, a preview, or words like "verify"), not when it browses the web for research.
+        task = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(args or "")
+        meta = {"checks_result": True} if _BROWSER_CHECK_TASK_RE.search(task) else {}
+        return {"role": "tool", "name": "browser_subagent", "file": None, "cmd": None, "meta": meta}
+    if n in ("invoke_subagent", "swarm"):
         return {"role": "tool", "name": "agent", "file": None, "cmd": None, "meta": {}}
     if n == "search_web":
         return {"role": "tool", "name": "web_search", "file": None, "cmd": None, "meta": {}}
@@ -2148,8 +2174,10 @@ def parse(files, adapter=None):
                     c.delegation_events += 1
                 if isinstance(ev.get("meta"), dict) and ev["meta"].get("background"):
                     c.delegation_events += 1
-                cur["timeline"].append({"kind": "tool", "name": lname,
-                                        "file": ev.get("file"), "cmd": ev.get("cmd")})
+                step = {"kind": "tool", "name": lname, "file": ev.get("file"), "cmd": ev.get("cmd")}
+                if isinstance(ev.get("meta"), dict) and ev["meta"].get("checks_result"):
+                    step["checks_result"] = True
+                cur["timeline"].append(step)
                 continue
         _flush(cur)
     return c
@@ -2359,8 +2387,10 @@ def score_verification(corpus):
                 if open_ep and VERIFY_RE.search(cmd):
                     verified += 1
                     open_ep = False
-            elif name in READ_TOOLS and open_ep and ev.get("file") and os.path.basename(ev["file"]) in ep_files:
-                # re-reading the just-edited file is a (weak) check
+            elif (open_ep and BROWSER_CHECK_RE.match(name or "")
+                  and (name != "browser_subagent" or ev.get("checks_result"))):
+                # looking at the running result in a browser or screenshot checks the change.
+                # (Re-reading the file you just edited does not: it can't show the change works.)
                 verified += 1
                 open_ep = False
         if open_ep:
@@ -3744,7 +3774,7 @@ def _growth_cards_html(analysis):
 def _project_label(name):
     """Claude encodes an absolute path with '-' for '/', so we can't perfectly
     recover hyphenated names. Drop the home/boilerplate prefix and show the rest.
-    '-Users-me-Dropbox-AI-platzi-executive-assistant' -> 'AI platzi executive assistant'."""
+    '-Users-me-Dropbox-AI-sales-assistant' -> 'AI sales assistant'."""
     s = re.sub(r"^-?(?:Users|home)-[^-]+(?:-|$)", "", name)  # strip -Users-/-home-<user>- (mac & linux)
     s = re.sub(r"^Dropbox-", "", s)                          # strip a common cloud-folder prefix
     s = s.replace("-", " ").strip()
