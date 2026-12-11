@@ -1,0 +1,18 @@
+/* additions for the data-driven report */
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.rec{margin:0;max-height:220px;overflow:auto;background:var(--soft);border-radius:12px;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;text-align:left}
+.crit{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.crit li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}
+.crit li b{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--you)}
+.tt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.tt th,.tt td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.tt th{color:var(--mute);font-weight:600}
+.need{list-style:none;margin:18px auto 0;padding:0;display:grid;gap:8px;max-width:520px;text-align:left}
+.need li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #ffffff2e;border-radius:12px;padding:10px 14px;color:#e6f5c8;font-size:15px}
+.need li b{color:#fff;font-weight:600}
+.need li span{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--lime);white-space:nowrap}
+.one{margin:0 auto;display:grid;gap:10px;max-width:640px}
+.empty{color:var(--mute)}
+.theme{position:fixed;top:12px;right:12px;z-index:7;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff3a;background:#00463ccc;color:#fff;cursor:pointer;display:grid;place-items:center}
+.theme svg{width:18px;height:18px}
+@media print{.prog,.star,.theme,.shr{display:none!important}.ch{min-height:0;break-inside:avoid}}
