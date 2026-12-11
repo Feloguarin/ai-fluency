@@ -249,6 +249,148 @@ class ReportV2Test(unittest.TestCase):
         self.assertEqual([family["key"] for family in uses["families"]], ["research", "software", "learning"])
         self.assertEqual(uses["families"][0]["uses"][0]["n"], 12)
 
+    # ---- Calibration B: how the person asks, and what they use AI for (made-up text only) ----
+
+    def at(self, minutes, row):
+        row = dict(row)
+        row["timestamp"] = (datetime(2026, 12, 1, tzinfo=timezone.utc) + timedelta(minutes=minutes)).isoformat()
+        return row
+
+    def test_done_check_phrases_in_english_and_spanish(self):
+        done = lambda text: insight._v2_brief_parts(text)[2]
+        for text in ("Fix the parser and make sure the tests pass.", "The page should show the total price.",
+                     "Keep going until the build is green.", "Then verify that the export still works.",
+                     "The endpoint should return a 404 for unknown ids.", "Add a regression test for each bug.",
+                     "Arregla el login y asegúrate de que funcione en el móvil.",
+                     "La función debe devolver una lista vacía.", "Corre los tests al final."):
+            self.assertTrue(done(text), text)
+        for text in ("Please verify if we need this library.", "Every tool prints a short summary.",
+                     "Summarize the meeting notes for me.", "Revisa el tono del correo."):
+            self.assertFalse(done(text), text)
+        # A full brief: the goal, a limit (or linked context), and a done-check.
+        self.assertEqual(insight._v2_brief_parts(
+            "Add a search box to app.py. Only change that file. Make sure the tests pass."), (True, True, True))
+        self.assertEqual(insight._v2_brief_parts(
+            "Crea un script en tools/export.py sin tocar la base de datos; las pruebas deben pasar."),
+            (True, True, True))
+
+    def test_only_the_persons_task_starts_count_as_briefs(self):
+        self.session("relayed", prompt("Another Claude session sent a message: <agent-message from=\"x\"> "
+                                       "Done. Make sure the tests pass. Only change app.py."), finish())
+        self.session("probe", prompt("Reply with exactly: ok"), finish())
+        self.session("hello", prompt("hi"), finish())
+        self.session("brief", prompt(), edit(), finish())
+        self.session("paused",
+                     self.at(0, prompt("Build a small CLI tool for notes.")), self.at(1, edit()), self.at(2, finish()),
+                     self.at(40, prompt("ok now also add a delete command")), self.at(41, edit("e2")),
+                     self.at(42, finish()),
+                     self.at(90, prompt("Create a backup script in tools/backup.sh. Only touch that file. "
+                                        "Done when it runs without errors.")),
+                     self.at(91, edit("e3", "tools/backup.sh")), self.at(92, finish()))
+        habit = self.report()["habits"]["say_what_you_need"]
+        # brief, the paused session's first task, and its new request after a pause.
+        self.assertEqual((habit["x"], habit["n"]), (2, 3))
+        self.assertEqual(habit["detail"]["briefs"], 3)
+
+    def test_corrections_find_negative_feedback_in_english_and_spanish(self):
+        fix = lambda text: insight._v2_correction(text, [])
+        for text in ("No em dashes, never use em dashes.", "no digas lo que no hace, sino lo que hace",
+                     "You broke the login page. Put the old blue button back on the login page.",
+                     "Not like that. Use a 30 second timeout in config.py instead of 10.",
+                     "no acepta archivos md, porfa convierte todo a pdf"):
+            self.assertIs(fix(text), True, text)
+        for text in ("its not working", "no sirve", "It still fails.", "Same error as before.",
+                     "Traceback (most recent call last):\n  File \"app.py\", line 3\nValueError: bad",
+                     "sigue igual", "i dont see it"):
+            self.assertIs(fix(text), False, text)
+        for text in ("Actually, can you also add a dark mode?", "I asked another AI to review this plan.",
+                     "explain this in simple words: " + "the old design was wrong for mobile users. " * 6,
+                     "Implement the plan as specified. Do not create the to-dos again.",
+                     "Another Claude session sent a message: <agent-message> that's wrong"):
+            self.assertIsNone(fix(text), text)
+
+    def test_a_correction_after_a_pause_counts(self):
+        self.session("pause", self.at(0, prompt()), self.at(1, edit()), self.at(2, finish()),
+                     self.at(60, prompt("It's still not working, the button does nothing.")),
+                     self.at(61, edit("e2")), self.at(62, finish()))
+        habit = self.report()["habits"]["exact_fixes"]
+        self.assertEqual((habit["x"], habit["n"]), (0, 1))
+
+    def test_uses_read_wording_and_signals_in_both_languages(self):
+        classify = lambda *texts, actions=(): insight._v2_classify_use(list(texts), list(actions))
+        self.assertEqual(classify("Research the best tools for invoicing small teams."), "market_research")
+        self.assertEqual(classify("Spider all slack channels and give me a rundown."), "meeting_summaries")
+        self.assertEqual(classify("Revisa los canales y dame un resumen de la reunión."), "meeting_summaries")
+        self.assertEqual(classify("Brainstorm ideas for a weekend side project."), "ideation")
+        self.assertEqual(classify("The checkout page is broken, the tests are failing."), "bug_fixing")
+        self.assertEqual(classify("Quiero una página que hable sobre mí."), "feature_building")
+        self.assertEqual(classify("Is this contract legal? They told me to sign it."), "policy_checks")
+        # Folder names and links are not the work, and a tool signal alone cannot decide.
+        self.assertIsNone(classify("read ~/Work/Strategy/notes.md"))
+        self.assertIsNone(classify("open it", actions=[{"name": "web_search"}]))
+        # A pasted letter that mentions meetings is the person's writing, not a meeting summary.
+        self.assertIsNone(classify("help me fix the spelling: " + "Hi team, after our meetings last week " * 8))
+        # Only relayed or automatic text: not one of the person's conversations.
+        self.assertIs(classify("Delegated task node:abc finished."), False)
+
+    def test_relayed_conversations_are_left_out_of_the_use_total(self):
+        for index in range(20):
+            self.session(f"research-{index}", prompt("Research competitors for a note app."), finish())
+        self.session("relay", prompt("The following is the Codex agent history added since your last approval."),
+                     finish())
+        uses = self.report()["uses"]
+        self.assertEqual((uses["total"], uses["classified"], uses["show"]), (20, 20, True))
+
+    def test_style_rules_come_from_any_message_with_plain_evidence(self):
+        for day in (1, 2):
+            self.session(f"plain-{day}", prompt("Fix the header in app.py."), edit(),
+                         prompt("Now summarize it in simple English."), finish(), day=day)
+        report = self.report()
+        rule = next(item for item in report["setup"] if item["kind"] == "rule")
+        self.assertEqual(rule["title"], "Answer me in plain English, everywhere")
+        self.assertEqual(rule["evidence"], "asked 2 times in 1 tool")
+        self.assertEqual(insight._v2_asked([{"source": "codex"}, {"source": "cursor"}]), "asked 2 times in 2 tools")
+        self.assertEqual(report["habits"]["rules"]["n"], 1)
+
+    def test_a_rule_in_another_project_does_not_hide_a_global_suggestion(self):
+        for day in (1, 2):
+            self.session(f"ask-{day}", prompt("Explain the design in plain English."), finish(), day=day)
+        other = self.home / ".claude" / "projects" / "other"
+        write_session(other, "rule.jsonl", [prompt("Update the notes."),
+                                            tool("Write", "w", file_path="CLAUDE.md",
+                                                 content="Use plain English in every answer."), finish()], day=3)
+        files = sorted(self.project.glob("*.jsonl")) + sorted(other.glob("*.jsonl"))
+        report = insight.build_report_data_v2(insight.parse(files, insight.ClaudeCodeAdapter))
+        self.assertTrue(any(item["kind"] == "rule" for item in report["setup"]))
+
+    def test_vague_repeats_never_become_rules_but_reworded_exact_ones_do(self):
+        for day in (1, 2):
+            self.session(f"vague-{day}", prompt(), edit(), prompt("i dont see it"), finish(), day=day)
+        self.assertFalse(any(item["kind"] == "rule" for item in self.report()["setup"]))
+        self.session("exact-1", prompt(), edit(),
+                     prompt("No, never add the author name to the commit message footer."), finish(), day=3)
+        self.session("exact-2", prompt(), edit(),
+                     prompt("No, don't add my author name in the commit footer."), finish(), day=4)
+        rules = [item for item in self.report()["setup"] if item["kind"] == "rule"]
+        self.assertEqual([item["count"] for item in rules], [2])
+
+    def test_a_custom_command_repeated_is_reuse_and_relays_are_not_tasks(self):
+        for day in (1, 2, 3):
+            self.session(f"cmd-{day}", prompt("/standup"), finish(), day=day)
+            self.session(f"model-{day}", prompt("/model"), finish(), day=day)
+            self.session(f"relay-{day}", prompt("Another Claude session sent a message: <agent-message> "
+                                                "Write the summary report for the team."), finish(), day=day)
+        data = self.report()
+        self.assertEqual((data["habits"]["saved_steps"]["x"], data["habits"]["saved_steps"]["n"]), (2, 2))
+        self.assertFalse(any(item["kind"] == "saved_steps" for item in data["setup"]))
+
+    def test_project_note_evidence_is_plain_and_singular(self):
+        for day in (1, 2, 3):
+            self.session(f"note-{day}", prompt("For this project, only change the files in the demo folder."),
+                         finish(), day=day)
+        note = next(item for item in self.report()["setup"] if item["kind"] == "project_note")
+        self.assertEqual(note["evidence"], "asked 3 times in 1 tool")
+
     def test_not_enough_evidence_and_bench_rounds_down(self):
         self.session("one", prompt(), edit(), finish())
         report = self.report()

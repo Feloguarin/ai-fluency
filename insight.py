@@ -5460,91 +5460,176 @@ _V2_USE_FAMILIES = {
     "operations": "Operations & checks",
     "learning": "Learning & notes",
 }
+# Each phrase is a short regular expression for a whole phrase (English and Spanish). Spaces
+# match any run of spaces. A tool or file signal can only add 1 point, so wording decides.
 _V2_USE_CASES = (
     ("software", "code_review", "Code review", "Review", (
-        "code review", "review the code", "review this code", "review this pull request", "review the diff",
-        "review this patch", "revisión de código", "revisa el código", "revisa este código",
-        "revisa este pull request", "revisa el diff")),
+        r"code review", r"(?:review|audit|critique|check) (?:(?:the|this|my|our|his|her|that) )?(?:code|codebase|pr|"
+        r"pull request|diff|branch(?:es)?|commits?|repo|implementation|changes|patch|tests)",
+        r"review (?:this|the|my) (?:work|plan|fix|fixes)", r"security review", r"review (?:his|her|their|the) review",
+        r"(?:is|are) (?:the|these|my) tests? (?:actually )?testing",
+        r"revisi[oó]n de c[oó]digo", r"(?:revisa|audita|critica) (?:el|este|mi|los|las|la) (?:c[oó]digo|pr|diff|rama|"
+        r"repo|cambios|implementaci[oó]n|pruebas)")),
     ("software", "bug_fixing", "Bug fixing", "Bugs", (
-        "fix a bug", "fix this bug", "fix the bug", "fix the error", "debug this", "fix this crash",
-        "not working", "stack trace", "failing test", "reproduce the bug", "arregla el bug",
-        "arregla este error", "corrige el error", "corrige este error", "corregir un error",
-        "depura este código", "no funciona", "prueba que falla")),
-    ("research", "market_research", "Market research", "Research", (
-        "market research", "market size", "competitive analysis", "competitor research", "compare competitors",
-        "research the market", "investigación de mercado", "investiga el mercado", "estudio de mercado",
-        "análisis de competidores", "compara competidores", "tamaño del mercado")),
+        r"bugs?", r"buggy", r"debug(?:ging)?", r"stack trace", r"traceback", r"crash(?:es|ing|ed)?",
+        r"failing tests?", r"tests? (?:are )?failing", r"(?:fix|patch) (?:the |this |these |a )?(?:error|issue|"
+        r"issues|problem|crash|regression|leak)s?", r"(?:it'?s|is|its) not working", r"(?:doesn'?t|does not) work",
+        r"is broken", r"(?:keeps?|still) (?:failing|crashing|broken)", r"error (?:message|when|in|on)",
+        r"(?:is|it'?s|its) not (?:opening|loading|starting|launching)", r"(?:won'?t|doesn'?t) (?:open|load|start)",
+        r"troubleshoot(?:ing)?",
+        r"arregla (?:el|este|los|un) (?:bug|error|fallo|problema)",
+        r"corrige (?:el|este|los|un) (?:bug|fallo|problema|error(?! de ortograf))",
+        r"depura(?:r)?", r"no funciona", r"se (?:cae|rompe|rompi[oó])", r"est[aá] fallando", r"prueba que falla")),
     ("research", "trend_forecasting", "Trend forecasting", "Trends", (
-        "trend forecast", "trend forecasting", "forecast demand", "predict demand", "project growth",
-        "forecast sales", "future trends", "pronóstico de tendencias", "pronostica la demanda",
-        "predecir la demanda", "proyecta el crecimiento", "pronostica las ventas", "tendencias futuras")),
+        r"forecast(?:ing|s)?", r"predict (?:demand|growth|sales|the market)", r"projections?", r"monte ?carlo",
+        r"(?:\d+k?|bull|base|bear|best|worst)[- ](?:case )?scenarios?", r"future (?:trends|of)",
+        r"where (?:is|are) .{1,30} heading", r"(?:market|industry|future|tech|ai|current) trends",
+        r"probability of success",
+        r"pron[oó]stic(?:o|a|ar)", r"proyecci[oó]n(?:es)?", r"tendencias?", r"escenarios", r"predecir")),
     ("research", "data_analysis", "Data analysis", "Data", (
-        "data analysis", "analyze the data", "analyze this data", "analyze this csv", "analyze the dataset",
-        "explore the data", "plot the data", "análisis de datos", "analiza los datos", "analiza estos datos",
-        "analiza este csv", "explora los datos", "grafica los datos")),
+        r"data analysis", r"analy[sz]e (?:the |this |these |my |our )?(?:data|dataset|numbers|metrics|csv|"
+        r"spreadsheet|logs|results|usage|stats|statistics)", r"datasets?", r"csv", r"spreadsheets?", r"excel",
+        r"sql", r"metrics", r"kpis?", r"ctr", r"cvr", r"conversion rates?", r"funnel", r"(?:this|the|a) graph",
+        r"(?:this|the|a) chart", r"plot (?:the|this)", r"pivot table", r"(?:act|think) like a data analy[sz]t",
+        r"an[aá]lisis de datos", r"analiza (?:los|estos|mis) datos", r"m[eé]tricas", r"hoja de c[aá]lculo",
+        r"gr[aá]fic[oa]", r"embudo", r"tasa de conversi[oó]n")),
+    ("research", "market_research", "Market research", "Research", (
+        r"market research", r"research", r"researching", r"competitors?", r"competitive analysis", r"the market",
+        r"market (?:size|map|landscape|opportunit(?:y|ies))", r"reverse[- ]engineer(?:ing)?", r"benchmarks?",
+        r"look (?:it )?up", r"search (?:the web|online|the internet|on the internet)", r"find (?:out|the best)",
+        r"best (?:options|tools?|jobs|places?|way to)", r"compare (?:tools|options|products|prices|plans|models|"
+        r"providers|vendors)", r"what (?:else )?(?:is|exists) out there", r"state of the art", r"landscape",
+        r"investiga(?:r|ci[oó]n)?", r"investigaci[oó]n de mercado", r"estudio de mercado", r"competencia",
+        r"competidores", r"el mercado", r"busca (?:en internet|informaci[oó]n|opciones)",
+        r"compara (?:herramientas|opciones|precios|planes)")),
     ("ideas_design", "interface_design", "Interface design", "Design", (
-        "interface design", "design a screen", "design the interface", "design the layout", "redesign the page",
-        "responsive layout", "design mockup", "diseño de interfaz", "diseña una pantalla", "diseña la interfaz",
-        "diseña el diseño", "rediseña la página", "diseño adaptable", "diseña la página")),
+        r"interface design", r"ui", r"ux", r"user interface", r"layout", r"mockups?", r"wireframes?", r"figma",
+        r"typography", r"look and feel", r"visual design", r"color palette", r"landing page design",
+        r"(?:re)?design (?:(?:a|an|the|this|my|our|new) )?(?:screen|page|ui|interface|layout|app|site|website|"
+        r"landing|component|card|dashboard|home|homepage|report)", r"redesign", r"improve (?:the )?design",
+        r"better design", r"more (?:modern|sleek|clean|minimal|beautiful)", r"make it (?:look )?(?:beautiful|"
+        r"modern|sleek|cleaner|prettier|cute)",
+        r"dise[nñ]o de interfaz", r"interfaz", r"dise[nñ]a (?:una|la|el) (?:pantalla|p[aá]gina|interfaz|app|landing)",
+        r"redise[nñ]a", r"tipograf[ií]a", r"m[aá]s (?:moderno|bonito|limpio|elegante)", r"maqueta(?:ci[oó]n)?")),
     ("ideas_design", "ideation", "Ideation & brainstorming", "Ideas", (
-        "brainstorm ideas", "brainstorm with me", "come up with ideas", "generate ideas", "generate three ideas",
-        "give me ideas", "lluvia de ideas", "dame ideas", "genera ideas", "propón ideas", "exploremos ideas")),
+        r"brainstorm(?:ing)?", r"ideas?", r"come up with", r"think of (?:new |other |more )?ways", r"what (?:could|"
+        r"can|should) (?:i|we) (?:do|build|make|sell)", r"options for", r"most ambitious", r"cofounder",
+        r"how (?:can|could) (?:i|we) (?:make money|monetize|grow|win|scale|get)", r"business (?:ideas?|model)",
+        r"pitch (?:deck|ideas)",
+        r"lluvia de ideas", r"qu[eé] (?:podemos|puedo) hacer", r"opciones para", r"formas de",
+        r"modelo de negocio")),
     ("customers", "customer_support", "Customer support replies", "Support", (
-        "customer support", "reply to this customer", "reply to the customer", "support ticket",
-        "draft a support reply", "atención al cliente", "responde a este cliente", "responde al cliente",
-        "ticket de soporte", "respuesta de soporte")),
+        r"customer support", r"support (?:ticket|reply|email)", r"(?:reply|respond|answer) to (?:this |the |a )?"
+        r"(?:customer|client|user|ticket|complaint|review)", r"draft (?:a |an )?(?:support )?(?:reply|response) to "
+        r"(?:a |the |this )?(?:customer|client|user)",
+        r"atenci[oó]n al cliente", r"responde (?:a este|al) (?:cliente|usuario)", r"ticket de soporte",
+        r"respuesta de soporte")),
     ("customers", "marketing_copy", "Marketing copy", "Marketing", (
-        "marketing copy", "ad copy", "email campaign", "sales copy", "product description", "write a landing page",
-        "write a social post", "texto publicitario", "redacta un anuncio", "campaña de correo",
-        "campaña de marketing", "texto de ventas", "descripción del producto", "redacta una publicación")),
+        r"marketing", r"copywriting", r"ad copy", r"ads?", r"campaign", r"tagline", r"slogan",
+        r"(?:social|linkedin|twitter|x|instagram|tiktok) (?:media )?posts?", r"tweets?", r"newsletter",
+        r"product description", r"landing page copy", r"flyer", r"promo(?:tional)?", r"reel", r"captions?",
+        r"seo", r"brand(?:ing)?", r"launch (?:post|video|announcement)",
+        r"publicidad", r"anuncios?", r"campa[nñ]a", r"publicaci[oó]n", r"redes sociales", r"eslogan",
+        r"descripci[oó]n del producto", r"texto (?:publicitario|de ventas)")),
     ("customers", "customer_feedback", "Customer feedback review", "Feedback", (
-        "customer feedback", "customer reviews", "analyze user feedback", "survey responses", "customer complaints",
-        "comentarios de clientes", "reseñas de clientes", "opiniones de usuarios", "respuestas de la encuesta",
-        "quejas de clientes", "analiza los comentarios")),
+        r"(?:customer|user|client|student|learner)s?'? (?:feedback|reviews|complaints|comments|interviews)",
+        r"survey(?: responses)?", r"nps", r"feedback (?:from|of) (?:users|people|customers|students)",
+        r"what (?:users|people|customers|students) (?:are saying|think|want)", r"(?:the |all )?(?:feedbacks?|"
+        r"comments) (?:on|about) the (?:product|class|course|app)", r"read all the comments",
+        r"comentarios de (?:usuarios|clientes|estudiantes)", r"encuestas?", r"retroalimentaci[oó]n",
+        r"rese[nñ]as", r"quejas", r"opiniones de (?:usuarios|clientes)")),
     ("operations", "process_automation", "Process automation", "Automation", (
-        "process automation", "automate this process", "automate this task", "automate this workflow", "set up a cron",
-        "scheduled task", "schedule this job", "create a workflow", "automación de procesos", "automatización de procesos",
-        "automatiza este proceso", "automatiza esta tarea", "automatiza este flujo", "tarea programada", "crea un flujo")),
+        r"automat(?:e|ed|ion|ically)", r"cron(?:tab| jobs?)?", r"on a schedule",
+        r"schedul(?:e|ed|ing) (?:a |the |this |it |that )?(?:task|job|run|agent|report|check|reminder)s?",
+        r"every (?:day|morning|week|hour|night|monday)", r"workflows?", r"pipelines?",
+        r"(?:git|pre-commit|claude|stop|session) hooks?", r"a hook (?:that|to)", r"recurring",
+        r"background (?:job|agent|task)", r"daily (?:report|digest|summary|brief)", r"zapier", r"n8n",
+        r"set up (?:a |an |the )?(?:bot|agent|integration)", r"integrat(?:e|ion)",
+        r"automatiza(?:r|ci[oó]n)?", r"tarea programada", r"programa(?:r)? (?:una )?tarea", r"cada (?:d[ií]a|"
+        r"ma[nñ]ana|semana|hora)", r"flujo de trabajo", r"recurrente")),
     ("operations", "policy_checks", "Policy checks", "Policy", (
-        "policy check", "compliance review", "check compliance", "check against the policy", "policy violations",
-        "revisión de cumplimiento", "revisa el cumplimiento", "comprueba el cumplimiento",
-        "revisa esta política", "incumplimiento de la política", "control de políticas")),
+        r"polic(?:y|ies)", r"compliance", r"guidelines?", r"terms of (?:service|use)", r"legal(?:ly)?", r"contract",
+        r"gdpr", r"privacy", r"security (?:review|audit|check)", r"(?:is|are) (?:it|this|they) (?:safe|secure|"
+        r"allowed|legal)", r"(?:make sure|check) (?:it'?s |its |it is )?(?:safe|secure)", r"vulnerab\w*",
+        r"flagged", r"licen[cs]e", r"identifiable info\w*", r"pii", r"(?:review|sign) this (?:document|form|"
+        r"agreement)", r"(?:told|asked) me to sign",
+        r"pol[ií]tica", r"cumplimiento", r"contrato", r"privacidad", r"seguridad", r"es seguro", r"licencia",
+        r"datos personales")),
     ("learning", "meeting_summaries", "Meeting summaries", "Meetings", (
-        "meeting notes", "meeting summary", "summarize the meeting", "summarize this meeting", "meeting transcript",
-        "acta de reunión", "notas de la reunión", "resumen de la reunión", "resume la reunión",
-        "resume esta reunión", "transcripción de la reunión")),
+        r"meetings?", r"meeting transcripts?", r"call notes", r"standup", r"recap", r"rundown",
+        r"catch me up", r"what (?:is|'s) happening (?:in|on|at) (?:slack|the (?:team|company|channels?))",
+        r"what did i miss", r"slack (?:channels?|threads?|messages|dms?)", r"(?:channels?|threads?) (?:in|on) slack",
+        r"(?:spider|read|check|go through|summari[sz]e) (?:all )?(?:the |my )?(?:slack|gmail|emails?|inbox|"
+        r"channels|threads|dms?)",
+        r"summari[sz]e (?:the |this |these |my |all )?(?:meeting|call|thread|channel|conversation|emails?|"
+        r"inbox|messages|discussion|notes)",
+        r"reuni[oó]n(?:es)?", r"acta", r"transcripci[oó]n", r"notas de la reuni[oó]n", r"resumen de la",
+        r"resume (?:la|el|los|las) (?:reuni[oó]n|hilo|canal|conversaci[oó]n|mensajes)", r"canales",
+        r"ponme al d[ií]a", r"qu[eé] est[aá] pasando")),
     ("learning", "learning", "Learning & explanation", "Learning", (
-        "help me understand", "explain how", "explain this concept", "teach me", "how does this work",
-        "walk me through", "i want to learn", "ayúdame a entender", "explícame cómo",
-        "explícame este concepto", "enséñame", "cómo funciona esto", "quiero aprender")),
+        r"explain(?:s|ed)?", r"exlain", r"teach me", r"help me understand", r"how does .{1,40} work",
+        r"walk me through", r"i want to learn", r"what (?:does|do) .{1,30} mean", r"what is (?:a|an|the)? ?\w+\?",
+        r"difference between", r"how (?:do|can) i (?:connect|install|set up|setup|use|get|find|make|do|go)",
+        r"eli5",
+        r"ay[uú]dame a entender", r"expl[ií]ca(?:me)?", r"ens[eé][nñ]ame", r"c[oó]mo funciona",
+        r"quiero aprender", r"qu[eé] significa", r"diferencia entre", r"c[oó]mo (?:hago|puedo|se)")),
     ("software", "feature_building", "Feature building", "Building", (
-        "add a feature", "implement a feature", "new feature", "build a feature", "build a tool", "build an app",
-        "create a script", "write a script", "add an endpoint", "add a button", "implement support",
-        "build a dashboard", "create a website", "implementa una función", "implementa una característica",
-        "nueva función", "nueva funcionalidad", "crea una app", "crea un script", "escribe un script",
-        "agrega un endpoint", "añade un botón", "implementa soporte", "crea un sitio web")),
+        r"(?:add|build|create|make|implement|develop|code|scaffold|ship|write) (?:(?:a|an|the|this|my|our|new|"
+        r"simple|small|full|basic|local|web|mobile|\w+) ){0,3}(?:app|apps|application|feature|tool|website|site|"
+        r"web ?app|landing(?: page)?|game|script|bot|extension|plugin|cli|api|endpoint|component|dashboard|"
+        r"mvp|prototype|server|integration|button|page|module|function|mode|screen)s?",
+        r"new feature", r"implement(?:ation)?", r"bring it back to life", r"recreate it",
+        r"(?:i )?(?:want|need) (?:a|an) (?:\w+ )?(?:page|app|site|website|landing|tool|game)",
+        r"(?:quiero|necesito) (?:una|un) (?:\w+ )?(?:p[aá]gina|app|aplicaci[oó]n|sitio|web|landing|herramienta|juego)",
+        r"(?:a|the) (?:\w+ )?clone", r"port (?:it|this)", r"deploy", r"ship it",
+        r"(?:crea|construye|haz|implementa|desarrolla|programa|agrega|a[nñ]ade) (?:(?:una|un|el|la|nueva|nuevo|"
+        r"mi) )?(?:app|aplicaci[oó]n|funci[oó]n|funcionalidad|herramienta|p[aá]gina|sitio|web|juego|script|bot|"
+        r"extensi[oó]n|componente|tablero|dashboard|prototipo|servidor|integraci[oó]n|bot[oó]n)",
+        r"nueva funci(?:[oó]n|onalidad)", r"implementa(?:r|ci[oó]n)?")),
 )
 _V2_USE_PATTERNS = tuple(
     (family, key, name, short,
-     re.compile(r"(?<!\w)(?:" + "|".join(re.escape(phrase).replace(r"\ ", r"\s+")
-                                          for phrase in phrases) + r")(?!\w)", re.I))
+     re.compile(r"(?<!\w)(?:" + "|".join(phrase.replace(" ", r"\s+") for phrase in phrases) + r")(?!\w)", re.I))
     for family, key, name, short, phrases in _V2_USE_CASES
 )
+_V2_SEARCH_TOOLS = {"web_search", "websearch", "web_fetch", "webfetch", "google_search", "search_web", "fetch"}
 
 
 def _v2_classify_use(prompts, actions):
+    """The use case of one conversation, None when unclear, False when no message is the person's."""
+    prompts = [text for text in (_v2_human_text(text) for text in prompts)
+               if text and not _V2_SMALL_TALK_RE.fullmatch(text) and not _V2_FOLLOWUP_RE.fullmatch(text)]
     if not prompts:
-        return None
+        return False
+    # Read the person's own words: a pasted letter mentioning "meetings" is not a meeting summary.
+    # A pasted brief with only a heading in front of it is the request itself.
+    own = [_v2_own_words(text) for text in prompts]
+    prompts = [mine if len(_v2_words(mine)) >= 3 and not mine.lstrip().startswith("#") else text[:1500]
+               for mine, text in zip(own, prompts)]
+    # Paths and links name folders and sites, not the work ("Strategy/plan.md" is not strategy work).
+    prompts = [re.sub(r"https?://\S+|(?:~|\.{1,2})?(?:/[^\s/]+){2,}/?|\S+\.(?:md|pdf|docx?|txt|json|py|png)\b",
+                      " ", text) for text in prompts]
     later = "\n".join(prompts[1:])
     files = {os.path.splitext(tool.get("file") or "")[1].lower() for tool in actions}
     names = {tool["name"] for tool in actions}
+    commands = " ".join(tool.get("cmd") or "" for tool in actions if isinstance(tool.get("cmd"), str))
+    edits = [tool for tool in actions if tool["name"] in EDIT_TOOLS]
+    code_edit = any(_V2_CODE_FILE_RE.search(tool.get("file") or "") for tool in edits)
+    data_files = {".csv", ".xlsx", ".xls", ".tsv", ".ipynb", ".parquet", ".sql"}
     signals = {
-        "market_research": bool(names & {"web_search", "websearch", "web_fetch", "webfetch"}),
-        "trend_forecasting": bool(names & {"web_search", "websearch"} or files & {".csv", ".xlsx"}),
-        "data_analysis": bool(files & {".csv", ".xlsx", ".tsv", ".ipynb"}),
-        "interface_design": any("browser" in name or "preview" in name for name in names),
-        "process_automation": any("cron" in name or "workflow" in name or "hook" in name for name in names)
-            or any(re.search(r"\b(?:cron|crontab|hook)\b", tool.get("cmd") or "") for tool in actions),
+        "market_research": bool(names & _V2_SEARCH_TOOLS),
+        "trend_forecasting": bool(names & _V2_SEARCH_TOOLS or files & data_files),
+        "data_analysis": bool(files & data_files) or bool(re.search(r"\b(?:pandas|duckdb|sqlite3|psql)\b", commands)),
+        "interface_design": bool(files & {".html", ".css", ".scss", ".fig", ".svg"})
+            or any("browser" in name or "preview" in name or "screenshot" in name or "figma" in name
+                   for name in names),
+        "process_automation": any("cron" in name or "schedule" in name or "workflow" in name or "hook" in name
+                                  for name in names)
+            or bool(re.search(r"\b(?:cron|crontab|launchctl|hooks?)\b", commands)),
+        "code_review": bool(re.search(r"\bgit\s+(?:diff|log|show)\b|\bgh\s+pr\s+(?:diff|view|checks)\b", commands)),
+        "bug_fixing": code_edit,
+        "feature_building": code_edit,
+        "meeting_summaries": any("slack" in name or "transcript" in name or "gmail" in name for name in names),
     }
     best = None
     best_score = 4
@@ -5560,7 +5645,8 @@ def _v2_classify_use(prompts, actions):
 
 def _v2_uses(classifications):
     counts = Counter(key for key in classifications if key)
-    total = len(classifications)
+    # A conversation with no message from the person (only relayed or automatic text) is not one of theirs.
+    total = sum(key is not False for key in classifications)
     classified = sum(counts.values())
     families = defaultdict(list)
     for family, key, name, short, _ in _V2_USE_CASES:
@@ -5614,11 +5700,6 @@ _V2_SHELL_EDIT_RE = re.compile(
     r"^(?:apply_patch\b|(?:cp|mv|rm|mkdir|touch|tee)\s|sed\s+.*(?:^|\s)-i\b|"
     r"git\s+(?:apply|checkout|switch|merge|rebase|reset|restore|cherry-pick|pull)\b|"
     r"(?:cat|printf|echo)\b[^\n]*?(?:^|[^<])>{1,2}\s*[^&])", re.I)
-_V2_EXACT_TARGET_RE = re.compile(
-    r"\b(?:(?:the|el|la|en) [\w-]+ (?:button|heading|title|field|color|colour|function|line|section|"
-    r"page|chart|table|label|link|error)|(?:button|heading|title|field|function|line|section|"
-    r"bot[oó]n|t[ií]tulo|campo|color|funci[oó]n|l[ií]nea|secci[oó]n|p[aá]gina|tabla|enlace)\s+"
-    r"(?:\d+|[\"'“]|to\b|a\b|de\b))", re.I)
 _V2_CHANGE_RE = re.compile(
     r"\b(?:use|set|replace|restore|keep|move|change|make|rename|remove|add|drop|switch|reduce|increase|"
     r"usa|pon|reemplaza|restaura|mant[eé]n|mueve|cambia|haz|renombra|quita|agrega|reduce|aumenta)\s+\S", re.I)
@@ -5641,12 +5722,242 @@ _V2_HABIT_CAPS = {
     "check_before_sharing": ("edits", "verify"),
 }
 
+# Messages another AI wrote (session hand-backs, orchestrator relays, approval reviewers, tool
+# probes) are not the person's words. Wrapped requests keep only the part after "My request:".
+_V2_RELAYED_RE = re.compile(
+    r"^\s*(?:Another (?:Claude|AI) session sent a message|<agent-message\b|\[T3 Code: the agent\b|"
+    r"Delegated task node:|The following is the Codex agent history\b|"
+    r"(?:reply|respond|answer|responde|contesta)\s+(?:only\s+|solo\s+)?(?:with|con)\s+"
+    r"(?:exactly|only|the word|la palabra|solo)?\s*:?\s*\S+[.!]?\s*$)", re.I)
+_V2_REQUEST_MARK_RE = re.compile(r"^#{1,3}\s*My request:[ \t]*\n?", re.I | re.M)
+_V2_SMALL_TALK_RE = re.compile(
+    r"\s*(?:hi|hello|hey|hola|buenas|sup|ping|test|who are you|qui[eé]n eres|done|listo|next|connect|"
+    r"ok(?:ay)?|yes|yeah|yep|sure|no|thanks?|gracias|continue|go|go on|do it|dale|perfect|perfecto|"
+    r"nice|great|cool|vale|s[ií])[.!?\s]*", re.I)
+# After a long pause the next message usually continues the same work rather than starting a task.
+_V2_CONTINUE_RE = re.compile(
+    r"^\s*(?:ok(?:ay)?|yes|yeah|yep|sure|no|nope|now|also|and|then|so|but|great|perfect|nice|cool|good|"
+    r"thanks?|this|that|these|those|it|its|it's|same|again|still|done|next|continue|go ahead|go|"
+    r"do it|let'?s do it|lets go|let'?s go|hazlo|dale|"
+    r"s[ií]|vale|listo|ahora|tambi[eé]n|y|pero|entonces|perfecto|bien|genial|gracias|esto|eso|"
+    r"esta|este|igual|otra vez)\b", re.I)
+# An observable done-check: success criteria someone could check, in English or Spanish.
+_V2_DONE_CHECK_RE = re.compile(
+    r"\b(?:acceptance criteria|definition of done|done (?:when|if|means)|success (?:means|criteria|looks like)|"
+    r"(?:it'?s|it is|we'?re|you'?re) (?:done|finished) when|"
+    r"(?:tests?|build|checks?|ci|lint|typecheck|suite|gates?)\s+(?:must |should |need to |all |still |stay |stays )?"
+    r"(?:pass(?:es)?|be green|is green|are green|succeeds?|green)|"
+    r"until (?:the )?(?:tests?|build|ci|checks?|it|everything)\s+(?:pass(?:es)?|is green|are green|works?|"
+    r"succeeds?|compiles?|runs?)|"
+    r"make sure\b.{0,80}?\b(?:works?|pass(?:es)?|runs?|loads?|opens?|shows?|returns?|compiles?|builds?|"
+    r"renders?|matches?|safe|secure|correct|valid|green)\b|"
+    r"(?:it|this|that|the [\w-]+(?: [\w-]+)?) (?:should|must|needs? to) (?:show|display|return|print|output|"
+    r"render|open|load|pass|match|look like|work (?:with|on|in|when|offline)|"
+    r"be (?:visible|green|under|below|at least|less than|more than|readable))|"
+    r"expect(?:ed)? (?:output|result|behaviou?r|value)|expect\s*[\"“:]|"
+    r"(?:verify|confirm)(?:\s*:|\s+(?:that|whether|it works|it still|everything|each|all|both|"
+    r"the (?:fix|change|result|output|page|app|site|build|tests?|gates?|checks?|two|relay|install)\w*\b|"
+    r"[\w.-]+ (?:still )?(?:works|passes|loads|runs|answers)))|"
+    r"(?:check|prove|test) (?:that (?:it|the|everything|all|each|this|we|you|nothing|no)\b|it works|"
+    r"the (?:fix|change|result|output|page|app|site)\b)|"
+    r"(?:verify|confirm|check) (?:[\w-]+ ){1,4}that\b|confirm (?:you|you'?re|you are)\b|"
+    r"(?:verify|confirm|prove|check|ensure|test)\b[^.\n]{0,60}?\b(?:still works|works|still holds|holds|"
+    r"passes|still passes|loads|answers|is green|are green|succeeds|compiles)\b|"
+    r"smoke (?:check|test)|regression (?:gate|check)|"
+    r"(?:with|add|write|include|create) (?:a |the |new )?(?:regression |unit |end-to-end |e2e |integration )?"
+    r"tests?\b(?! (?:file|folder)s?\b)|"
+    r"test it (?:on|with|against|in|by)\b|"
+    r"run (?:the |all )?(?:tests?|suite|build|lint|checks?)\b|"
+    r"show me (?:the )?(?:output|test results|screenshot|diff)|take a screenshot|"
+    r"se considera (?:listo|terminado)|(?:est[aá] )?(?:listo|terminado) cuando|criterios? de aceptaci[oó]n|"
+    r"resultado esperado|(?:las |los )?(?:pruebas?|tests?|build)\s+(?:deben |tienen que |necesitan )?pas(?:ar|en)|"
+    r"hasta que (?:pasen|funcione|compile|el build|las pruebas|los tests)|"
+    r"aseg[uú]rate (?:de )?que\b.{0,80}?\b(?:funcione|pase|pasen|compile|cargue|abra|muestre|se vea|"
+    r"sea (?:seguro|correcto|v[aá]lido))|"
+    r"(?:debe|deber[ií]a|tiene que) (?:mostrar|devolver|imprimir|funcionar|abrir|cargar|pasar|decir)|"
+    r"(?:verifica|comprueba|confirma|valida) (?:que|el resultado|los cambios|todo)\b|"
+    r"prueba (?:que|el resultado)\b|pru[eé]balo|"
+    r"(?:con|agrega|a[nñ]ade|escribe|crea) (?:una |unas |las |los )?(?:pruebas?|tests?)\b|"
+    r"(?:corre|ejecuta) (?:los |las )?(?:tests?|pruebas)|"
+    r"mu[eé]strame (?:la salida|el resultado|una captura))", re.I | re.S)
+# Linked context counts as context for a brief: a file, a path, a link or a pasted block.
+_V2_BRIEF_CONTEXT_RE = re.compile(r"https?://|<pasted_content\b|(?:^|\s)@[\w./~\"-]+|<image\b", re.I)
+# Negative feedback on what the AI just did, in English or Spanish, or a pasted error.
+_V2_CORRECTION_RE = re.compile(
+    r"^\s*(?:no|nope|nah|nop)\b(?!\s+(?:problem|worries|rush|hay problema|te preocupes)\b)|"
+    r"\b(?:that'?s|thats|this is|it'?s|its) (?:not (?:right|correct|what i|it\b|how|the one)|wrong|incorrect|broken)|"
+    r"(?:^|[.!?]\s+)(?:wrong|incorrect)\b|\b(?:is|was|are|it'?s|that'?s|still|got (?:it|that)) (?:wrong|incorrect)\b|"
+    r"\bwrong (?:file|one|place|page|colou?r|name|version|button|answer|link|order|size|path|repo|branch|folder)\b|"
+    r"\b(?:not what i (?:asked|wanted|meant|said)|not quite|not like that)\b|"
+    r"\byou (?:broke|removed|deleted|changed|forgot|missed|ignored|didn'?t|did not)\b|"
+    r"\b(?:still|keeps?)\s+(?:broken|failing|fails|wrong|not|doesn'?t|isn'?t|the same|showing|shows|"
+    r"happening|on the|crash\w*|stuck)\b|"
+    r"\b(?:doesn'?t|does not|didn'?t|did not|isn'?t|is not|its not|it'?s not|still not|not)\s+"
+    r"(?:work(?:ing|s)?|load(?:ing)?|open(?:ing)?|showing|changing|fixed|connect(?:ing)?|render(?:ing)?|"
+    r"appear(?:ing)?|playing|running|starting|compil\w*|updat(?:ed|ing))\b|"
+    r"\b(?:doesn'?t|does not|didn'?t|did not)\s+(?:change|show|fix|open|load|play|run|start|render\w*)\b|"
+    r"\b(?:it'?s|its|is|see it|got|still|gets?) stuck\b|\bwhy are (?:we|you) (?:talking|doing|using|still)\b|"
+    r"^\s*(?:but |no,? )?i (?:don'?t|do not) want\b|"
+    r"^\s*(?:but |no,? )?(?:it|this|that) should (?:be|say|show|have|stay)\b|"
+    r"\bnothing (?:happens|happened|changed|is happening|is showing|shows)\b|"
+    r"\b(?:i )?(?:don'?t|do not|can'?t|cannot) see (?:it|the|any|anything)\b|"
+    r"\bsame (?:error|issue|problem|result|thing)\b|"
+    r"\b(?:revert|undo|roll ?back|put (?:it )?back|try again|start over|redo)\b|"
+    r"\bgo back to (?:(?:the|how|what|your) )*(?:previous|last|old|original|before|it was|you had|version)|"
+    r"\b(?:make|do|run|try|generate|search|redo|write) (?:it|this|that|them|the [\w-]+(?: [\w-]+)?) again\b|"
+    r"\bnew search\b|\b(?:put|save|add|store) (?:it |this |that )?in(?:to)? (?:the |your )?memory\b|"
+    r"\btoo (?:long|short|much|many|slow|fast|big|small|complex|complicated|wordy|dark|bright|loud|"
+    r"generic|busy|technical)\b|"
+    r"\bi (?:said|told you|asked (?:you|for)|meant|wanted (?:it|more|less|a|an|the|you|something))\b|"
+    r"\bwhy did you\b|"
+    r"\b(?:can'?t|cannot|won'?t|wont|isn'?t letting|is not letting|not letting me)\s+(?:me\s+)?(?:be\s+)?"
+    r"(?:\w+ed|move|click|open|see|find|load|log ?in|connect|access|save|submit|play|hear|type|scroll|select)\b|"
+    r"\b(?:it|this|that) (?:sounds|looks|feels|reads) (?:very |too |so |a bit |kind of |really )?"
+    r"(?:ai|robotic|generic|off|weird|wrong|bad|cold|fake|cheap|boring|messy|cluttered|broken)\b|"
+    r"(?:^|\n)\s*(?:Traceback \(most recent call last\)|Uncaught |\w*Error:|\w*Exception:|"
+    r"npm ERR!|FAILED\b|zsh: command not found)|"
+    r"^\s*no\s+(?:es|era|est[aá]|funciona|sirve|as[ií]|eso|digas|hagas|pongas|uses|cambies)\b|"
+    r"\b(?:est[aá] mal|incorrecto|equivocad[oa]|eso no es|no es (?:lo que|as[ií]|eso))\b|"
+    r"\bno (?:funciona|sirve|abre|carga|cambia|cambi[oó]|aparece|se ve|pasa nada|anda|conecta|muestra)\b|"
+    r"\b(?:sigue|siguen)\s+(?:igual|fallando|sin|mal|roto|apareciendo|saliendo)\b|"
+    r"\b(?:rompiste|se rompi[oó]|borraste|quitaste|olvidaste|no hiciste|te dije|te ped[ií])\b|"
+    r"\b(?:revierte|deshaz|vuelve (?:a|al) (?:como estaba|estado|anterior|la versi[oó]n)|"
+    r"intenta (?:de nuevo|otra vez)|int[eé]ntalo de nuevo|en vez de|en lugar de)\b|"
+    r"\bdemasiado (?:largo|corto|lento|r[aá]pido|grande|peque[nñ]o|complejo|complicado|t[eé]cnico)\b|"
+    r"\bno (?:me )?gusta\b|\bno veo\b", re.I | re.M)
+_V2_FIX_NOUNS = (
+    r"button|heading|header|footer|title|subtitle|field|colou?r|font|text|copy|function|method|class|line|"
+    r"section|page|screen|chart|graph|table|label|link|image|photo|logo|menu|card|tab|modal|form|column|row|"
+    r"paragraph|sentence|word|file|test|endpoint|query|slide|video|clip|audio|step|icon|background|layout|"
+    r"margin|padding|width|height|size|spacing|email|script|command|name|date|number|price|camera|light|"
+    r"app|site|website|repo|cv|resume|document|doc|pdf|folder|browser|tab|story|scene|version|"
+    r"character|face|hair|eyes?|model|lyrics|voice|intro|ending|headline|list|bullet|banner|sidebar|nav\w*|"
+    r"bot[oó]n|t[ií]tulo|encabezado|campo|fuente|texto|funci[oó]n|l[ií]nea|secci[oó]n|p[aá]gina|pantalla|"
+    r"gr[aá]fic[oa]|tabla|enlace|imagen|foto|men[uú]|tarjeta|pesta[nñ]a|formulario|columna|fila|p[aá]rrafo|"
+    r"frase|palabra|archivo|prueba|diapositiva|parte|paso|[ií]cono|fondo|correo|nombre|fecha|n[uú]mero|"
+    r"documento|carpeta|navegador|sitio|computador|computadora|versi[oó]n|historia|escena|"
+    r"precio|letra|voz|cara|pelo|ojos")
+_V2_FIX_TARGET_RE = re.compile(
+    r"[\"“'‘][^\"”'’\n]{2,80}[\"”'’]|"
+    r"\b(?:the|this|that|these|those|its|my|your|el|la|los|las|este|esta|ese|esa|del|al|en|mi|tu|su)\s+"
+    r"(?:[\w-]+\s+){0,2}(?:" + _V2_FIX_NOUNS + r")s?\b|"
+    r"\b(?:line|step|item|slide|row|paso|l[ií]nea|diapositiva|fila)\s+#?\d+|#\d+\b", re.I)
+_V2_FIX_CHANGE_RE = re.compile(
+    r"\b(?:use|set|replace|restore|keep|move|change|make|rename|remove|delete|add|drop|switch|reduce|"
+    r"increase|put|show|hide|align|center|shorten|simplify|split|merge|revert|undo|write|say|swap|"
+    r"lower|raise|slow|speed up|limit|leave|only|convert|search|look (?:in|for|at)|start with|focus on)\s+\S|"
+    r"\b(?:should|must|needs? to) (?:be|say|show|read|use|look|stay|have|go|open|match|start|end)\b|"
+    r"\b(?:i want|i need|i'?d like) (?:it|them|the|this|that|to)\b|\binstead\b|\bgo back to\b|"
+    r"\b(?:usa|pon|reemplaza|restaura|mant[eé]n|mueve|cambia|haz|hazlo|renombra|quita|elimina|borra|agrega|"
+    r"a[nñ]ade|reduce|aumenta|muestra|oculta|centra|alinea|acorta|simplifica|divide|vuelve|escribe|deja|"
+    r"convierte|busca|empieza con|enf[oó]cate en)\s+\S|"
+    r"\b(?:debe(?:r[ií]a)? (?:ser|decir|mostrar|estar|tener)|quiero que|que sea|en vez de|en lugar de|sino)\b",
+    re.I)
+
+
+def _v2_human_text(text):
+    """The person's own words in a typed message, or "" when another AI wrote it."""
+    if not isinstance(text, str) or _V2_RELAYED_RE.match(text):
+        return ""
+    marks = list(_V2_REQUEST_MARK_RE.finditer(text))
+    if marks:
+        text = text[marks[-1].end():]
+    elif text.lstrip().startswith("<wake"):
+        text = re.sub(r"<[^>]*>", " ", text)
+    return text.strip()
+
+
+def _v2_task_start(ep):
+    """True when the episode opens with a brief for new work (P1 counts only these)."""
+    text = _v2_human_text(ep["start"])
+    if (not text or _V2_FOLLOWUP_RE.fullmatch(text) or _V2_SMALL_TALK_RE.fullmatch(text)
+            or _V2_SLASH_RE.match(text)):
+        return False
+    if len(_v2_words(text)) < 3 and not ep["parts"][0]:
+        return False
+    if ep.get("opens", True):
+        return True
+    # A pause split the session here. Count it only when it reads as a new request,
+    # not as a reply or a question about the work so far.
+    return bool(ep["parts"][0] and not _V2_CONTINUE_RE.match(text) and not text.rstrip().endswith("?"))
+
+
+_V2_FIX_RESET_RE = re.compile(
+    r"\b(?:start over|start (?:a )?(?:fresh|new) (?:session|chat|conversation)|let'?s start fresh|"
+    r"empieza de nuevo|empecemos de nuevo|(?:abre|inicia) una sesi[oó]n nueva)\b", re.I)
+_V2_FIX_PUSHBACK_RE = re.compile(
+    r"\s*(?:(?:please|pls|and|but|ok|okay)[,\s]+)?(?:(?:never|don'?t|do not|stop|quit) (?:use|using|add|adding|do|"
+    r"doing|put|putting|write|writing|say|saying|change|changing|touch|touching|remove|removing)\b|"
+    r"(?:nunca|no|deja de) (?:uses|usar|pongas|poner|escribas|escribir|digas|decir|cambies|cambiar|toques|"
+    r"tocar|quites|quitar|agregues|agregar)\b)", re.I)
+# An instruction at the start of a sentence or after "please", "let's" or "can you".
+_V2_FIX_DIRECTIVE_RE = re.compile(
+    r"(?:^|[.!?,;:\n]\s*|\b(?:please|pls|plz|porfa|por favor|let'?s|lets|can you|could you|just|and|then|now|"
+    r"instead)\s+)"
+    r"(?:use|set|replace|restore|keep|move|change|make|rename|remove|delete|add|drop|switch|reduce|increase|put|"
+    r"show|hide|align|center|shorten|simplify|split|merge|revert|undo|write|swap|lower|raise|slow|limit|leave|"
+    r"convert|search|start with|focus on|"
+    r"usa|pon|reemplaza|restaura|mant[eé]n|mueve|cambia|haz|hazlo|renombra|quita|elimina|borra|agrega|a[nñ]ade|"
+    r"reduce|aumenta|muestra|oculta|centra|alinea|acorta|simplifica|divide|vuelve|escribe|deja|convierte|busca)\b",
+    re.I)
+# "Never use X" or "don't touch Y" names both the target and the change.
+_V2_FIX_NEGATIVE_RE = re.compile(
+    r"\b(?:never|don'?t|do not|stop|nunca|no) (?:use|using|add|adding|put|putting|write|writing|say|saying|"
+    r"change|changing|touch|touching|remove|removing|uses|usar|pongas|escribas|digas|cambies|toques|quites|"
+    r"agregues)\s+[^\s.,!?]", re.I)
+_V2_FIX_CONTRAST_RE = re.compile(
+    r"\b(?:sino|instead of|rather than|en vez de|en lugar de|not .{1,40}?\bbut|meant .{1,40}?\bnot)\b", re.I)
+
+
+def _v2_own_words(text):
+    """The part of a message the person wrote: pasted blocks and long quoted material removed."""
+    text = re.sub(r"<pasted_content\b.*?(?:</pasted_content[^>]*>|$)", " ", text, flags=re.S)
+    lead = re.match(r"([^\n:]{0,160}):\s*\S", text)
+    if lead and len(text) > lead.end() + 200:
+        return lead.group(1)
+    return text[:600]
+
+
+def _v2_correction(text, earlier):
+    """Return None when ``text`` is not a correction, else whether it is an exact one.
+
+    Exact means it names the target and the change wanted, or it is a deliberate reset
+    after two corrections that did not land.
+    """
+    own = _v2_own_words(_v2_human_text(text))
+    if not own.strip():
+        return None
+    reset = bool(_V2_FIX_RESET_RE.search(own))
+    # A short "never/don't/stop doing X" right after the AI acted pushes back on what it did.
+    pushback = len(_v2_words(own)) <= 40 and _V2_FIX_PUSHBACK_RE.match(own)
+    if not (reset or pushback or _V2_CORRECTION_RE.search(own[:300])):
+        return None
+    if reset and len(earlier) >= 2:
+        return True
+    if _V2_FIX_CONTRAST_RE.search(own) or _V2_FIX_NEGATIVE_RE.search(own):
+        return True
+    # A specific instruction names its target and the change, or gives the change as a full instruction.
+    if _V2_FIX_CHANGE_RE.search(own) and (ARTIFACT_RE.search(own) or _V2_FIX_TARGET_RE.search(own)):
+        return True
+    return bool(_V2_FIX_DIRECTIVE_RE.search(own) and len(_v2_words(own)) >= 6)
+
+
+def _v2_fixes(ep):
+    """Corrections in an episode, including one that reopens the work after a pause."""
+    fixes = list(ep["corrections"])
+    if not ep.get("opens", True):
+        value = _v2_correction(ep["start"], [])
+        if value is not None:
+            fixes.insert(0, (ep["start"], value, ep["ts"]))
+    return fixes
+
 
 def _v2_brief_parts(text):
     return (
         bool(_is_action_prompt(text) or _V2_GOAL_RE.search(text)),
-        bool(_has_constraint(text) or _has_intent(text)),
-        bool(_V2_DONE_RE.search(text) or _VERIFY_PROMPT_RE.search(text)),
+        bool(_has_constraint(text) or _has_intent(text) or ARTIFACT_RE.search(text)
+             or _V2_BRIEF_CONTEXT_RE.search(text)),
+        bool(_V2_DONE_CHECK_RE.search(text)),
     )
 
 
@@ -5703,7 +6014,7 @@ def _v2_episode(events, sid, project, source, available):
                               or len(edits) >= 6 or len(set(ARTIFACT_RE.findall(start))) >= 3))
     tail = next(event for event in reversed(events) if event["kind"] not in ("episode_boundary", "context_reset"))
     closed = tail["kind"] == "complete"
-    parts = _v2_brief_parts(start)
+    parts = _v2_brief_parts(_v2_human_text(start))
     saw_work = first_seen = after_action = planned = plan_requested = False
     review = review_resolved = False
     corrections = []
@@ -5741,11 +6052,8 @@ def _v2_episode(events, sid, project, source, available):
             unattended = False
             if not first_seen:
                 first_seen = True
-            elif after_action and (CORRECTION_CUE.search(text[:200]) or _V2_RESET_RE.search(text)):
-                precise = (bool((ARTIFACT_RE.search(text) or _V2_EXACT_TARGET_RE.search(text))
-                                and _V2_CHANGE_RE.search(text))
-                           or bool(_V2_RESET_RE.search(text) and len(corrections) >= 2))
-                corrections.append((text, precise, event.get("ts")))
+            elif after_action and _v2_correction(text, corrections) is not None:
+                corrections.append((text, _v2_correction(text, corrections), event.get("ts")))
             if not saw_work:
                 if plan_requested and after_action and _V2_FOLLOWUP_RE.fullmatch(text):
                     planned = True
@@ -5873,11 +6181,25 @@ def _v2_episode(events, sid, project, source, available):
         "runs": runs, "rule_changes": rule_changes, "procedures": procedures,
         "observed_classes": tuple(dict.fromkeys(observed_classes)),
         "closed": closed, "rule_reads": rule_reads,
+        "prompts": prompts, "fresh": events[0]["kind"] == "context_reset",
     }
 
 
 _V2_PLAIN_RE = re.compile(r"\b(?:plain english|simple english|simple words|lenguaje (?:claro|sencillo)|ingl[eé]s sencillo)\b", re.I)
 _V2_DASH_RE = re.compile(r"\b(?:em[\s-]+dashes?|rayas? largas?|guiones? largos?)\b", re.I)
+_V2_SHORT_RE = re.compile(
+    r"\b(?:concise|concisse|be brief|keep it (?:short|brief)|in short|short(?:er)? (?:answers?|replies|summary|"
+    r"version)|respuestas? cortas?|conciso|concisa|breve|en corto)\b", re.I)
+# Standing preferences about every answer, checked in any typed message.
+_V2_STYLE_KEYS = {"plain_language": _V2_PLAIN_RE, "long_dashes": _V2_DASH_RE, "short_answers": _V2_SHORT_RE}
+# What a written rule must say to cover each one ("prints a short summary" is not about answers).
+_V2_STYLE_RULE_RE = {
+    "plain_language": re.compile(_V2_PLAIN_RE.pattern + r"|\bplain (?:words|language)\b", re.I),
+    "long_dashes": _V2_DASH_RE,
+    "short_answers": re.compile(
+        r"\b(?:concise|be brief|keep (?:it|answers?|replies|responses) (?:short|brief)|"
+        r"short (?:answers?|replies|responses|sentences)|respuestas? cortas?)\b", re.I),
+}
 _V2_AVOID_RE = re.compile(r"\b(?:don't|do not|never|no|without|avoid|sin|nunca|evita)\b", re.I)
 _V2_PERMANENT_RE = re.compile(
     r"\b(?:always|never|every (?:time|project|answer)|from now on|as (?:a|the) default|"
@@ -5906,7 +6228,7 @@ def _v2_words(text):
 
 def _v2_preference(text, correction=False):
     words = _v2_words(text)
-    if len(words) < 3 or len(words) > 65:
+    if len(words) < 3 or len(words) > 400:
         return None
     avoid = bool(_V2_AVOID_RE.search(text))
     if _V2_PLAIN_RE.search(text):
@@ -5914,6 +6236,10 @@ def _v2_preference(text, correction=False):
             r"\b(?:avoid|never use|don't use|no uses?)\s+(?:plain|simple|lenguaje claro)", text, re.I))
     if _V2_DASH_RE.search(text):
         return "long_dashes", avoid
+    if _V2_SHORT_RE.search(text):
+        return "short_answers", True
+    if len(words) > 65:
+        return None
     if not correction and not _V2_PERMANENT_RE.search(text):
         return None
     core = tuple(word for word in words if word not in {
@@ -5943,8 +6269,19 @@ def _v2_procedure_name(action):
     return None
 
 
+_V2_BUILTIN_COMMANDS = set(
+    "add-dir agents bashes bug clear compact config context cost doctor effort exit export fast fork help hooks "
+    "ide init login logout mcp memory model output-style permissions plan plugin pr-comments privacy-settings "
+    "release-notes rename resume rewind sandbox status statusline tasks terminal-setup theme todos upgrade usage "
+    "vim".split())
+
+
 def _v2_procedure_key(ep):
-    text = ep["start"]
+    text = _v2_human_text(ep["start"])
+    slash = _V2_SLASH_RE.match(text)
+    if slash and len(slash.group(1)) > 1 and slash.group(1).lower() not in _V2_BUILTIN_COMMANDS | {"handoff"}:
+        # Running your own command is the saved procedure itself.
+        return "/" + slash.group(1).lower(), "Save the steps for a task you repeat"
     if ("handoff" in ep["procedures"] or text.lower().startswith("/handoff ")
             or text.lower() == "/handoff"):
         return "handoff", "A /handoff command for fresh sessions"
@@ -5960,6 +6297,53 @@ def _v2_procedure_key(ep):
 
 def _v2_days(episodes):
     return {ep["ts"].date() for ep in episodes if ep["ts"]}
+
+
+def _v2_asked(episodes):
+    """Plain evidence for a request repeated by hand, such as "asked 19 times in 4 tools"."""
+    count = len(episodes)
+    tools = len({ep["source"] for ep in episodes})
+    times = "once" if count == 1 else f"{count} times"
+    return f"asked {times} in {tools} tool{'' if tools == 1 else 's'}"
+
+
+_V2_AUTOLOADED_RULES = {
+    "claude-code": {"claude.md"}, "claude-desktop": {"claude.md"}, "codex": {"agents.md"},
+    "cursor": {"agents.md", ".cursorrules"}, "antigravity": {"gemini.md", "agents.md"},
+}
+_V2_GLOBAL_RULE_RE = re.compile(r"(?:^~|^/Users/[^/]+|^/home/[^/]+|^[A-Za-z]:\\Users\\[^\\]+)[/\\]\.(?:claude|codex|gemini)[/\\]")
+
+
+def _v2_rule_says(contents, key):
+    """Whether a written rule covers a recurring preference."""
+    if not isinstance(contents, str) or not contents:
+        return False
+    if key in _V2_STYLE_RULE_RE:
+        return bool(_V2_STYLE_RULE_RE[key].search(contents))
+    core = set(key.split())
+    return len(core & set(_v2_words(contents))) >= max(3, (2 * len(core) + 2) // 3)
+
+
+def _v2_rule_loaded(ep, written_ep, action):
+    """Whether a later episode ran with the written rule in its context."""
+    path = action.get("file") or ""
+    name = os.path.basename(path).lower()
+    if not (_V2_GLOBAL_RULE_RE.search(path) or written_ep["project"] == ep["project"]):
+        return False
+    return name in ep["rule_reads"] or name in _V2_AUTOLOADED_RULES.get(ep["source"], ())
+
+
+def _v2_rule_covers(action, written_ep, projects, global_scope):
+    """Whether a written rule reaches every project where a request came up."""
+    return (not global_scope or bool(_V2_GLOBAL_RULE_RE.search(action.get("file") or ""))
+            or projects == {written_ep["project"]})
+
+
+def _v2_same_request(a, b):
+    """Two generic requests match when they share most of their content words."""
+    a, b = set(a.split()), set(b.split())
+    shared = len(a & b)
+    return shared >= 3 and shared * 2 >= len(a | b)
 
 
 def _v2_setup_item(kind, title, where, episodes, why, prompt, evidence=None):
@@ -5980,12 +6364,16 @@ def _v2_rule_items(key, text, episodes, written, automatic):
         title = "Avoid long dashes in your writing"
         rule = "Avoid em dashes. Use a period or comma where it fits."
         reason = f"You asked to avoid long dashes in {count} tasks."
+    elif key == "short_answers":
+        title = "Keep answers short, everywhere"
+        rule = "Keep answers short. Lead with the answer, then only what I need to act on it."
+        reason = f"You asked for short answers in {count} tasks."
     else:
         title = "Save a correction you keep making"
         # This is local report text. The compare record never includes it.
         rule = " ".join(text.split())[:240].replace("\u2014", ", ")
         reason = f"You gave the same correction in {count} tasks."
-    is_global = key in ("plain_language", "long_dashes") or len({
+    is_global = key in _V2_STYLE_KEYS or len({
         ep["project"] for ep in episodes}) > 1 or len({ep["source"] for ep in episodes}) > 1
     location = "All projects" if is_global else "This project"
     target = "my global instructions" if is_global else "this project's instructions"
@@ -5994,7 +6382,8 @@ def _v2_rule_items(key, text, episodes, written, automatic):
         items.append(_v2_setup_item(
             "rule", title, location, episodes, reason,
             f"Add this standing rule to {target}. Keep a single source for the rule and point each "
-            f"AI tool I use to it. Rule to save: {rule} Show me where you saved it."))
+            f"AI tool I use to it. Rule to save: {rule} Show me where you saved it.",
+            evidence=_v2_asked(episodes)))
     if automatic:
         items.append(_v2_setup_item(
             "automatic_check", "Catch a repeat fix before work is done", location, episodes, reason,
@@ -6013,26 +6402,38 @@ def _v2_carry(episodes, add):
     project_notes = defaultdict(list)
     eligible = [ep for ep in episodes if ep["ts"]]
     for ep in sorted(eligible, key=lambda ep: ep["ts"]):
-        text = ep["start"]
+        text = _v2_human_text(ep["start"])
         slash = _V2_SLASH_RE.match(text)
         if slash:
             ep["procedures"].add(slash.group(1).lower())
         samples = [(text, False)] if text else []
-        samples.extend((text, True) for text, _, _ in ep["corrections"])
+        # Only a correction that says what to change can become a rule ("I don't see it" cannot).
+        samples.extend((_v2_human_text(fix), True) for fix, exact, _ in _v2_fixes(ep) if exact)
+        # A standing preference about every answer can come up in any message, not only the first.
+        samples.extend((later, False) for later in map(_v2_human_text, ep.get("prompts", [])[1:])
+                       if any(pattern.search(later) for pattern in _V2_STYLE_KEYS.values()))
         for sample, correction in samples:
             preference = _v2_preference(sample, correction)
             if preference:
                 key, direction = preference
+                if key not in _V2_STYLE_KEYS:
+                    # The same correction is rarely worded the same way twice.
+                    key = next((known for known in preferences if known not in _V2_STYLE_KEYS
+                                and _v2_same_request(known, key)), key)
                 opposing[key].add(direction)
-                if direction or key not in ("plain_language", "long_dashes"):
-                    preferences[key][ep["sid"], ep["ts"]] = (ep, sample)
+                if direction or key not in _V2_STYLE_KEYS:
+                    preferences[key].setdefault((ep["sid"], ep["ts"]), (ep, sample))
         for ts, contents, action in ep["rule_changes"]:
             if ts:
                 rules_written.append((ts, contents, ep, action))
         procedure = _v2_procedure_key(ep)
         if procedure:
+            # The same task is rarely asked in the same words: join it to an earlier, similar one.
+            procedure = next((known for project, known in procedures if project == ep["project"]
+                              and known[1] == procedure[1] and not known[0].startswith("/")
+                              and _v2_same_request(known[0], procedure[0])), procedure)
             procedures[(ep["project"], procedure)].append(ep)
-        if _V2_PROJECT_NOTE_RE.search(text) and _v2_brief_parts(text)[1]:
+        if _V2_PROJECT_NOTE_RE.search(text) and (_has_constraint(text) or _has_intent(text)):
             words = tuple(_v2_words(re.split(r"[.!?\n]", text, maxsplit=1)[0])[:12])
             if len(words) >= 4 and not _v2_preference(text):
                 project_notes[(ep["project"], words)].append(ep)
@@ -6047,16 +6448,13 @@ def _v2_carry(episodes, add):
             continue
         latest, sample = matches[-1]
         projects = {ep["project"] for ep in observed}
-        global_scope = key in ("plain_language", "long_dashes")
+        global_scope = key in _V2_STYLE_KEYS
         changes = [(ts, contents, ep, action) for ts, contents, ep, action in rules_written
                    if ep["project"] in projects or global_scope]
-        direction = next(iter(opposing[key]))
-        linked = [(ts, ep, action) for ts, contents, ep, action in changes
-                  if isinstance(contents, str) and _v2_preference(contents, True) == (key, direction)]
+        linked = [(ts, ep, action) for ts, contents, ep, action in changes if _v2_rule_says(contents, key)]
         latest_request = latest["ts"]
         if linked:
             written_at, written_ep, written_action = min(linked, key=lambda row: row[0])
-            rule_name = os.path.basename(written_action["file"]).lower()
             first_request = observed[0]["ts"]
             matching_tasks = {(ep["project"], ep["use"]) for ep in observed if ep["use"]}
             recurring = {(ep["sid"], ep["ts"]) for ep in observed}
@@ -6064,13 +6462,14 @@ def _v2_carry(episodes, add):
                 if ep["ts"] <= first_request or "rules" not in ep["available"]:
                     continue
                 marker = ep["sid"], ep["ts"]
-                applicable = (ep["project"], ep["use"]) in matching_tasks
-                if marker not in recurring and not applicable:
+                if marker in recurring:
+                    status = False
+                elif (ep["ts"] > written_at and _v2_rule_loaded(ep, written_ep, written_action)
+                      and (global_scope or (ep["project"], ep["use"]) in matching_tasks)):
+                    # The rule reached this later task and the request did not come back.
+                    status = True if ep["closed"] else None
+                else:
                     continue
-                status = (False if marker in recurring else True
-                          if ep["ts"] > written_at and ep["closed"]
-                          and written_ep["project"] == ep["project"] and rule_name in ep["rule_reads"]
-                          else None)
                 previous = rule_scores.get(marker)
                 if previous is not False:
                     rule_scores[marker] = status
@@ -6079,12 +6478,20 @@ def _v2_carry(episodes, add):
             for ep in observed[1:]:
                 marker = ep["sid"], ep["ts"]
                 rule_scores[marker] = False
-        suppressed = any(ts >= latest_request for ts, _, _, _ in changes)
+        # A later rule change hides the suggestion only when it covers this request. For a project
+        # request, any later change to that project's rules counts, as the plan says.
+        suppressed = (any(ts >= latest_request and _v2_rule_covers(action, ep, projects, global_scope)
+                          for ts, ep, action in linked)
+                      or not global_scope and any(ts >= latest_request for ts, _, _, _ in changes))
         recurring_after_rule = any(ts < latest_request for ts, _, _ in linked)
         mechanical = key == "long_dashes" or bool(_V2_MECHANICAL_RE.search(sample))
-        automatic = (recurring_after_rule or mechanical) and not _V2_TASTE_RE.search(sample)
+        # Plain words and short answers are taste: a rule, never an automatic check.
+        automatic = ((recurring_after_rule or mechanical) and not _V2_TASTE_RE.search(sample)
+                     and key not in ("plain_language", "short_answers"))
+        # A preference about every answer is written down once a rule covers every project it came up in.
+        written = any(_v2_rule_covers(action, ep, projects, global_scope) for _, ep, action in linked)
         if not suppressed:
-            items.extend(_v2_rule_items(key, sample, observed, bool(linked), automatic))
+            items.extend(_v2_rule_items(key, sample, observed, written, automatic))
     for marker, status in rule_scores.items():
         add(by_episode[marker], "rules", status)
 
@@ -6093,7 +6500,8 @@ def _v2_carry(episodes, add):
         if len(matches) < 3 or len(_v2_days(matches)) < 2:
             continue
         # Require a repeated sequence or a procedure with a matching name.
-        name_match = "handoff" if key == "handoff" else "-".join(key.split()[:3])
+        name_match = ("handoff" if key == "handoff" else key[1:] if key.startswith("/")
+                      else "-".join(key.split()[:3]))
         invoked = [name_match in ep["procedures"] or
                    any(name.replace("-", " ") in key for name in ep["procedures"])
                    for ep in matches]
@@ -6135,7 +6543,8 @@ def _v2_carry(episodes, add):
             f"You explained the same project limits in {len(matches)} tasks.",
             "Add a short AGENTS.md for this project and let CLAUDE.md and other tools point to it. "
             "Describe what this project does, what I want the AI to leave alone and how it should check the work. "
-            "Keep the existing project rules and show me the files you changed."))
+            "Keep the existing project rules and show me the files you changed.",
+            evidence=_v2_asked(matches)))
     return items
 
 
@@ -6282,6 +6691,8 @@ def build_report_data_v2(corpus, source=None):
         tool_messages[tool] += sum(event["kind"] == "prompt" for event in timeline)
         observed = [_v2_episode(events, sid, project, tool, caps) for events in
                     _segment_events_into_episodes(timeline, include_unattended=True)]
+        for index, ep in enumerate(observed):
+            ep["opens"] = index == 0 or ep["fresh"]
         episodes.extend(observed)
         # Uses describe conversations. Rate each conversation's first and later typed messages once.
         prompts = [event["text"] for event in timeline if event["kind"] == "prompt"]
@@ -6303,9 +6714,8 @@ def build_report_data_v2(corpus, source=None):
                 coding_counts[habit][value] += 1
 
     for ep in episodes:
-        if ep["start"]:
-            value = None if _V2_FOLLOWUP_RE.fullmatch(ep["start"]) or _V2_SLASH_RE.match(ep["start"]) else all(ep["parts"])
-            add(ep, "say_what_you_need", value)
+        if _v2_task_start(ep):
+            add(ep, "say_what_you_need", all(ep["parts"]))
             for label, part in zip(("goal", "limit", "done"), ep["parts"]):
                 brief_parts[label] += part
         if ep["big"]:
@@ -6316,8 +6726,9 @@ def build_report_data_v2(corpus, source=None):
             kinds.update(ep["kinds"])
             requested += ep["requested"]
             attempted += ep["attempted"]
-        if ep["corrections"]:
-            add(ep, "exact_fixes", ep["corrections"][-1][1])
+        fixes = _v2_fixes(ep)
+        if fixes:
+            add(ep, "exact_fixes", fixes[-1][1])
         if ep["handoff_seen"]:
             add(ep, "check_handoffs", ep["check_handoffs"])
         if ep["released"]:
