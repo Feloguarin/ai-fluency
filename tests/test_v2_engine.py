@@ -333,7 +333,8 @@ class ReportV2Test(unittest.TestCase):
         text = "</script>\u2028\u2029á"
         page = insight.render_report_v2({"text": text})
         self.assertIn('"text": "<\\/script>\\u2028\\u2029á"', page)
-        self.assertEqual(page.count("</script>"), 1)
+        # The data must not add a closing tag: the page keeps exactly the template's own.
+        self.assertEqual(page.count("</script>"), insight.REPORT_TEMPLATE_V2.count("</script>"))
         self.assertNotIn("/*AIF_DATA*/null", page)
 
     def test_stdin_cli_with_fixture_home(self):
