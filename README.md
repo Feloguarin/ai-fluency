@@ -51,12 +51,6 @@ Or install it in Claude Code for good, so `/ai-fluency` can also write your set-
 curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.sh | bash
 ```
 
-### Option 3: in the browser (no terminal)
-
-Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)** and
-choose your AI log folders. You pick the folders yourself here, because web pages aren't
-allowed to search your computer. Your logs stay inside the browser tab.
-
 ---
 
 ## What's new in V2 (December 2026)
@@ -145,7 +139,7 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 
 ## Your data stays private
 
-- Everything runs on your computer, or inside your own browser tab.
+- Everything runs on your computer.
 - The report makes no network calls. Your logs are only read, never changed.
 - No account, no tracking, no uploads.
 - **Compare is optional, and opening soon.** You see the exact record before anything is sent,
