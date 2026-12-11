@@ -546,7 +546,9 @@ function showReal(rec,st){
    rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group has fewer than 25 people":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which has fewer than 25 people":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
   // plan x check
   let pcHtml="";const pc=st.plan_check,pv=rec.habits.plan_first,cv=rec.habits.check_last_change;
-  if(pc&&pc.cells&&pv!=null&&cv!=null){
+  const pcEmpty=!(pc&&pc.cells&&pc.cells.flat().some(x=>x!=null));
+  if(pcEmpty)pcHtml=`<div><span class="k">Planning and checking</span><p>A grid of how planning and checking go together appears once more people share in a month.</p></div>`;
+  else if(pv!=null&&cv!=null){
    const r=grp(pv),c=grp(cv),row=pc.cells[r]||[],rowN=sum(row),often=sum(row.slice(2));
    const mx=Math.max(1,...pc.cells.flat().map(x=>x||0));
    let g="";for(let ri=4;ri>=0;ri--){g+=`<div class="yl">${ri===4?"plans ":""}${G[ri]}</div>`;(pc.cells[ri]||[]).forEach((x,ci)=>{const me=ri===r&&ci===c;
