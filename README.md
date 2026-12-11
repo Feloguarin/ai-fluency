@@ -6,50 +6,49 @@ AI Fluency reads the session history your AI tools already keep on your computer
 it into one simple report: a score, your working style, what you do well, and the one or two
 changes that would help you most. Your history never leaves your computer.
 
-**[Build your report in the browser →](https://feloguarin.github.io/ai-fluency/app/)** (nothing to install)
+## Get your report
 
----
+### Option 1: one command (finds your AI logs for you)
 
-## What's new (December 2026)
+Open a terminal and paste this:
 
-- **Build your report in the browser.** No install, no sign-up. Pick your AI log folders and
-  the page builds the report right in the tab. Your logs are never sent anywhere.
-- **Works with two more tools:** Google Antigravity and Vercel `fx`.
-- **Fixes:** no more crash on Windows, and prompts written in Spanish or Portuguese (and PHP
-  projects) are now scored correctly.
-- **Coming next:** an optional, anonymous way to see how your habits compare with other
-  builders. It is built but not switched on yet.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/insight.py | python3 - --source all -o ~/ai_fluency_report.html
+```
 
-See the [changelog](CHANGELOG.md) for older releases.
+It looks for every AI tool on your computer by itself (Claude Code, Codex, Cursor and the
+rest), builds one report, and opens it in your browser. It takes about a minute or less, and
+nothing is uploaded. Needs Python 3.8+ (already on most Macs and Linux machines).
 
----
-
-## Two ways to get your report
-
-### 1. In your browser (easiest)
-
-1. Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)**.
-2. Pick the folders of the AI tools you use (the page shows where each one lives).
-3. Press **Build my report**.
-
-The page downloads the open-source engine once (about 14 MB) and then works even with your
-Wi-Fi off.
-
-### 2. Inside Claude Code (deepest)
+### Option 2: inside Claude Code (adds personal advice)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.sh | bash
 ```
 
-Then, in Claude Code, type:
+Then, in Claude Code, type `/ai-fluency`. It also finds your logs by itself, and then Claude
+rewrites a few of **your own past prompts** to show you exactly what "better" looks like. It
+runs in your own Claude Code session, so there's no extra API key.
 
-```text
-/ai-fluency
-```
+### Option 3: in the browser (no terminal)
 
-This version goes one step further: Claude reads your report and rewrites a few of **your own
-past prompts** to show you exactly what "better" looks like. It runs in your own Claude Code
-session, so there's no extra API key. Needs Python 3.8+.
+Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)**
+and choose your AI log folders. The page shows where each tool keeps them. You have to pick
+the folders yourself here, because browsers aren't allowed to look through your files on
+their own. Your logs stay in the browser tab.
+
+---
+
+## What's new (December 2026)
+
+- **Build your report in the browser**, with nothing to install.
+- **Works with two more tools:** Google Antigravity and Vercel `fx`.
+- **Fixes:** no more crash on Windows, and prompts written in Spanish or Portuguese (and PHP
+  projects) are now scored correctly.
+- **Coming next:** a new, simpler report design, and an optional, anonymous way to see how
+  your habits compare with other builders.
+
+See the [changelog](CHANGELOG.md) for older releases.
 
 ---
 
