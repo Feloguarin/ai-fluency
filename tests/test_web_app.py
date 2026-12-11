@@ -102,23 +102,6 @@ class TestWebAppPaths(unittest.TestCase):
         self.assertIsNone(self._js('p.mapPath(".fx/credentials.json")'))
         self.assertIsNone(self._js('p.mapPath(".fx/sessions/s1/notes/anything.json")'))
 
-    def test_browser_rank_matches_the_service(self):
-        # docs/app/rank.js and compare-service/worker.js must compute the same percentile.
-        script = """
-const r = require(%s);
-import(%s).then((w) => {
-  let bad = 0;
-  for (let t = 0; t < 3000; t++) {
-    const n = 50 + Math.floor(Math.random() * 2000);
-    const bands = Array.from({ length: 10 }, () => Math.floor(Math.random() * n / 5) - 5);
-    const s = Math.floor(Math.random() * 101);
-    if (r.percentile(bands, n, s) !== w.percentile(bands, n, s)) bad++;
-  }
-  process.stdout.write(String(bad));
-});""" % (json.dumps(os.path.join(ROOT, "docs", "app", "rank.js")),
-          json.dumps("file://" + os.path.join(ROOT, "compare-service", "worker.js")))
-        self.assertEqual(subprocess.check_output([NODE, "-e", script]).decode(), "0")
-
     def test_report_rates_in_words(self):
         # Rates under 1 in 10 must not round up to "1 in 10" (5% is about 1 in 20).
         src = open(os.path.join(ROOT, "report", "report.js")).read()
@@ -132,6 +115,16 @@ import(%s).then((w) => {
 
     def test_codex_never_reads_auth(self):
         self.assertIsNone(self._js('p.mapPath(".codex/auth.json")'))
+
+    def test_report_frame_stays_sandboxed_but_compare_tab_does_not(self):
+        # The report runs sandboxed, with no same-origin access. Its Compare button opens a new
+        # tab, which would inherit the sandbox and lose the storage sign-in needs, unless popups
+        # may leave the sandbox.
+        import re
+        with open(os.path.join(ROOT, "docs", "app", "index.html"), encoding="utf-8") as f:
+            frame = re.search(r'<iframe[^>]*id="report"[^>]*>', f.read()).group(0)
+        flags = set(re.search(r'sandbox="([^"]*)"', frame).group(1).split())
+        self.assertEqual(flags, {"allow-scripts", "allow-popups", "allow-popups-to-escape-sandbox"})
 
 
 if __name__ == "__main__":

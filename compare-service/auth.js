@@ -1,4 +1,4 @@
-/* Small crypto and time helpers for sign-in. No secrets live here; they come from env. */
+/* Small crypto, time and sign-in helpers. No secrets live here; they come from env. */
 
 const enc = new TextEncoder();
 
@@ -6,6 +6,11 @@ export function b64url(bytes) {
   let s = "";
   for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64url(text) {
+  const s = String(text).replace(/-/g, "+").replace(/_/g, "/");
+  return atob(s + "=".repeat((4 - (s.length % 4)) % 4));
 }
 
 export function randomToken(bytes = 32) {
@@ -18,21 +23,24 @@ export async function sha256b64(text) {
   return b64url(await crypto.subtle.digest("SHA-256", enc.encode(text)));
 }
 
-// Weeks are whole numbers counted from Monday 1970-01-05 (UTC). Only week numbers are
-// ever stored next to an account, never dates or times.
-const WEEK0 = Date.UTC(1970, 0, 5);
-export function weekOf(date) {
-  return Math.floor((date.getTime() - WEEK0) / (7 * 86400000));
-}
-export function weekStart(week) {
-  return new Date(WEEK0 + week * 7 * 86400000);
-}
-export function dayOf(date) {
-  return Math.floor(date.getTime() / 86400000);
+// Keyed hash of a provider's user id. Without the secret, a leaked table can't be matched
+// back to accounts by hashing every GitHub id.
+export async function hmacB64(secret, text) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(text)));
 }
 
-// GitHub sign-in: the URL the popup is sent to.
-// `base` and `apiBase` exist only so a local end-to-end test can stand in for GitHub.
+// Months are the only time unit stored next to an account: "2027-01".
+export function monthOf(date) {
+  return date.toISOString().slice(0, 7);
+}
+export function previousMonth(month) {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+// ---- GitHub -------------------------------------------------------------------------------
+// `base` and `apiBase` exist only so a test can stand in for GitHub.
 export function githubAuthorizeUrl({ clientId, redirectUri, state, codeChallenge, base = "https://github.com" }) {
   const u = new URL(base + "/login/oauth/authorize");
   u.searchParams.set("client_id", clientId);
@@ -41,12 +49,12 @@ export function githubAuthorizeUrl({ clientId, redirectUri, state, codeChallenge
   u.searchParams.set("code_challenge", codeChallenge);
   u.searchParams.set("code_challenge_method", "S256");
   u.searchParams.set("allow_signup", "false");
-  // No scope: only the public profile (id, login, account age) is read.
+  // No scope: only the public profile is readable, and only its numeric id is used.
   return u.toString();
 }
 
-// Swap the one-time code for a GitHub token, read the public profile, and drop the token.
-export async function githubProfile({ http, clientId, clientSecret, code, redirectUri, codeVerifier, base = "https://github.com", apiBase = "https://api.github.com" }) {
+// Swap the one-time code for a token, read the account's numeric id, and drop the token.
+export async function githubSubject({ http, clientId, clientSecret, code, redirectUri, codeVerifier, base = "https://github.com", apiBase = "https://api.github.com" }) {
   const tok = await http(base + "/login/oauth/access_token", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
@@ -58,25 +66,39 @@ export async function githubProfile({ http, clientId, clientSecret, code, redire
     headers: { Authorization: "Bearer " + t.access_token, Accept: "application/vnd.github+json", "User-Agent": "ai-fluency-compare" },
   });
   if (!res.ok) return null;
-  const u = await res.json();
-  if (!Number.isInteger(u.id) || typeof u.login !== "string") return null;
-  return {
-    githubId: u.id,
-    login: u.login,
-    createdAt: Date.parse(u.created_at) || Date.now(),
-    publicRepos: Number(u.public_repos) || 0,
-    followers: Number(u.followers) || 0,
-  };
+  const u = await res.json().catch(() => ({}));
+  return Number.isInteger(u.id) && u.id > 0 ? String(u.id) : null;
 }
 
-// Cloudflare Turnstile, checked on the server. One challenge per share.
-export async function turnstileOk({ http, secret, token, hostname, action }) {
-  if (!secret) return false;  // not configured: fail closed
-  if (!token || token.length > 2048) return false;
-  const body = new FormData();
-  body.append("secret", secret);
-  body.append("response", token);
-  const res = await http("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
-  const out = await res.json().catch(() => ({}));
-  return !!out.success && (!hostname || out.hostname === hostname) && (!action || out.action === action);
+// ---- Google -------------------------------------------------------------------------------
+// Scope "openid" only: Google returns a stable account id ("sub") and no email or name.
+export function googleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge, base = "https://accounts.google.com" }) {
+  const u = new URL(base + "/o/oauth2/v2/auth");
+  u.searchParams.set("client_id", clientId);
+  u.searchParams.set("redirect_uri", redirectUri);
+  u.searchParams.set("response_type", "code");
+  u.searchParams.set("scope", "openid");
+  u.searchParams.set("state", state);
+  u.searchParams.set("code_challenge", codeChallenge);
+  u.searchParams.set("code_challenge_method", "S256");
+  u.searchParams.set("prompt", "select_account");
+  return u.toString();
+}
+
+// The ID token comes straight from Google's token endpoint over HTTPS in exchange for our
+// client secret, so its claims can be read without checking the signature (Google's own
+// guidance). Audience, issuer and expiry are still checked.
+export async function googleSubject({ http, clientId, clientSecret, code, redirectUri, codeVerifier, now = Date.now(), tokenUrl = "https://oauth2.googleapis.com/token" }) {
+  const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri,
+    code_verifier: codeVerifier, grant_type: "authorization_code" });
+  const res = await http(tokenUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
+  const t = await res.json().catch(() => ({}));
+  const parts = typeof t.id_token === "string" ? t.id_token.split(".") : [];
+  if (parts.length !== 3) return null;
+  let claims;
+  try { claims = JSON.parse(fromB64url(parts[1])); } catch (e) { return null; }
+  if (claims.aud !== clientId) return null;
+  if (!["https://accounts.google.com", "accounts.google.com"].includes(claims.iss)) return null;
+  if (!(Number(claims.exp) * 1000 > now)) return null;
+  return typeof claims.sub === "string" && /^[0-9]{1,64}$/.test(claims.sub) ? claims.sub : null;
 }

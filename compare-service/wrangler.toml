@@ -1,44 +1,55 @@
 name = "ai-fluency-compare"
 main = "worker.js"
+account_id = "062f4e9998a67ffb920ea49e00de5c31"   # personal account; never deploy this to another
 compatibility_date = "2026-12-01"
 
-# One SQLite-backed Durable Object holds accounts, cooldowns and the counters, so "check the
-# cooldown, count, mark the account" is one atomic step. Deploy with:  npx wrangler deploy
-[[durable_objects.bindings]]
-name = "BENCH"
-class_name = "Bench"
+# One D1 database keeps accounts (a keyed hash only), monthly contributions and the frozen
+# monthly releases. Create it once, put its id below, then apply the schema:
+#   npx wrangler d1 create ai-fluency-compare
+#   npx wrangler d1 migrations apply ai-fluency-compare --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-fluency-compare"
+database_id = "510351f1-9807-488d-b2ad-3800a4650af2"
+migrations_dir = "migrations"
 
+# The first version kept everything in a Durable Object called Bench. v2 deletes it and ALL
+# of its stored data (including the Google emails it kept) the first time this is deployed.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Bench"]
 
-[vars]
-ALLOWED_ORIGINS = "https://feloguarin.github.io"   # pages allowed to call the service
-TURNSTILE_HOSTNAME = "feloguarin.github.io"
-GITHUB_CLIENT_ID = ""      # from your GitHub OAuth app (callback: <service URL>/auth/callback)
-ENROLLMENT = "invite"      # "invite": you approve each account; "open": auto-approve 180+ day accounts
-# Defaults you can override here: MIN_N=200, HABIT_MIN=1000, EPS_OVERALL=0.5, EPS_HABIT=0.075,
-# WINDOW_WEEKS=12, MIN_AGE_DAYS=180, DAILY_APPROVALS=50, HOURLY_CAP=300.
-# Secrets (never in this file):
-#   npx wrangler secret put GITHUB_CLIENT_SECRET
-#   npx wrangler secret put TURNSTILE_SECRET
-#   npx wrangler secret put ADMIN_TOKEN        # long random string; used for /admin/*
+[[migrations]]
+tag = "v2"
+deleted_classes = ["Bench"]
 
-# Flood control at Cloudflare's edge: at most 5 requests a minute per connection for
-# sharing calls. Cloudflare keeps this count for one minute; the service never stores it.
+[vars]
+ALLOWED_ORIGINS = "https://feloguarin.github.io"   # sites allowed to sign in and share
+GITHUB_CLIENT_ID = "Ov23lieoXfihSkITCTwL"      # GitHub OAuth app, callback: <service URL>/auth/callback/github
+GOOGLE_CLIENT_ID = "1095106960537-ljikjai5utq1ui6sus3dhu2rtjt6tvk4.apps.googleusercontent.com"      # Google OAuth client (Web application), redirect URI:
+                           #   <service URL>/auth/callback/google   scope: openid only
+SCORING_VERSIONS = "2.1.0" # report versions accepted for new shares (comma list)
+# MIN_GROUP defaults to 25 and can only be raised.
+# Secrets (never in this file):
+#   npx wrangler secret put ID_PEPPER              # 32+ random characters; never change it
+#   npx wrangler secret put GITHUB_CLIENT_SECRET
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+#   npx wrangler secret put ADMIN_TOKEN            # long random string; used for /admin/*
+
+# Flood control at Cloudflare's edge: at most 10 requests a minute per connection for
+# sign-in and sharing calls. Cloudflare keeps this count for one minute; the service never stores it.
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"
 
   [ratelimits.simple]
-  limit = 5
+  limit = 10
   period = 60
 
 # Don't keep request logs (they would include IP addresses).
 [observability]
 enabled = false
 
-# Daily at 00:15 UTC: cleans up expired keys and, once a week, publishes a ready cohort,
-# even if nobody visits.
+# Daily at 00:15 UTC: sweep expired sign-in rows and freeze last month's totals.
 [triggers]
 crons = ["15 0 * * *"]
