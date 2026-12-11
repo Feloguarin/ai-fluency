@@ -2,8 +2,8 @@ name = "ai-fluency-compare"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
-# One Durable Object holds the counters. It handles one request at a time, so two
-# submissions can't overwrite each other. Deploy with:  npx wrangler deploy
+# One SQLite-backed Durable Object holds accounts, cooldowns and the counters, so "check the
+# cooldown, count, mark the account" is one atomic step. Deploy with:  npx wrangler deploy
 [[durable_objects.bindings]]
 name = "BENCH"
 class_name = "Bench"
@@ -12,12 +12,20 @@ class_name = "Bench"
 tag = "v1"
 new_sqlite_classes = ["Bench"]
 
-# Only the site's own pages may submit. Comma-separated list of origins.
 [vars]
-ALLOWED_ORIGINS = "https://feloguarin.github.io"
+ALLOWED_ORIGINS = "https://feloguarin.github.io"   # pages allowed to call the service
+TURNSTILE_HOSTNAME = "feloguarin.github.io"
+GITHUB_CLIENT_ID = ""      # from your GitHub OAuth app (callback: <service URL>/auth/callback)
+ENROLLMENT = "invite"      # "invite": you approve each account; "open": auto-approve 180+ day accounts
+# Defaults you can override here: MIN_N=200, HABIT_MIN=1000, EPS_OVERALL=0.5, EPS_HABIT=0.075,
+# WINDOW_WEEKS=12, MIN_AGE_DAYS=180, DAILY_APPROVALS=50, HOURLY_CAP=300.
+# Secrets (never in this file):
+#   npx wrangler secret put GITHUB_CLIENT_SECRET
+#   npx wrangler secret put TURNSTILE_SECRET
+#   npx wrangler secret put ADMIN_TOKEN        # long random string; used for /admin/*
 
-# Flood control at Cloudflare's edge: at most 5 submissions a minute per connection.
-# Cloudflare keeps this count for one minute; the service never sees or stores it.
+# Flood control at Cloudflare's edge: at most 5 requests a minute per connection for
+# sharing calls. Cloudflare keeps this count for one minute; the service never stores it.
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"
@@ -29,3 +37,8 @@ namespace_id = "1001"
 # Don't keep request logs (they would include IP addresses).
 [observability]
 enabled = false
+
+# Daily at 00:15 UTC: cleans up expired keys and, once a week, publishes a ready cohort,
+# even if nobody visits.
+[triggers]
+crons = ["15 0 * * *"]

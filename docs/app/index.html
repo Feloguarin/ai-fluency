@@ -6,14 +6,15 @@
 <title>AI Fluency Benchmark | Your private AI report</title>
 <meta name="description" content="See how you actually work with AI. A private report on your AI habits, built entirely in your browser. Nothing to install, nothing uploaded.">
 <meta property="og:title" content="AI Fluency Benchmark | How do you actually work with AI?">
-<meta property="og:description" content="A private report on your AI habits, built in your browser. Then, if you want, see how you stack up against other builders, anonymously.">
+<meta property="og:description" content="A private report on your AI habits, built in your browser. Then, if you want, see how you stack up against other builders. Your scores are never stored with your name.">
 <meta property="og:type" content="website">
 <script>
-  // Site configuration. COMPARE_URL is the anonymous compare service (see /compare-service).
+  // Site configuration. COMPARE_URL is the compare service (see /compare-service).
   // Leave it empty and the rank button explains that comparisons aren't switched on yet.
   window.AIF_CONFIG = Object.assign({
     COMPARE_URL: "",
-    MIN_BUILDERS_FOR_RANKING: 50,
+    TURNSTILE_SITEKEY: "",
+    MIN_BUILDERS_FOR_RANKING: 200,
   }, window.AIF_CONFIG || {});
 </script>
 <style>
@@ -107,7 +108,7 @@
   .browser-note { margin-top: 12px; font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--mark); padding-left: 10px; }
 
   /* Report */
-  #report-block[hidden], #compare-block[hidden] { display: none; }
+  [hidden] { display: none !important; }
   .report-frame { margin-top: 24px; width: 100%; height: 80vh; min-height: 560px; border: 1px solid var(--ink); background: #fff; }
   .report-actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -170,14 +171,13 @@
     <aside class="snapshot" aria-label="Community benchmark">
       <div class="snapshot-top"><span class="mono-label"><span class="dot" style="display:inline-block;margin-right:6px"></span>The community benchmark</span><span class="mono-label">v0.1</span></div>
       <div class="snapshot-grid">
-        <div class="stat"><div class="stat-value" id="snap-n">—</div><div class="mono-label">Builders so far</div></div>
-        <div class="stat"><div class="stat-value" id="snap-need">50</div><div class="mono-label">Needed for rankings</div></div>
-        <div class="stat"><div class="stat-value" id="snap-median">—</div><div class="mono-label">Median score</div></div>
-        <div class="stat"><div class="stat-value" id="snap-top">—</div><div class="mono-label">Top 10% are in</div></div>
+        <div class="stat"><div class="stat-value" id="snap-n">…</div><div class="mono-label">Accounts in the last ranking</div></div>
+        <div class="stat"><div class="stat-value" id="snap-need">200</div><div class="mono-label">Needed for a ranking</div></div>
+        <div class="stat"><div class="stat-value" id="snap-next">…</div><div class="mono-label">Next check</div></div>
+        <div class="stat"><div class="stat-value">1</div><div class="mono-label">Share per account</div></div>
       </div>
       <div class="snapshot-bottom">
-        <div id="snap-note">Rankings start once 50 people have shared. Be one of the first.</div>
-        <div class="meter" aria-hidden="true"><i id="snap-meter" style="width:0%"></i></div>
+        <div id="snap-note">Each GitHub account signs in and counts once. Share to see where you rank.</div>
       </div>
     </aside>
   </section>
@@ -209,7 +209,7 @@
         <button class="btn" id="pick">Choose a folder</button>
         <input type="file" id="picker" webkitdirectory directory multiple hidden>
       </div>
-      <p class="browser-note" style="text-align:left;display:inline-block;margin-top:16px">Your browser may ask to “upload” files. That's its standard wording for letting a page read them. This page sends nothing about you anywhere. When you press Build, it downloads the open-source engine (about 14 MB, checked against pinned copies), and from then on it works with your Wi-Fi off.</p>
+      <p class="browser-note" style="text-align:left;display:inline-block;margin-top:16px">Your browser may ask to “upload” files. That's its standard wording for letting a page read them. This page sends nothing about you anywhere. When you press Build, it downloads the open-source engine (about 14 MB; the outside files are checked against pinned copies), and from then on it works with your Wi-Fi off.</p>
     </div>
     <ul class="added" id="added" aria-live="polite"></ul>
     <div class="run-row">
@@ -231,29 +231,29 @@
   </section>
 
   <section class="block" id="compare-block" hidden aria-labelledby="compare-title">
-    <div class="kicker"><span class="num">03</span><span class="mono-label">Optional · anonymous</span></div>
+    <div class="kicker"><span class="num">03</span><span class="mono-label">Optional · scores only</span></div>
     <h2 id="compare-title">See how you rank against other builders.</h2>
-    <p class="section-lede">To see where you stand, you add your scores to the community benchmark. Read exactly what that sends before you decide.</p>
+    <p class="section-lede">Your rank is the thank-you for sharing. Sign in with GitHub so each account counts once, then add your scores. Read what that sends, and see the exact scores, before you decide.</p>
     <div class="compare">
       <div class="notice" role="note">
-        <h3>What this button does</h3>
-        <p style="font-size:14px">It sends <strong>your scores only</strong>: your overall score and your 5 habit scores. Nothing else, not even which tools you use. (If your tools can't show one of the habits, only the overall score is sent.)</p>
+        <h3>What sharing does</h3>
+        <p style="font-size:14px">It sends <strong>your scores</strong>: your overall score and your 5 habit scores. Not which tools you use. (If your tools can't show one of the habits, only the overall score is sent.) To prove it's you, the request also carries your sign-in pass and Cloudflare's person check, which looks at signals from your browser.</p>
         <ul>
-          <li>No prompts, chats, code or file contents</li>
-          <li>No file names, folder names or project names</li>
-          <li>No name, email, account, date or device id</li>
-          <li>No cookie, and nothing is saved to your computer</li>
-          <li>The service doesn't store your IP address. To block spam, Cloudflare counts requests per connection for one minute, then forgets them</li>
-          <li>Your scores are added to counts and then thrown away. No list of people is kept</li>
-          <li>Results update at most once a week, only after 50 or more new shares, and with a little random noise added, so one person's score can't be read off them</li>
-          <li>The limit: the service can't check that each share comes from a different person. Someone who sends many fake scores in the same week as you could still guess your score's rough range. Share only if that's fine with you</li>
-          <li>The counters' storage keeps a 30-day backup that only the site owner can open</li>
+          <li>No prompts, chats, code or file contents, no file or project names</li>
+          <li><strong>Sign-in:</strong> GitHub tells us your user name, account id and how old the account is. We keep your user name, account id, the week you joined, the week it turns 180 days old, whether it's approved (and by whom) and the week you shared. If you delete your account, we keep only its id, the week it shared and whether it was blocked, so it can't be counted twice. Nothing is saved on your computer</li>
+          <li><strong>Your scores are never stored with your name.</strong> They're added to counts the moment they arrive</li>
+          <li>Each approved GitHub account's scores count once, ever, even if you delete and rejoin. Sharing unlocks your rank for good, unless the account is blocked</li>
+          <li>Accounts must be 180+ days old and approved (by the site owner, while sign-ups are invite-only), which makes it hard for one person to pose as many. The rankings combine approved accounts; we can't prove each one is a different person</li>
+          <li>Each ranking is a fresh group of 200 or more accounts. The overall ranking shows its exact size; the habit ranking shows a noisy count; the score counts in both get random noise. Someone who knows everyone else's scores, but nothing about yours, guesses your 10-point range right about 1 time in 5 on average (a blind guess is 1 in 10). They can do better if they already know something about your score, like which week you shared, or if you share from two accounts</li>
+          <li>The limit: the site owner could match a share to an account using the service's 30-day backups. We don't, and we say so here</li>
         </ul>
-        <p class="never">Once counted, your scores can't be traced back to you, so they can't be removed later. <button class="linkbtn" id="toggle-payload">Show the exact data</button></p>
+        <p class="never">Once counted, your scores are part of the totals and can't be taken out later. <button class="linkbtn" id="toggle-payload">Show the exact scores sent</button></p>
         <pre class="payload" id="payload" hidden></pre>
         <div class="run-row">
-          <button class="btn" id="share">Share anonymously and see my rank</button>
-          <span class="status" id="share-status"></span>
+          <button class="btn" id="signin">Sign in with GitHub</button>
+          <div id="human" hidden></div>
+          <button class="btn" id="share" hidden>Share and see my rank</button>
+          <span class="status" id="share-status" aria-live="polite"></span>
         </div>
       </div>
       <div class="rank" id="rank" hidden aria-live="polite"></div>
@@ -269,13 +269,13 @@
       <div class="arrow">→</div>
       <div class="step"><span class="mono-label">02 / Your report</span><h3>Only you see it</h3><p>The report exists only in this tab. Nothing is sent while it's built, and no account is needed.</p></div>
       <div class="arrow">→</div>
-      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Anonymous scores only</h3><p>Pressing “See how I rank” sends your scores, never content. You see every field first.</p></div>
+      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Scores only, never with your name</h3><p>Sharing sends your scores, never content. You sign in so each account counts once, and you can see the exact scores before they're sent.</p></div>
     </div>
     <div class="faq">
-      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page, the public benchmark totals and the engine files load, and then nothing else. The engine only accepts files that match pinned fingerprints, and it can't reach any other address. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
+      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page, the public benchmark totals and the engine files load, and then nothing else. The engine's outside files (Pyodide and its packages) must match pinned fingerprints, the two analysis files come from this site and are open source, and the engine blocks every other network request it tries. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
       <details><summary>Why does the browser say “upload”?</summary><p>That's the browser's wording for any page that reads files you pick. Here the files are read into this tab's memory and analyzed there. They are never sent to a server.</p></details>
       <details><summary>Does writing, research or slide work count?</summary><p>Yes, when it happens in the tools above, including Claude desktop tasks. Chats in ChatGPT and Claude on the web aren't stored on your computer, so they aren't included yet. Support for their export files is next on the list.</p></details>
-      <details><summary>What does a high score mean?</summary><p>That you have a process that reliably gets good work out of AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
+      <details><summary>What does a high score mean?</summary><p>That your logs show strong working habits with AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
     </div>
   </section>
 </main>
@@ -286,6 +286,7 @@
 </footer>
 
 <script src="paths.js"></script>
+<script src="rank.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

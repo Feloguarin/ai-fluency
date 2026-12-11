@@ -62,7 +62,7 @@ Where practitioners disagree (how many agents, plan mode as a feature, reading e
 
 ### The headline: Level 1 to 5 (beta, criteria-based)
 
-| Level | Requirements (coding work) |
+| Level | Requirements (same habit numbers the report shows) |
 |---|---|
 | 1 Starting | Default |
 | 2 Developing | Any two practices at 25% or more |

@@ -391,6 +391,23 @@ class ReportV2Test(unittest.TestCase):
         note = next(item for item in self.report()["setup"] if item["kind"] == "project_note")
         self.assertEqual(note["evidence"], "asked 3 times in 1 tool")
 
+    def test_level_uses_the_same_numbers_the_report_shows(self):
+        # Coding tasks with a full brief, plus questions with no code. Each habit has one number:
+        # the level's "have" and "of" match the habit the report shows.
+        for index in range(25):
+            self.session(f"code-{index}", prompt(), edit(), shell(), result("test", "2 passed"), finish())
+        for index in range(25):
+            self.session(f"ask-{index}", prompt("Explain how caching works."), finish())
+        report = self.report()
+        habit = report["habits"]["say_what_you_need"]
+        self.assertGreater(habit["n"], 25)      # the questions count too, not only coding tasks
+        gaps = report["level"]["next"]["missing"]
+        self.assertTrue(gaps)
+        for gap in gaps:
+            shown = report["habits"][gap["habit"]]
+            self.assertEqual(gap["have"], shown["rate"])
+            self.assertEqual(gap["of"], shown["n"])
+
     def test_not_enough_evidence_and_bench_rounds_down(self):
         self.session("one", prompt(), edit(), finish())
         report = self.report()
@@ -470,7 +487,7 @@ class ReportV2Test(unittest.TestCase):
         check_types(out, sample)
         self.assertEqual(out["schema"], "af.report.v2")
         self.assertEqual(out["bench"]["schema"], "af.bench.v1")
-        self.assertEqual(out["scoring_version"], "2.0.0")
+        self.assertEqual(out["scoring_version"], "2.1.0")
         self.assertEqual(set(out["bench"]), {"schema", "scoring_version", "level", "habits"})
         text = "</script>\u2028\u2029á"
         page = insight.render_report_v2({"text": text})
@@ -502,3 +519,37 @@ class ReportV2Test(unittest.TestCase):
         self.assertIn("Check after the last change: 1 of 1", summary)
         self.assertIn(str(out), summary)
         self.assertIn(insight.render_report_v2(data), out.read_text(encoding="utf-8"))
+
+
+class TestHistoryOverTime(unittest.TestCase):
+    """The dated summaries kept on this computer so a later report can show change."""
+
+    @staticmethod
+    def data(date, level, plan_rate, version="2.1.0"):
+        return {"generated": date, "scoring_version": version, "level": {"value": level, "at_least": False},
+                "habits": {"plan_first": {"enough": True, "x": int(plan_rate * 40), "n": 40, "rate": plan_rate,
+                                          "name": "Plan first", "detail": {"quote": "secret prompt text"}},
+                           "rules": {"enough": False, "x": 1, "n": 3, "rate": 0.33}}}
+
+    def test_one_summary_per_day_same_version_only_and_numbers_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            rec = insight._v2_record_history
+            self.assertEqual(len(rec(td, "combined", self.data("2026-11-01", 1, 0.2))), 1)
+            rec(td, "combined", self.data("2026-11-01", 1, 0.25))       # same day: replaced
+            rec(td, "codex", self.data("2026-11-15", 3, 0.9))           # other source: kept apart
+            rec(td, "combined", self.data("2026-11-20", 2, 0.4, version="2.0.0"))  # never compared
+            hist = rec(td, "combined", self.data("2026-12-01", 2, 0.5))
+            self.assertEqual([(h["date"], h["level"]) for h in hist], [("2026-11-01", 1), ("2026-12-01", 2)])
+            self.assertEqual(hist[0]["habits"]["plan_first"], {"x": 10, "n": 40, "rate": 0.25})
+            self.assertIsNone(hist[0]["habits"]["rules"])                # not enough examples: no number
+            raw = (Path(td) / insight._V2_HISTORY_FILE).read_text(encoding="utf-8")
+            self.assertEqual(len(json.loads(raw)), 4)                    # the 2.0.0 one stays on disk
+            self.assertNotIn("secret", raw)
+            self.assertNotIn("Plan first", raw)
+
+    def test_no_archive_or_quiet_writes_nothing(self):
+        self.assertEqual(insight._v2_record_history(None, "combined", self.data("2026-12-01", 2, 0.5)), [])
+        with tempfile.TemporaryDirectory() as td:
+            hist = insight._v2_record_history(td, "combined", self.data("2026-12-01", 2, 0.5), record=False)
+            self.assertEqual(len(hist), 1)                               # today's still shown
+            self.assertFalse((Path(td) / insight._V2_HISTORY_FILE).exists())

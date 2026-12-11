@@ -40,6 +40,9 @@ from insight import (
 )
 
 SCHEMA_VERSION = "ai-fluency-benchmark-extract/1"
+# Bump when a counting rule changes, so results from different rules are never mixed.
+# 2: a check with no saved result ends a task as "unknown"; user words are not a confirmed check.
+RULES_VERSION = "2"
 
 # Gap thresholds (seconds)
 AGENT_WORK_CAP_SECONDS = 10 * 60          # cap per-turn agent compute span
@@ -197,6 +200,14 @@ class _Anonymizer:
 
 def _now_utc():
     return datetime.now(timezone.utc)
+
+
+def _parse_as_of(raw):
+    """--as-of value -> aware UTC datetime; a time without a zone is read as UTC."""
+    dt = _parse_ts_any(raw)
+    if dt is None:
+        raise SystemExit(f"--as-of: not a date/time: {raw!r}")
+    return dt
 
 
 def _parse_ts_any(raw):
@@ -1148,6 +1159,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     for ev in events:
         if ev.get("kind") == "tool_use" and ev.get("tool_id"):
             tool_by_id[ev["tool_id"]] = ev
+    # tool_ids that got a result; a check without one is counted in order, as "unknown"
+    result_ids = {ev.get("tool_id") for ev in events if ev.get("kind") == "tool_result" and ev.get("tool_id")}
 
     # Timing: agent compute vs human review latency
     agent_s = 0.0
@@ -1164,6 +1177,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     open_edit_ep = False
     unverified_edit_episodes = 0
     last_verify_status = None
+    user_reported_checks = 0          # user pasted test output / said it passed (not a confirmed check)
+    user_reported_after_last_edit = False
     pending_fail_recovery = False
     recovery_high = recovery_low = 0
 
@@ -1268,8 +1283,11 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     recovery_low += 1
                 pending_fail_recovery = False
 
-            if open_edit_ep and (insight._VERIFY_PROMPT_RE.search(text) or insight._VERIFY_EVIDENCE_RE.search(text)):
-                open_edit_ep = False
+            # A user's words are not a confirmed check: asking for one ("run the tests") leaves the
+            # edit open until the AI runs it; pasted results ("12 passed") are recorded separately.
+            if open_edit_ep and insight._VERIFY_EVIDENCE_RE.search(text):
+                user_reported_checks += 1
+                user_reported_after_last_edit = True
             last_tool_was_action = False
             continue
 
@@ -1322,6 +1340,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                         edit_lines_removed += rem_n
                     pending_edit_lines += add_n + rem_n
                     open_edit_ep = True
+                    user_reported_after_last_edit = False
                     nf = ed.get("file") or ev.get("file")
                     rf = ed.get("file_raw") or ev.get("file_raw")
                     if nf:
@@ -1351,6 +1370,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                 else:
                     edit_events += 1
                 open_edit_ep = True
+                user_reported_after_last_edit = False
                 nf = ev.get("file")
                 rf = ev.get("file_raw")
                 if nf:
@@ -1367,10 +1387,12 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     if recent_fail_or_veto:
                         edits_after_fail.add(nf)
 
-            # Fallback if no paired tool_result exists (e.g., partial logs): track command invocation
-            if is_verify_cmd and not ev.get("tool_id"):
+            # A check whose result never made it into the logs: it ran after the edit, but its
+            # outcome is unknown, so an earlier pass must not stand as the final result.
+            if is_verify_cmd and (not ev.get("tool_id") or ev.get("tool_id") not in result_ids):
                 verify_attempts += 1
                 verify_unknown += 1
+                last_verify_status = "unknown"
                 open_edit_ep = False
             continue
 
@@ -1428,22 +1450,6 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     if open_edit_ep:
         unverified_edit_episodes += 1
 
-    # Handle verify tools that had a tool_id but no corresponding tool_result record in logs
-    seen_verify_ids = {
-        ev.get("tool_id") for ev in events
-        if ev.get("kind") == "tool_result" and ev.get("tool_id")
-    }
-    for ev in events:
-        if (
-            ev.get("kind") == "tool_use"
-            and ev.get("tool_id")
-            and ev.get("tool_id") not in seen_verify_ids
-            and ev.get("name") == "bash"
-            and insight.VERIFY_RE.search(ev.get("cmd") or "")
-        ):
-            verify_attempts += 1
-            verify_unknown += 1
-
     for nf, cnt in file_edit_counts.items():
         if cnt >= 3 or (cnt >= 2 and nf in edits_after_fail):
             thrash_files.add(nf)
@@ -1483,6 +1489,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
 
     ended_with_verify_pass = bool(verify_attempts > 0 and last_verify_status == "pass" and not open_edit_ep)
     ended_with_verify_fail = bool(verify_attempts > 0 and last_verify_status == "fail")
+    ended_with_user_reported_check = bool(open_edit_ep and user_reported_after_last_edit)
     ended_with_unverified_edits = bool(total_edits > 0 and verify_attempts == 0) or open_edit_ep
     first_pass_clean = bool(
         n_prompts > 0 and corrections == 0 and rewrite_cues == 0 and vetoes == 0 and verify_failures == 0
@@ -1563,6 +1570,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "verify_passes": verify_passes,
         "verify_failures": verify_failures,
         "verify_unknown": verify_unknown,
+        "user_reported_checks": user_reported_checks,
+        "ended_with_user_reported_check": ended_with_user_reported_check,
         "verify_pass_rate": (
             round(verify_passes / (verify_passes + verify_failures), 4)
             if (verify_passes + verify_failures) else None
@@ -1669,9 +1678,23 @@ def _commit_added_lines(repo_root, sha, rel_files):
     return added
 
 
-def _blame_survival(repo_root, rel_file, window_shas):
-    """Return (total_lines_in_head, lines_blamed_to_window_shas) for `rel_file` at HEAD."""
-    rc, out = _run_git(["blame", "--line-porcelain", "HEAD", "--", rel_file], repo_root, timeout=10)
+_REV_AS_OF_CACHE = {}
+
+
+def _rev_as_of(repo_root, as_of_dt):
+    """The last commit at or before `as_of_dt` (or None): survival is measured against it, not
+    the moving HEAD, so the same as-of time gives the same answer after later commits."""
+    key = (repo_root, int(as_of_dt.timestamp()))
+    if key not in _REV_AS_OF_CACHE:
+        rc, out = _run_git(["rev-list", "-1", f"--before=@{key[1]}", "HEAD"], repo_root)
+        sha = out.strip() if rc == 0 else ""
+        _REV_AS_OF_CACHE[key] = sha if len(sha) == 40 else None
+    return _REV_AS_OF_CACHE[key]
+
+
+def _blame_survival(repo_root, rel_file, window_shas, rev="HEAD"):
+    """Return (total_lines_at_rev, lines_blamed_to_window_shas) for `rel_file` at `rev`."""
+    rc, out = _run_git(["blame", "--line-porcelain", rev, "--", rel_file], repo_root, timeout=10)
     if rc != 0 or not out:
         return 0, 0
     total = 0
@@ -1742,12 +1765,17 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
             "age_days": None,
         }
 
+    as_of_epoch = int(now_dt.timestamp())
+    rev = _rev_as_of(repo_root, now_dt)
+    if rev is None:
+        rc, log_out = 0, ""   # no commit existed yet at the as-of time
     since_epoch = int(start_dt.timestamp()) - 60
-    until_epoch = int(end_dt.timestamp() + commit_window_hours * 3600.0)
-    rc, log_out = _run_git(
-        ["log", f"--since=@{since_epoch}", f"--until=@{until_epoch}", "--format=%H\t%ct", "--", *rel_files],
-        repo_root,
-    )
+    until_epoch = min(as_of_epoch, int(end_dt.timestamp() + commit_window_hours * 3600.0))
+    if rev is not None:
+        rc, log_out = _run_git(
+            ["log", rev, f"--since=@{since_epoch}", f"--until=@{until_epoch}", "--format=%H\t%ct", "--", *rel_files],
+            repo_root,
+        )
     if rc != 0:
         return {
             "git_status": "git_error",
@@ -1790,7 +1818,7 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
         committed_per_file.update(_commit_added_lines(repo_root, sha, rel_files))
 
     rc_after, after_out = _run_git(
-        ["log", f"--since=@{until_epoch + 1}", "--format=%H", "--", *rel_files],
+        ["log", rev, f"--since=@{until_epoch + 1}", f"--until=@{as_of_epoch}", "--format=%H", "--", *rel_files],
         repo_root,
     )
     after_shas = [s for s in after_out.splitlines() if len(s.strip()) == 40] if rc_after == 0 else []
@@ -1799,13 +1827,13 @@ def compute_git_survival(episode_record, internal, explicit_repo_root=None,
     total_committed_lines = sum(committed_per_file.values())
 
     # Blame HEAD for each committed file (handles missing/deleted files as 0 surviving lines)
-    rc_head_files, head_ls = _run_git(["ls-tree", "-r", "--name-only", "HEAD", "--", *rel_files], repo_root)
+    rc_head_files, head_ls = _run_git(["ls-tree", "-r", "--name-only", rev, "--", *rel_files], repo_root)
     head_existing = set(head_ls.splitlines()) if rc_head_files == 0 else set()
 
     surviving_lines = 0
     for rf in committed_files:
         if rf in head_existing:
-            _, surv = _blame_survival(repo_root, rf, window_shas)
+            _, surv = _blame_survival(repo_root, rf, window_shas, rev=rev)
             # Cap per-file surviving lines to lines added in window (handles multi-commit overlap)
             surviving_lines += min(surv, committed_per_file[rf])
 
@@ -1845,8 +1873,16 @@ def build_benchmark_extract(
     commit_window_hours=DEFAULT_COMMIT_WINDOW_HOURS,
     now_dt=None,
 ):
-    """Run Step 1 extraction and return the structured benchmark extract dict."""
+    """Run Step 1 extraction and return the structured benchmark extract dict.
+
+    `now_dt` is the as-of time: events logged after it are ignored and git survival is read at
+    the last commit before it, so the same logs + as-of time + rules version give the same result.
+    """
+    as_of = now_dt or _now_utc()
     raw_sessions = extract_raw_sessions(source=source, explicit_path=explicit_path)
+    for sess in raw_sessions:
+        sess["events"] = [ev for ev in sess["events"] if not (ev.get("ts") and ev["ts"] > as_of)]
+    raw_sessions = [sess for sess in raw_sessions if sess["events"]]
     anon = _Anonymizer(salt=anonymize_salt) if anonymize else None
     episodes_out = []
     sessions_out = []
@@ -1868,7 +1904,7 @@ def build_benchmark_extract(
             if use_git:
                 git_info = compute_git_survival(
                     ep_rec, internal, explicit_repo_root=repo_root,
-                    commit_window_hours=commit_window_hours, now_dt=now_dt,
+                    commit_window_hours=commit_window_hours, now_dt=as_of,
                 )
             else:
                 git_info = {
@@ -1980,7 +2016,9 @@ def build_benchmark_extract(
 
     return {
         "schema": SCHEMA_VERSION,
-        "extracted_at": _iso_utc(now_dt or _now_utc()),
+        "rules_version": RULES_VERSION,
+        "extracted_at": _iso_utc(as_of),
+        "as_of": _iso_utc(as_of),
         "summary": summary,
         "sessions": sessions_out,
         "episodes": episodes_out,
@@ -2021,6 +2059,11 @@ def main(argv=None):
     p.add_argument("--episodes-jsonl", default=None, help="Write flat NDJSON/JSONL episode table for DuckDB/Parquet")
     p.add_argument("--json", action="store_true", help="Emit full JSON bundle to stdout")
     p.add_argument("--quiet", action="store_true", help="Suppress human summary on stdout")
+    p.add_argument(
+        "--as-of", default=None,
+        help="ISO time to measure as of (default: now). Events after it are ignored and git is read "
+             "at the last commit before it, so reruns with the same --as-of give the same result",
+    )
     args = p.parse_args(argv)
 
     bundle = build_benchmark_extract(
@@ -2032,6 +2075,7 @@ def main(argv=None):
         anonymize=args.anonymize,
         episode_gap_seconds=max(60.0, args.episode_gap_min * 60.0),
         commit_window_hours=max(0.5, args.commit_window_hours),
+        now_dt=_parse_as_of(args.as_of) if args.as_of else None,
     )
 
     if args.out:

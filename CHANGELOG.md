@@ -6,6 +6,27 @@ project aims for [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Over time.** Each report keeps a small dated summary on your computer (level plus a
+  count and rate per habit, numbers only) in `insight_history_v2.json` in your archive
+  folder. Once you have reports from two different days, a new screen shows how each habit
+  changed. Nothing is sent; `--no-archive` turns it off.
+- Benchmark extractor `--as-of`: events after that time are ignored and Git is read at the
+  last commit before it, so the same logs and as-of time always give the same result. The
+  output records `rules_version` and `as_of`.
+
+### Changed
+- **One number per habit (scoring version 2.1.0).** The level now reads the same habit
+  numbers the report shows. Before, the level counted coding tasks only while each habit's
+  screen counted all tasks, so the same habit could show two different numbers. Check after
+  the last change still counts coding tasks only.
+
+### Fixed
+- Rates under 1 in 10 now read "1 in 20" (or similar) instead of rounding up to "1 in 10",
+  and the bubble chart lights part of a bubble instead of a whole one.
+- Benchmark extractor: a stale passing check no longer counts as the final result, and a
+  person's message no longer counts as a check (pasted results are kept separately).
+
 ## [2.0.0] — 2026-12-11
 
 V2: a level, 8 habits, and the one change that helps most.

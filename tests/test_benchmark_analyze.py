@@ -169,7 +169,7 @@ class TestBenchmarkAnalyze(unittest.TestCase):
             self.assertFalse(c_lift["low_sample"])
 
             # Tiny N=2 vs 2 review group -> honestly flagged low_sample=True, significant=False
-            r_lift = by_id["review_time_reduces_thrash"]
+            r_lift = by_id["reply_gap_vs_thrash"]
             self.assertTrue(r_lift["low_sample"])
             self.assertFalse(r_lift["significant"])
 
