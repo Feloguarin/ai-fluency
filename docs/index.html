@@ -521,6 +521,7 @@ html:not(.js) .gsel{display:none}
             </div>
           </div>
           <code class="code" data-cmd><span class="pr" aria-hidden="true">$ </span>curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html</code>
+          <p class="panel-note"><a href="https://github.com/Feloguarin/ai-fluency#readme">Prefer to read the script first? Download and inspect it before running.</a></p>
           <noscript><p class="panel-note nojs-note">On Windows, paste this into PowerShell:</p><code class="code">curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; if ($LASTEXITCODE -eq 0) { python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html }</code></noscript>
           <div class="panel-act">
             <button type="button" class="btn btn-lime" data-copy-src="cmd" data-label="Copy command">
@@ -535,6 +536,7 @@ html:not(.js) .gsel{display:none}
           <div class="panel-top">
             <span class="panel-note" data-copy="run.ai.note">Paste this into an AI tool that can run commands on this computer, like Claude Code, Codex or Cursor.</span>
           </div>
+          <p class="panel-note">Your AI tool can see the command output, including your results, under its normal data settings. Use Terminal yourself to keep the results out of an AI conversation.</p>
           <code class="code prose" data-ai-prompt>Please make my AI Fluency report. Run this command in my terminal, wait until it finishes, then tell me the level it printed and open the report file it wrote:
 curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html</code>
           <noscript><p class="panel-note nojs-note">On Windows:</p><code class="code prose">Please make my AI Fluency report. Run this command in my PowerShell, wait until it finishes, then tell me the level it printed and open the report file it wrote:
@@ -757,7 +759,8 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
     <div data-reveal>
       <span class="eyebrow">Privacy</span>
       <h2 id="priv-h" data-copy="priv.h2">Your AI history stays on your computer.</h2>
-      <p class="lead" data-copy="priv.lead">All three ways keep your logs on your computer. The report is one HTML file that makes no network calls. Every line of code is on GitHub.</p>
+      <p class="lead" data-copy="priv.lead">The report engine runs on your computer and does not upload your logs. It writes one HTML file that makes no network calls. Every line of code is on GitHub.</p>
+      <p>If you ask an AI tool to run the command or read your report, its normal data settings apply to what it sees. The engine also saves a private local archive; add <code>--no-archive</code> to skip that copy.</p>
       <div class="facts">
         <div class="fact"><b>0</b><span>logs uploaded</span></div>
         <div class="fact"><b>0</b><span>accounts or API keys</span></div>
