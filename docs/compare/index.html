@@ -136,6 +136,7 @@ footer{padding:28px max(5vw,16px);font-size:13.5px;color:var(--mute);text-align:
 .ui-btn.lime{background:var(--lime);color:#0f2a24}
 .ui-btn.glass{background:#ffffff14;color:#fff;border-color:#ffffff3a}
 @media(hover:hover){.ui-btn.secondary:hover,.ui-btn.glass:hover{background:#ffffff22}.ui-btn.primary:hover,.ui-btn.lime:hover{box-shadow:inset 0 0 0 2px #0000002a}}
+.terms{margin:0 0 14px;padding-left:20px;display:grid;gap:6px;text-align:left;line-height:1.5}
 /* share dialog */
 dialog.sh{max-width:min(560px,94vw);max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line)}
 .sh .dlg{gap:18px}
@@ -452,7 +453,8 @@ if(anim){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersectin
 }
 </script>
 <script>
-/* Join panel. Reads the record your report put in the link (#r=...), shows it, and
+/* Join panel. Reads the record your report put in the link (#r=...), explains in plain terms
+   what sharing it means (not the raw record), and
    shows how many people have shared so far. The share itself goes through the compare
    service (compare-service/ in the repo) once it's switched on. */
 {
@@ -465,7 +467,12 @@ try{const m=location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);if(m){const b=m[1].rep
  if(j&&j.schema==="af.bench.v1"&&Number.isInteger(j.level)&&j.level>=1&&j.level<=5&&j.habits&&KEYS.every(k=>j.habits[k]===null||(Number.isInteger(j.habits[k])&&j.habits[k]>=0&&j.habits[k]<=90&&j.habits[k]%10===0))){
   rec={schema:"af.bench.v1",scoring_version:String(j.scoring_version||"").slice(0,12),level:j.level,habits:Object.fromEntries(KEYS.map(k=>[k,j.habits[k]]))};}}}catch(_){}
 const body=$("joinBody");
-const recHtml=rec?`<p>This is everything your report would share. Nothing else.</p><pre>${esc(JSON.stringify(rec,null,2))}</pre>`
+// Plain terms, not the raw record: what's shared, what never is, and what happens next.
+const recHtml=rec?`<p>Your report is ready to compare. If you share it:</p><ul class="terms">
+ <li><b>What's shared:</b> your level, each habit rounded in steps of 10%, and which version of the rules made those numbers.</li>
+ <li><b>Never shared:</b> your messages, code, names, folders, dates, tools or IDs.</li>
+ <li><b>What happens next:</b> you sign in with GitHub so each account counts once. Your numbers are added to this week's group totals, then thrown away, and are never stored with your name, so a share can't be taken back.</li>
+ <li><b>Published:</b> the group totals are open for anyone to see and use. A group only shows once enough people are in it.</li></ul>`
  :`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here with your record.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
 const status=(html)=>`<div class="status">${html}</div>`;
 body.innerHTML=recHtml+status(CONFIG.API?"Checking how many people have shared…":`<b>Comparisons open soon.</b><span class="note">The comparison service isn't switched on yet. Until it is, nothing can be sent from this page. Come back with your report's Compare button later.</span>`);
