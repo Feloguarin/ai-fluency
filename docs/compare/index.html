@@ -559,8 +559,8 @@ function refSlide(rec,cls){
   <p class="fine">A rough guide, not a ranking. Not the same measure: the study counts chats that showed the habit at least once, and your report counts your work task by task. Source: ${esc(R.STUDY.cite)}, <a href="${esc(R.STUDY.url)}" target="_blank" rel="noopener" style="color:inherit">anthropic.com</a>.</p>`);
 }
 const ctlSlide=()=>slide("r-ctl","th",`<span class="k">Your data</span><h2>It's yours. <em>Keep it or take it back.</em></h2>
- <p class="tell">What you shared is saved with your account, never your name or email. You can download it or delete it at any time. Months already published stay as they are.</p>
- <div class="acts"><button class="btn" type="button" id="rDl">Download my data</button><button class="btn o" type="button" id="rDel">Delete my data</button><button class="btn o" type="button" id="rOut">Sign out</button></div>
+ <p class="tell">What you shared is saved with your account, never your name or email. You can delete it at any time. Months already published stay as they are.</p>
+ <div class="acts"><button class="btn o" type="button" id="rDel">Delete my data</button><button class="btn o" type="button" id="rOut">Sign out</button></div>
  <p class="meta" id="rMsg" aria-live="polite"></p>
  <p style="margin-top:22px"><a class="btn o" href="../">Back to AI Fluency</a></p>`);
 /* Slides after sign-in. One chart per slide, never the same kind of chart twice in a row:
@@ -612,7 +612,6 @@ function showReal(rec,st){
  el.innerHTML=html;
  if(window.AIF_SLIDES)window.AIF_SLIDES([...el.querySelectorAll(".s")]);
  const msg=$("rMsg");
- $("rDl").onclick=()=>Promise.resolve(window.AIF_EXPORT&&window.AIF_EXPORT()).then((d)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));a.download="ai-fluency-my-data.json";a.click();msg.textContent="Downloaded.";}).catch((e)=>{msg.textContent=(e&&e.message)||"Couldn't download. Try again.";});
  $("rDel").onclick=()=>{if(!confirm("Delete your account and every month you shared? Months already published stay as they are."))return;
   Promise.resolve(window.AIF_DELETE&&window.AIF_DELETE()).then(()=>{el.innerHTML=slide("r-gone","th",`<h1>Deleted.</h1><p class="tell">Your account and everything you shared are gone. Months already published stay as they are.</p><p style="margin-top:22px"><a class="btn" href="../">Back to AI Fluency</a></p>`);if(window.AIF_SLIDES)window.AIF_SLIDES([...el.querySelectorAll(".s")]);scrollTo(0,0);}).catch((e)=>{msg.textContent=(e&&e.message)||"Couldn't delete. Try again.";});};
  $("rOut").onclick=()=>Promise.resolve(window.AIF_SIGNOUT&&window.AIF_SIGNOUT()).finally(()=>{location.reload();});
