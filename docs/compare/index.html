@@ -305,7 +305,7 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
  <p style="margin-top:26px"><a class="btn o" href="../">Back to AI Fluency</a></p>
 </section>
 
-<footer>Groups under 50 people and squares under 25 people are never shown 路 totals only, no individual records kept 路 <a href="../#privacy">privacy</a></footer>
+<footer>Groups under 50 people and squares under 25 people are never shown 路 totals only, your scores are never stored with your name 路 <a href="../#privacy">privacy</a></footer>
 
 <dialog id="shDlg" class="sh" aria-labelledby="shT">
  <div class="dlg">
@@ -472,7 +472,7 @@ body.innerHTML=recHtml+status(CONFIG.API?"Checking how many people have shared鈥
 if(CONFIG.API){
  fetch(CONFIG.API.replace(/\/$/,"")+"/stats",{credentials:"omit"}).then(r=>r.json()).then(s=>{
   const n=(s.last_release&&s.last_release.n)||0,min=s.min_n||CONFIG.MIN_N;
-  body.querySelector(".status").innerHTML=`<b>${n.toLocaleString("en-US")} of ${min.toLocaleString("en-US")} people needed have shared.</b><div class="bar"><i style="width:${Math.min(100,100*n/min)}%"></i></div><span class="note">Your real place shows once ${min} people have shared. ${rec?"Sharing asks you to sign in with GitHub, so each person counts once.":""}</span>`+(rec?`<div class="acts"><button class="btn" id="shareGo" type="button">Sign in with GitHub and share</button></div>`:"");
+  body.querySelector(".status").innerHTML=`<b>${n.toLocaleString("en-US")} of ${min.toLocaleString("en-US")} people needed have shared.</b><div class="bar"><i style="width:${Math.min(100,100*n/min)}%"></i></div><span class="note">Your real place shows once ${min} people have shared. ${rec?"Sharing asks you to sign in with GitHub, so each account counts once.":""}</span>`+(rec?`<div class="acts"><button class="btn" id="shareGo" type="button">Sign in with GitHub and share</button></div>`:"");
   const go=$("shareGo");if(go&&window.AIF_JOIN)go.addEventListener("click",()=>window.AIF_JOIN(rec));else if(go){go.disabled=true;go.title="Sharing opens soon"}
  }).catch(()=>{body.querySelector(".status").innerHTML="<b>The comparison service can't be reached right now.</b><span class='note'>Try again later.</span>"});
 }
