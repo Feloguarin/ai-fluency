@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Your AI Fluency report</title>
+<style>
+/*@include styles.css*/
+/*@include extra.css*/
+</style>
+</head>
+<body>
+<div class="prog" id="prog" aria-hidden="true"></div>
+<main id="app"><section class="ch"><p class="tell">Loading your report…</p></section></main>
+
+<footer id="foot"></footer>
+
+<aside class="star" id="star" role="dialog" aria-label="Star on GitHub" aria-hidden="true">
+ <div class="si"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></div><div><b>Useful?</b><span>A GitHub star helps other people find it.</span></div>
+ <div class="sr"><button type="button" id="starNo">Not now</button><a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener" id="starYes"><svg viewBox="0 0 24 24" width="15" height="15" style="vertical-align:-2px" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg> Star</a></div>
+</aside>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+ <form method="dialog" class="dlg">
+  <h2 id="dlgT">Share this to compare?</h2>
+  <div><h3>This is everything that's shared</h3><pre class="rec" id="rec"></pre></div>
+  <div><h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
+  <p>The comparison page opens on the AI Fluency site. It asks you to sign in with GitHub so each account counts once, then adds this record to the weekly totals and throws the record away. Your scores are never stored with your name, so a share can't be taken back later.</p>
+  <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
+  <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
+ </form>
+</dialog>
+
+<dialog id="shDlg" class="sh" aria-labelledby="shT">
+ <div class="dlg">
+  <button class="x" type="button" id="shX" aria-label="Close">×</button>
+  <h2 id="shT" tabindex="-1" autofocus>Show people how you work with AI.</h2>
+  <div class="share-preview idle" id="shPrev"><div class="share-card" id="shCard"></div></div>
+  <div><h3>Pick your headline</h3><div class="pick" id="shPick" role="group" aria-label="Pick your headline"></div></div>
+  <div><h3><label for="shText">Your post (you can edit it)</label></h3><textarea id="shText"></textarea></div>
+  <div class="acts">
+   <button class="ui-btn primary wide" type="button" id="shNative" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share…</button>
+   <a class="ui-btn secondary" id="shX1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>Post on X</a>
+   <a class="ui-btn secondary" id="shLi" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.2 0-2.9-1.8-2.9s-2 1.4-2 2.8V21h-4z"/></svg>LinkedIn</a>
+   <button class="ui-btn secondary wide" type="button" id="shCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy post</button>
+  </div>
+  <p class="st8" id="shSt" aria-live="polite"></p>
+  <p class="note"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Only what's in this post is shared, and only if you post it. Your messages, code and names never leave your computer.</span></p>
+ </div>
+</dialog>
+
+<script>
+window.AIF_DATA = /*AIF_DATA*/null;
+</script>
+<script>
+/*@include report.js*/
+</script>
+</body>
+</html>

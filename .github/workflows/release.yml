@@ -1,0 +1,25 @@
+name: release
+
+# Attach the single-file engine to every published release, so the one-line command
+#   curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all
+# always runs the latest tested release, never a work-in-progress commit on main.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  attach-engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the engine copies match and the report template is built in
+        run: |
+          cmp insight.py docs/app/engine/insight.py
+          python3 tools/build_engine.py --check
+      - name: Attach insight.py to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" insight.py --clobber

@@ -1,10 +1,16 @@
 # AI Fluency
 
-**A private report on how you work with AI coding tools.**
+**A free, private report on how you work with AI coding tools.**
 
-AI Fluency reads the session history your AI tools already keep on your computer, and turns
-it into one simple report: a score, your working style, what you do well, and the one or two
-changes that would help you most. Your history never leaves your computer.
+It reads the session history your AI tools already keep on your computer and shows you your
+level, your 8 habits, and the one change that would help you most. Nothing is uploaded.
+
+**[See an example report](https://feloguarin.github.io/ai-fluency/example/)** ·
+**[Website](https://feloguarin.github.io/ai-fluency/)**
+
+<p align="center"><img src="docs/assets/report-level.png" alt="Report screen: You're at Level 2 of 5, shown as a staircase, with the two habits that stand between you and Level 3" width="720"></p>
+
+---
 
 ## Get your report
 
@@ -13,58 +19,116 @@ changes that would help you most. Your history never leaves your computer.
 Open a terminal and paste this:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/insight.py | python3 - --source all -o ~/ai_fluency_report.html
+curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html
 ```
 
-It looks for every AI tool on your computer by itself (Claude Code, Codex, Cursor and the
-rest), builds one report, and opens it in your browser. It takes about a minute or less, and
-nothing is uploaded. Needs Python 3.8+ (already on most Macs and Linux machines).
+It finds every AI tool on your computer by itself, builds one report and opens it in your
+browser. It takes about a minute. Needs Python 3.8+ (already on most Macs and Linux machines).
 
-### Option 2: inside Claude Code (adds personal advice)
+<details>
+<summary>On Windows (PowerShell)</summary>
+
+```powershell
+curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html
+```
+
+Needs Python 3 from python.org or the Microsoft Store.
+</details>
+
+### Option 2: ask your AI to do it
+
+Paste this into Claude Code, Codex, Cursor, or any AI that can run commands:
+
+```text
+Please make my AI Fluency report. Run this command in my terminal, wait until it finishes,
+then tell me the level it printed and open the report file it wrote:
+curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html
+```
+
+Or install it in Claude Code for good, so `/ai-fluency` can also write your set-up changes for you:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.sh | bash
 ```
 
-Then, in Claude Code, type `/ai-fluency`. It also finds your logs by itself, and then Claude
-rewrites a few of **your own past prompts** to show you exactly what "better" looks like. It
-runs in your own Claude Code session, so there's no extra API key.
-
 ### Option 3: in the browser (no terminal)
 
-Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)**
-and choose your AI log folders. The page shows where each tool keeps them. You have to pick
-the folders yourself here, because browsers aren't allowed to look through your files on
-their own. Your logs stay in the browser tab.
+Open **[feloguarin.github.io/ai-fluency/app](https://feloguarin.github.io/ai-fluency/app/)** and
+choose your AI log folders. You pick the folders yourself here, because web pages aren't
+allowed to search your computer. Your logs stay inside the browser tab.
 
 ---
 
-## What's new (December 2026)
+## What's new in V2 (December 2026)
 
-- **Build your report in the browser**, with nothing to install.
-- **Works with two more tools:** Google Antigravity and Vercel `fx`.
-- **Fixes:** no more crash on Windows, and prompts written in Spanish or Portuguese (and PHP
-  projects) are now scored correctly.
-- **Coming next:** a new, simpler report design, and an optional, anonymous way to see how
-  your habits compare with other builders.
+- **A level from 1 to 5** instead of a 0 to 100 score, with exactly what's missing for the next one.
+- **8 habits** that top AI builders share, counted over whole tasks, not single messages.
+- **Real checks only.** Running tests, a build, the app or the page counts. Just re-reading the code doesn't.
+- **"Do this next"**: ready-to-paste text that makes your AI set up a rule, an automatic check or saved steps for good.
+- **What you use AI for**: building, research, design, learning and more.
+- **A new report design**: one plain sentence and one picture per screen.
+- **Compare** (opening soon): see where you stand among people who chose to share.
 
 See the [changelog](CHANGELOG.md) for older releases.
 
 ---
 
-## What you get
+## What the report shows
 
-- **A score from 0 to 100**, with a plain label (from *Operator* up to *Expert*).
-- **Your working style**, for example *Architect* (plans first) or *Sprinter* (fast and direct).
-- **Four skills**, each with one next step:
-  - **Delegation:** choosing what to hand to the AI.
-  - **Description:** saying clearly what you want.
-  - **Discernment:** checking what comes back.
-  - **Diligence:** owning the result before it ships.
-- **Your top things to improve**, tied to real moments from your own sessions.
-- **How much data the report is based on**, so you know how much to trust it.
+| | |
+|---|---|
+| <img src="docs/assets/report-fixes.png" alt="Ring chart: 81% of fixes say exactly what to change, past the Level 3 mark" width="400"> | <img src="docs/assets/report-checks.png" alt="Squares: 22 of 58 coding tasks ended with a check, 10 more reach Level 3" width="400"> |
+| **What you do well**, first. Each habit shows your count, like "39 of 48", and a likely range. | **Where you can grow**, with what counts and how far the next level is. |
+| <img src="docs/assets/report-setup.png" alt="Do this next: a card with text to copy into your AI to save a rule" width="400"> | <img src="docs/assets/report-habits.png" alt="Flower chart of all 8 habits" width="400"> |
+| **Do this next**: text you paste into your AI. It changes your set-up for good, and shows you first. | **All 8 habits** at a glance. |
+
+*(Pictures use made-up example data.)*
 
 ---
+
+## The 8 habits
+
+| While you work | Habits that carry over | Handing off and sharing |
+|---|---|---|
+| **Say what you need**: the goal, a limit, and how you'll know it's done | **Turn repeat fixes into rules**: save what you keep correcting | **Check work you hand off**: check jobs you give to other AI helpers |
+| **Plan before big changes**: a short plan before many files change | **Reuse saved steps**: run repeat jobs by name | **Check before you share it**: check right before you push or publish |
+| **Check after the last change**: run the tests or the app after the AI's final edit | | |
+| **Say exactly what to fix**: name the problem and the change | | |
+
+They come from Anthropic's 4D AI Fluency framework and what Anthropic, OpenAI, Boris Cherny,
+Andrej Karpathy, Lauren Tan, Simon Willison and Mitchell Hashimoto say works. How much you
+use AI, hours, and number of agents are never scored.
+
+### Levels (beta)
+
+| Level | What it takes |
+|---|---|
+| 1 Starting | Everyone starts here |
+| 2 Developing | Any 2 habits at 25% or more |
+| 3 Proficient | Check after the last change 55%+, say what you need 30%+, say exactly what to fix 60%+ |
+| 4 Advanced | Level 3, plus checks 70%+, check before you share it 60%+, and rules or saved steps |
+| 5 Expert | Level 4, plus check work you hand off 60%+, and both rules and saved steps |
+
+A habit only counts once it has at least 20 examples. With less, the report says "not enough
+yet" and your level reads "at least".
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph PC["Your computer"]
+    L["Your AI logs<br/>Claude Code, Codex, Cursor,<br/>Cowork, Antigravity, fx"] --> E["AI Fluency engine<br/>(one Python file)"]
+    E --> R["Your report<br/>level, 8 habits, next steps"]
+  end
+  R -. "only if you agree" .-> C["Compare<br/>level + habits rounded to 10s"]
+```
+
+1. **Read.** The engine reads your AI tools' logs. It never changes them.
+2. **Clean up.** Tool output, pasted text and messages the AI wrote are not counted as yours.
+3. **Count.** It splits your work into tasks and counts each habit as "x of n tasks".
+4. **Show.** It writes one HTML report and opens it.
 
 ## Works with
 
@@ -74,60 +138,19 @@ See the [changelog](CHANGELOG.md) for older releases.
 | Claude desktop app (Cowork) | Yes |
 | Codex, including the ChatGPT desktop app | Yes |
 | Cursor | Yes |
-| Google Antigravity | Yes (new) |
-| Vercel `fx` | Yes (new) |
+| Google Antigravity | Yes |
+| Vercel `fx` | Yes |
 
-If you use several tools, you still get **one score and one profile** that covers all of them.
-If a tool can't show a habit (for example, Codex doesn't log when it reads a file), that
-habit is marked "not measurable" instead of counting against you.
-
----
+If a tool's logs can't show a habit, that habit is left out for that tool. It never counts as a zero.
 
 ## Your data stays private
 
 - Everything runs on your computer, or inside your own browser tab.
-- Your session history is only read, never changed.
+- The report makes no network calls. Your logs are only read, never changed.
 - No account, no tracking, no uploads.
-- Files that hold your real prompts are kept out of git, so you can't commit them by accident.
-
----
-
-## How the score works, in short
-
-- **It rewards doing things well, not doing more.** Every number is a rate (for example, "how
-  often you run the tests after changing code"), so using the AI more hours doesn't raise it.
-- **It's careful with little data.** With only a few sessions, scores stay close to the middle
-  and are labeled "low data". They settle as you use your tools more.
-- **It ignores noise.** Tool output, pasted walls of text, and idle time aren't counted as you.
-- **The math is fixed.** The numbers come from plain code, not from an AI's opinion. In the
-  Claude Code version, Claude only adds advice on top; it never changes a score.
-
-<details>
-<summary><b>More detail on the score</b></summary>
-
-The four skills come from five things the engine measures:
-
-| Measure | Weight | What it looks at |
-|---|---|---|
-| Briefing | 24% | How clearly you frame requests (goal, limits, what "done" means) |
-| Verification | 22% | Running tests, a build, or the app after a round of changes |
-| Context-setting | 22% | Looking at a file before changing it |
-| Iteration | 18% | Correcting precisely instead of just saying "no" |
-| Toolcraft | 14% | Using a healthy range of tools |
-
-Each measure is a rate run through `min(1, rate / target)`, then pulled toward 50 when there
-are few chances to observe it. Your **score** rates you and the AI working together. Your
-**working style** is built from a separate view that gives less weight to habits the AI does
-on its own (like reading files and running tests), so it reflects how *you* drive.
-
-The five working styles: Autonomous Agent, Architect, Debugger, Collaborator, Sprinter. Close
-matches are shown as a blend.
-
-The full method is in an appendix at the bottom of every report. The four skills are adapted from
-Anthropic's *AI Fluency: Frameworks & Foundations* course; see
-[`reference/ai-fluency-framework.md`](reference/ai-fluency-framework.md).
-
-</details>
+- **Compare is optional, and opening soon.** You see the exact record before anything is sent,
+  and nothing is sent unless you agree. You sign in with GitHub so each account counts once.
+  Your scores are never stored with your name, and a share can't be taken back.
 
 ---
 
@@ -139,84 +162,54 @@ Claude Code deletes sessions older than 30 days by default. Two ways to keep mor
    ```json
    { "cleanupPeriodDays": 365 }
    ```
-2. **Let AI Fluency save a copy.** Each time it runs, it copies your sessions to a private
-   folder (`~/.claude/insight-archive`), so your history keeps growing. Keep this folder to
-   yourself: a shared folder would mix several people into one report.
+2. **Let AI Fluency save a copy.** Each run copies your sessions to a private folder
+   (`~/.claude/insight-archive`). Keep it to yourself: a shared folder would mix people up.
 
 ---
 
 ## For developers
 
 <details>
-<summary><b>Run from source, command-line options, and project layout</b></summary>
+<summary><b>Run from source, options, project layout, tests</b></summary>
 
-`insight.py` is one file that uses only Python's standard library. Nothing to install:
+`insight.py` is one file that uses only Python's standard library:
 
 ```bash
 git clone https://github.com/Feloguarin/ai-fluency.git
 cd ai-fluency
-python3 insight.py                 # analyze ~/.claude/projects, then write + open the report
+python3 insight.py --source all       # write and open the report
+python3 insight.py --json             # the report data as JSON (af.report.v2)
+python3 insight.py --source codex     # one tool: claude-code, claude-desktop, codex, cursor, antigravity, fx
+python3 insight.py --no-archive       # don't copy sessions to the archive
+python3 insight.py --no-open          # don't open the browser
 ```
-
-Pick a source:
-
-```bash
-python3 insight.py --source all              # one combined report across every tool found
-python3 insight.py --source claude-desktop   # Cowork (Claude desktop)
-python3 insight.py --source codex            # Codex CLI and the ChatGPT desktop app
-python3 insight.py --source cursor           # Cursor
-python3 insight.py --source antigravity      # Google Antigravity
-python3 insight.py --source fx               # Vercel fx
-```
-
-Other options:
-
-```bash
-python3 insight.py --json                       # numbers as JSON
-python3 insight.py /path/to/transcripts         # analyze a specific folder or .jsonl file
-python3 insight.py --archive ~/my-archive       # keep history in your own private folder
-python3 insight.py --no-archive                 # don't copy anything new
-python3 insight.py --no-open                    # don't open the browser
-python3 insight.py --quiet                      # no terminal summary
-python3 insight.py --evidence ev.json           # write the cleaned evidence bundle
-python3 insight.py --analysis an.json --analysis-evidence ev.json   # merge a Claude analysis
-```
-
-Where each tool keeps its history:
-
-| Source | Location |
-|---|---|
-| `claude-code` | `~/.claude/projects/**/*.jsonl` |
-| `claude-desktop` | Cowork `audit.jsonl` sessions |
-| `codex` | `~/.codex/sessions/**/rollout-*.jsonl` (never touches `auth.json` or `config.toml`) |
-| `cursor` | `state.vscdb`, copied safely and opened read-only |
-| `antigravity` | `~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl` |
-| `fx` | `~/.fx/sessions/<id>/` |
 
 Project layout:
 
 ```
-insight.py                 the engine: read, clean, score, write the report
-docs/app/                  the in-browser version (runs insight.py in the page via WebAssembly)
-compare-service/           the optional anonymous comparison service (not switched on yet)
-benchmark_extract.py       research tools: measure outcomes (tests passed, edits kept)
-benchmark_analyze.py         and which habits go with better results
-.claude/skills/            the /ai-fluency skill
-.claude/workflows/         the Claude analysis steps (Sonnet explores, Opus writes advice)
-reference/                 the AI Fluency framework the advice is based on
+insight.py                 the engine: read, clean, count, write the report (single file)
+report/                    the report design (template, styles, script)
+tools/build_engine.py      puts the report design inside insight.py and builds docs/example/
+docs/index.html            the website
+docs/app/                  the in-browser version (runs insight.py in the page with WebAssembly)
+docs/compare/              the compare page
+compare-service/           the optional compare service (Cloudflare Worker, counts only)
+docs/v2/report-data.md     the report data format
+docs/PLAN_v2.md            the V2 framework and how it was decided
 tests/                     standard-library tests
 ```
 
-Run the tests:
+After changing anything in `report/`, run `python3 tools/build_engine.py`.
+
+Tests:
 
 ```bash
 python3 -m unittest discover -s tests
 node compare-service/test_worker.mjs
+python3 tools/build_engine.py --check
 ```
 
 </details>
-
----
 
 ## License
 

@@ -186,7 +186,7 @@ class TestEdgeCases(unittest.TestCase):
     def test_real_prompts_but_zero_tool_calls_renders(self):
         # regression: zero tool calls used to crash build_html with KeyError: 'evenness'
         write_session(self.tmp, "chat.jsonl", [user_text("hi"), user_text("what can you do?")])
-        rc = insight.main([self.tmp, "-o", os.path.join(self.tmp, "r.html"), "--no-open"])
+        rc = insight.main([self.tmp, "--html-v1", "-o", os.path.join(self.tmp, "r.html"), "--no-open"])
         self.assertEqual(rc, 0)
         html = open(os.path.join(self.tmp, "r.html"), encoding="utf-8").read()
         self.assertIn("AI Fluency", html)
@@ -281,7 +281,7 @@ class TestArchive(unittest.TestCase):
         os.environ["CLAUDE_PROJECTS_DIR"] = empty_live  # discover_files reads the empty live dir
         try:
             # no positional path -> archive logic engages; --archive supplies the old session
-            rc = insight.main(["--archive", self.arch, "-o", out, "--no-open"])
+            rc = insight.main(["--archive", self.arch, "--html-v1", "-o", out, "--no-open"])
         finally:
             del os.environ["CLAUDE_PROJECTS_DIR"]
         self.assertEqual(rc, 0)
@@ -427,7 +427,7 @@ class TestPipelineModes(unittest.TestCase):
 
     def test_report_without_analysis_has_no_ai_section(self):
         out = os.path.join(self.tmp, "r.html")
-        rc = insight.main([self.tmp, "--no-open", "-o", out])
+        rc = insight.main([self.tmp, "--html-v1", "--no-open", "-o", out])
         self.assertEqual(rc, 0)
         with open(out, encoding="utf-8") as fh:
             html = fh.read()
@@ -585,7 +585,7 @@ class TestNoTemplateMisframing(unittest.TestCase):
         d = tempfile.mkdtemp()
         write_session(d, "s.jsonl", [user_text(p) for p in prompts])
         out = os.path.join(d, "r.html")
-        rc = insight.main([d, "--no-open", "-o", out])
+        rc = insight.main([d, "--html-v1", "--no-open", "-o", out])
         self.assertEqual(rc, 0)
         with open(out, encoding="utf-8") as fh:
             return fh.read()
@@ -667,7 +667,7 @@ class TestPersonalizedGrowthAndQuiet(unittest.TestCase):
 
     def test_without_analysis_generic_examples_are_present_but_labeled(self):
         out = os.path.join(self.tmp, "r.html")
-        rc = insight.main([self.tmp, "--no-open", "-o", out])
+        rc = insight.main([self.tmp, "--html-v1", "--no-open", "-o", out])
         self.assertEqual(rc, 0)
         with open(out, encoding="utf-8") as fh:
             html = fh.read()
@@ -802,7 +802,7 @@ class TestClaudeDesktopAdapter(unittest.TestCase):
             self._fixture(td)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = insight.main(["--source", "claude-desktop", td, "--json", "--no-open"])
+                rc = insight.main(["--source", "claude-desktop", td, "--json-v1", "--no-open"])
             self.assertEqual(rc, 0)
             payload = json.loads(buf.getvalue())
             self.assertEqual(payload["source"], "claude-desktop")
@@ -913,7 +913,7 @@ class TestCodexAdapter(unittest.TestCase):
             self._fixture(td)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = insight.main(["--source", "codex", td, "--json", "--no-open"])
+                rc = insight.main(["--source", "codex", td, "--json-v1", "--no-open"])
             self.assertEqual(rc, 0)
             payload = json.loads(buf.getvalue())
             self.assertEqual(payload["source"], "codex")
@@ -1191,7 +1191,7 @@ class TestCombinedAnalysis(unittest.TestCase):
                 ev = os.path.join(td, "ev.json")
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    rc = insight.main(["--source", "all", "--json", "--no-open",
+                    rc = insight.main(["--source", "all", "--json-v1", "--no-open",
                                        "--no-archive", "--archive", os.path.join(td, "arch")])
                 self.assertEqual(rc, 0)
                 payload = json.loads(buf.getvalue())
@@ -1469,7 +1469,7 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
                 out = os.path.join(td, "combined.html")
                 evp = os.path.join(td, "ev.json")
                 rc = insight.main(["--source", "all", "-o", out, "--no-open", "--quiet",
-                                   "--archive", arch_dir, "--evidence", evp])
+                                   "--archive", arch_dir, "--evidence", evp, "--html-v1"])
                 self.assertEqual(rc, 0)
                 with open(evp, encoding="utf-8") as fh:
                     ev = json.load(fh)
@@ -1629,9 +1629,9 @@ class TestWindowsConsoleEncoding(unittest.TestCase):
                 sys.stdout = old_out
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.exists(out))
-            self.assertIn("AI Fluency Score:", printed)
-            self.assertIn("Archetype:", printed)
-            self.assertNotIn("Archetype: ?", printed)
+            self.assertIn("AI Fluency Level", printed)
+            self.assertIn("Say what you need:", printed)
+            self.assertIn("Report: " + out, printed)
 
     def test_utf8_stdout_preserves_archetype_emoji(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1898,7 +1898,7 @@ class TestAntigravityAdapter(unittest.TestCase):
 
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    rc = insight.main(["--source", "antigravity", "--json", "--no-open"])
+                    rc = insight.main(["--source", "antigravity", "--json-v1", "--no-open"])
                 self.assertEqual(rc, 0)
                 payload = json.loads(buf.getvalue())
                 self.assertEqual(payload["source"], "antigravity")
@@ -2060,7 +2060,7 @@ class TestFxAdapter(unittest.TestCase):
 
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    rc = insight.main(["--source", "fx", "--json", "--no-open"])
+                    rc = insight.main(["--source", "fx", "--json-v1", "--no-open"])
                 self.assertEqual(rc, 0)
                 payload = json.loads(buf.getvalue())
                 self.assertEqual(payload["source"], "fx")
@@ -2109,7 +2109,7 @@ class TestFxAdapter(unittest.TestCase):
             try:
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    rc = insight.main(["--source", "all", "--json", "--no-open", "--no-archive",
+                    rc = insight.main(["--source", "all", "--json-v1", "--no-open", "--no-archive",
                                        "--archive", os.path.join(td, "arch")])
                 self.assertEqual(rc, 0)
                 payload = json.loads(buf.getvalue())

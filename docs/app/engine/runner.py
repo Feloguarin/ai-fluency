@@ -6,47 +6,15 @@ the share payload are both returned to the page, which decides what (if anything
 """
 import io
 import json
-import os
-import sys
 import contextlib
 
 import insight
 
-HOME = os.path.expanduser("~")
 _captured = {}
 
-_orig_build_html = insight.build_html
 
-
-def _capturing_build_html(corpus, result, *a, **kw):
-    _captured["corpus"] = corpus
-    _captured["result"] = result
-    _captured["source"] = kw.get("source")
-    return _orig_build_html(corpus, result, *a, **kw)
-
-
-insight.build_html = _capturing_build_html
-
-
-def _bucket(n, edges):
-    """Coarse range label, so a contribution never carries an exact count."""
-    lo = 0
-    for e in edges:
-        if n < e:
-            return f"{lo}-{e - 1}"
-        lo = e
-    return f"{lo}+"
-
-
-def _sources_present():
-    found = []
-    for name, adapter in insight.ADAPTERS.items():
-        try:
-            if adapter.detect() and adapter.discover(None):
-                found.append(name)
-        except Exception:
-            pass
-    return found
+def _capture_report(data, result, html):
+    _captured.update(data=data, result=result, html=html)
 
 
 def share_payload():
@@ -68,18 +36,19 @@ def share_payload():
 
 
 def run():
-    """Returns {"ok", "html", "share", "log"}."""
+    """Return the local report and both versions of its comparison record."""
     _captured.clear()
     out_path = "/tmp/ai_fluency_report.html"
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
         try:
-            rc = insight.main(["--source", "all", "--no-open", "--no-archive", "--quiet", "-o", out_path])
+            rc = insight.main(["--source", "all", "--no-open", "--no-archive", "--quiet", "-o", out_path],
+                              on_report=_capture_report)
         except SystemExit as e:
             rc = e.code
     log = buf.getvalue()
-    if rc != 0 or not os.path.exists(out_path) or "result" not in _captured:
+    if rc != 0 or "result" not in _captured:
         return json.dumps({"ok": False, "log": log or "No transcripts with real prompts were found."})
-    with open(out_path, encoding="utf-8") as f:
-        html_doc = f.read()
-    return json.dumps({"ok": True, "html": html_doc, "share": share_payload(), "log": log})
+    data = _captured["data"]
+    return json.dumps({"ok": True, "html": _captured["html"], "share": share_payload(), "log": log,
+                       "bench": data["bench"], "data": data})

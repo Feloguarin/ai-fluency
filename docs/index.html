@@ -1,592 +1,279 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Fluency — Understand How You Build</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #0a0a0f;
-            color: #e0e0e0;
-            line-height: 1.6;
-        }
-        
-        .container {
-            max-width: 900px;
-            margin: 0 auto;
-            padding: 0 24px;
-        }
-        
-        /* Hero */
-        .hero {
-            padding: 80px 0 60px;
-            text-align: center;
-            border-bottom: 1px solid #1a1a2e;
-        }
-        
-        .logo {
-            font-size: 64px;
-            margin-bottom: 20px;
-        }
-        
-        h1 {
-            font-size: 48px;
-            font-weight: 700;
-            margin-bottom: 16px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        
-        .tagline {
-            font-size: 20px;
-            color: #8892b0;
-            margin-bottom: 40px;
-        }
-        
-        .install-box {
-            background: #12121f;
-            border: 1px solid #2d2d44;
-            border-radius: 12px;
-            padding: 24px;
-            margin: 0 auto 24px;
-            max-width: 600px;
-            text-align: left;
-        }
-        
-        .install-label {
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #667eea;
-            margin-bottom: 12px;
-            font-weight: 600;
-        }
-        
-        .install-command {
-            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
-            font-size: 14px;
-            color: #a8b2d1;
-            background: #0a0a12;
-            padding: 16px;
-            border-radius: 8px;
-            border: 1px solid #1e1e2e;
-            cursor: pointer;
-            transition: border-color 0.2s;
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .install-command:hover {
-            border-color: #667eea;
-        }
-        
-        .install-command::before {
-            content: '$ ';
-            color: #667eea;
-        }
-        
-        .copy-hint {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 11px;
-            color: #667eea;
-            opacity: 0;
-            transition: opacity 0.2s;
-        }
-        
-        .install-command:hover .copy-hint {
-            opacity: 1;
-        }
-        
-        .install-command.copied {
-            border-color: #4ade80;
-        }
-        
-        .install-command.copied::after {
-            content: 'Copied!';
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #4ade80;
-            font-size: 11px;
-        }
-        
-        .requirements {
-            font-size: 13px;
-            color: #555;
-            margin-top: 12px;
-        }
-        
-        .requirements span {
-            color: #8892b0;
-        }
-        
-        /* Features */
-        .features {
-            padding: 60px 0;
-            border-bottom: 1px solid #1a1a2e;
-        }
-        
-        .features h2 {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: #667eea;
-            margin-bottom: 40px;
-            text-align: center;
-        }
-        
-        .feature-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 32px;
-        }
-        
-        .feature {
-            padding: 24px;
-            background: #12121f;
-            border-radius: 12px;
-            border: 1px solid #1e1e2e;
-            transition: border-color 0.2s;
-        }
-        
-        .feature:hover {
-            border-color: #2d2d44;
-        }
-        
-        .feature-icon {
-            font-size: 32px;
-            margin-bottom: 16px;
-        }
-        
-        .feature h3 {
-            font-size: 18px;
-            margin-bottom: 8px;
-            color: #e0e0e0;
-        }
-        
-        .feature p {
-            font-size: 14px;
-            color: #8892b0;
-            line-height: 1.6;
-        }
-        
-        /* How it works */
-        .how-it-works {
-            padding: 60px 0;
-            border-bottom: 1px solid #1a1a2e;
-        }
-        
-        .how-it-works h2 {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: #667eea;
-            margin-bottom: 40px;
-            text-align: center;
-        }
-        
-        .steps {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-        
-        .step {
-            display: flex;
-            align-items: flex-start;
-            gap: 20px;
-            padding: 20px;
-            background: #12121f;
-            border-radius: 12px;
-            border: 1px solid #1e1e2e;
-        }
-        
-        .step-number {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 14px;
-            flex-shrink: 0;
-        }
-        
-        .step-content h3 {
-            font-size: 16px;
-            margin-bottom: 4px;
-        }
-        
-        .step-content p {
-            font-size: 14px;
-            color: #8892b0;
-        }
-        
-        /* Archetypes */
-        .archetypes {
-            padding: 60px 0;
-            border-bottom: 1px solid #1a1a2e;
-        }
-        
-        .archetypes h2 {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: #667eea;
-            margin-bottom: 40px;
-            text-align: center;
-        }
-        
-        .archetype-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-            gap: 16px;
-        }
-        
-        .archetype {
-            text-align: center;
-            padding: 20px;
-            background: #12121f;
-            border-radius: 12px;
-            border: 1px solid #1e1e2e;
-        }
-        
-        .archetype-emoji {
-            font-size: 36px;
-            margin-bottom: 8px;
-        }
-        
-        .archetype h3 {
-            font-size: 14px;
-            margin-bottom: 4px;
-        }
-        
-        .archetype p {
-            font-size: 12px;
-            color: #8892b0;
-        }
-        
-        /* Ways to use */
-        .usage {
-            padding: 60px 0;
-            border-bottom: 1px solid #1a1a2e;
-        }
-
-        .usage h2 {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: #667eea;
-            margin-bottom: 12px;
-            text-align: center;
-        }
-
-        .usage .subtitle {
-            text-align: center;
-            color: #8892b0;
-            font-size: 15px;
-            margin-bottom: 40px;
-        }
-
-        .usage-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 24px;
-        }
-
-        .usage-card {
-            background: #12121f;
-            border: 1px solid #1e1e2e;
-            border-radius: 12px;
-            padding: 24px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .usage-card .badge-pill {
-            align-self: flex-start;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #4ade80;
-            border: 1px solid #234;
-            border-radius: 9999px;
-            padding: 2px 10px;
-            margin-bottom: 14px;
-        }
-
-        .usage-card h3 {
-            font-size: 18px;
-            margin-bottom: 8px;
-            color: #e0e0e0;
-        }
-
-        .usage-card p {
-            font-size: 14px;
-            color: #8892b0;
-            margin-bottom: 16px;
-            flex-grow: 1;
-        }
-
-        .cmd {
-            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
-            font-size: 13px;
-            color: #a8b2d1;
-            background: #0a0a12;
-            padding: 12px 14px;
-            border-radius: 8px;
-            border: 1px solid #1e1e2e;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-
-        .cmd + .cmd {
-            margin-top: 8px;
-        }
-
-        /* Footer */
-        .footer {
-            padding: 40px 0;
-            text-align: center;
-            color: #555;
-            font-size: 14px;
-        }
-        
-        .footer a {
-            color: #667eea;
-            text-decoration: none;
-        }
-        
-        .footer a:hover {
-            text-decoration: underline;
-        }
-        
-        .github-button {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background: #12121f;
-            border: 1px solid #2d2d44;
-            color: #e0e0e0;
-            padding: 12px 24px;
-            border-radius: 8px;
-            text-decoration: none;
-            font-size: 14px;
-            margin-top: 16px;
-            transition: border-color 0.2s;
-        }
-        
-        .github-button:hover {
-            border-color: #667eea;
-        }
-        
-        /* Responsive */
-        @media (max-width: 600px) {
-            h1 { font-size: 32px; }
-            .tagline { font-size: 16px; }
-            .install-command { font-size: 12px; }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Fluency: see how you work with AI</title>
+<meta name="description" content="A free, private report on how you work with AI coding tools. Reads the logs already on your computer. Your level, 8 habits, and the one change that helps most.">
+<meta property="og:title" content="AI Fluency: see how you work with AI">
+<meta property="og:description" content="A free, private report from the AI logs already on your computer. Your level, 8 habits, and the one change that helps most.">
+<meta property="og:url" content="https://feloguarin.github.io/ai-fluency/">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--g3:#003a32;--lime:#d4f57a;--bg:light-dark(#ffffff,#0c1613);--ink:light-dark(#10201b,#e8efe9);--mute:light-dark(#5f716b,#9fb2ab);--line:light-dark(#e3e9e6,#22322d);--soft:light-dark(#f2f6f3,#13221d);--you:light-dark(#00463c,#d4f57a);--youSoft:light-dark(#00463c2e,#d4f57a3a);--grid:light-dark(#e3eae7,#1f2e29);--goal:light-dark(#d9482b,#ff8a70)}
+*{box-sizing:border-box;min-width:0}
+i{font-style:normal}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+a{color:inherit}
+.band{padding-block:clamp(36px,5.5vw,80px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+.hero{background:var(--g);color:#eef6ef;padding-top:1.4rem}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14.5px}
+nav b{font:800 18px "Inter Tight",sans-serif;color:#fff;display:flex;gap:8px;align-items:center}
+nav b::before{content:"";width:16px;height:16px;border-radius:5px;background:var(--lime);box-shadow:inset 0 -3px 0 #a9d244}
+nav a{color:#cfe3d9;text-decoration:none;margin-left:16px}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center;margin-top:clamp(30px,6vw,64px)}
+h1{font-size:clamp(44px,6.8vw,80px);font-weight:800;color:#fff}
+h1 em{font-style:normal;color:var(--lime)}
+.lede{font-size:clamp(18px,1.8vw,21px);color:#cfe3d9;margin:18px 0 0;max-width:34ch}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.tags span{font-size:14px;border:1px solid #2f7a6b;border-radius:999px;padding:4px 12px;color:#d3e6dc;display:inline-flex;gap:6px;align-items:center}
+.tags svg{width:14px;height:14px;stroke:var(--lime);fill:none;stroke-width:3}
+.ctas{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 16px Inter,sans-serif;border-radius:12px;padding:12px 20px;text-decoration:none;border:0;cursor:pointer;min-height:46px}
+.btn svg{width:18px;height:18px;flex:none}
+.b1{background:var(--lime);color:#0f2a24}
+.b2{border:1.5px solid #4f8a7c;color:#e6f5c8;background:transparent}
+.card{background:var(--g3);border-radius:20px;padding:clamp(16px,2.4vw,24px);transform:rotate(1.2deg);box-shadow:0 30px 60px rgba(0,0,0,.25);margin:0;text-decoration:none;display:block;color:inherit}
+.tg{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:#ffd1c6;color:#5c1a0b}
+.card .n{font:800 52px/1 "Inter Tight",sans-serif;color:var(--lime);margin-top:12px}
+.card .t{color:#fff;font:700 17px "Inter Tight",sans-serif;margin-top:4px}
+.card .go{margin-top:14px;font-size:14px;color:#cfe3d9}
+.sq{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin-top:16px}
+.sq i{aspect-ratio:1;border-radius:6px;border:2px solid #2f7a6b}
+.sq i.f{background:linear-gradient(145deg,#e2fb93,#c3ea5c);border-color:transparent;box-shadow:inset 0 -3px 0 #a9d244}
+@media(prefers-reduced-motion:no-preference){.sq i.f{animation:pop .4s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(var(--d)*40ms + 200ms)}}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+.sec{border-top:1px solid var(--line)}
+.sec h2{font-size:clamp(28px,3.6vw,44px)}
+.sub{color:var(--mute);margin:10px 0 0;max-width:60ch;font-size:17px}
+/* start */
+.start{background:var(--soft)}
+.ways{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-top:28px;align-items:stretch}
+.way{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;gap:14px;align-content:start}
+.way.main{border:2px solid var(--you)}
+.way .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.way .ic{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center}
+.way .ic svg{width:22px;height:22px;fill:none;stroke:var(--you);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.badge{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--you);color:var(--bg)}
+.way h3{font-size:22px}
+.way p{margin:0;color:var(--mute);font-size:15px}
+.cmd{background:var(--g3);color:#e6f5c8;border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
+.os{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;width:max-content}
+.os button{font:600 13px Inter,sans-serif;border:0;border-radius:8px;padding:6px 12px;background:transparent;color:var(--mute);cursor:pointer}
+.os button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px #0002}
+.primary{background:var(--you);color:var(--bg)}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.steps{margin:0;padding-left:20px;color:var(--mute);font-size:14.5px;display:grid;gap:4px}
+.steps b{color:var(--ink)}
+.done{font-size:13.5px;font-weight:600;color:var(--you);min-height:1.2em;margin:0}
+.why{margin-top:18px;font-size:14px;color:var(--mute);max-width:80ch}
+/* flow */
+.flow{display:grid;grid-template-columns:minmax(0,2.1fr) 56px minmax(0,1fr);gap:0;align-items:stretch;margin-top:26px}
+.pc{border:2px dashed var(--you);border-radius:20px;padding:30px 18px 18px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);align-items:center}
+.pc>.lb,.out>.lb{position:absolute;top:-12px;left:18px;background:var(--bg);padding:0 8px;font-size:13px;font-weight:700}
+.pc>.lb{color:var(--you)}.out>.lb{color:var(--mute)}
+.node{display:grid;justify-items:center;gap:8px;text-align:center}
+.node .ic{width:64px;height:64px;border-radius:18px;background:var(--soft);display:grid;place-items:center}
+.node svg{width:30px;height:30px;fill:none;stroke:var(--you);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.node b{font:700 17px "Inter Tight",sans-serif}
+.node span{font-size:13px;color:var(--mute)}
+.arr{display:grid;place-items:center;color:var(--mute);font-size:22px}
+.out{border:1px solid var(--line);border-radius:20px;padding:30px 18px 18px;position:relative;display:grid;place-items:center}
+.lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--you);background:var(--youSoft);border-radius:999px;padding:2px 10px}
+/* habits */
+.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.gp{border-radius:18px;padding:18px;background:var(--soft)}
+.gp h3{font-size:13px;font-family:Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:700}
+.gp ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+.gp li{display:flex;gap:10px;align-items:center;font-weight:600}
+.gp li::before{content:"";flex:none;width:16px;height:16px;border-radius:5px;background:var(--you)}
+.ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:18px;align-items:end}
+.ladder div{border-radius:10px 10px 0 0;background:var(--youSoft);padding:10px;font-size:12.5px;color:var(--mute)}
+.ladder div:nth-child(1){min-height:70px}.ladder div:nth-child(2){min-height:95px}.ladder div:nth-child(3){min-height:120px}.ladder div:nth-child(4){min-height:145px}.ladder div:nth-child(5){min-height:170px}
+.ladder b{display:block;color:var(--ink);font:700 14px "Inter Tight",sans-serif;margin-bottom:4px}
+.src{margin-top:14px;font-size:13px;color:var(--mute)}
+/* gets */
+.gets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:24px}
+.get{display:grid;gap:8px;align-content:start;border-top:3px solid var(--you);padding-top:14px}
+.get .ic{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center}
+.get svg{width:24px;height:24px;fill:none;stroke:var(--you);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.get h3{font-size:18px}
+.get p{margin:0;color:var(--mute);font-size:14px}
+/* tools */
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tools span{font-weight:600;border:1px solid var(--line);border-radius:999px;padding:6px 14px}
+/* privacy */
+.priv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);margin-top:24px}
+.priv h3{font-size:12.5px;font-family:Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{font-size:14px;border-radius:999px;padding:5px 12px;background:var(--youSoft);font-weight:600}
+.chips.no span{background:var(--soft);color:var(--mute);text-decoration:line-through;font-weight:500}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:24px}
+.rules div{background:var(--soft);border-radius:14px;padding:14px}
+.rules b{display:block;font:800 24px "Inter Tight",sans-serif;color:var(--you)}
+.rules span{font-size:13px;color:var(--mute)}
+details{border-top:1px solid var(--line);padding:12px 0;margin-top:20px}
+summary{cursor:pointer;font-weight:600;font-size:15px}
+details li{color:var(--mute);font-size:14.5px;margin:4px 0}
+pre{margin:10px 0 0;overflow-x:auto;background:var(--soft);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace}
+.final{background:var(--g);color:#eef6ef}
+.final h2{color:#fff}
+.final p{color:#cfe3d9}
+footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--mute);font-size:13px}
+:where(a,button,summary):focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+@media(max-width:960px){.ways{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.hgrid,.priv{grid-template-columns:minmax(0,1fr)}.groups{grid-template-columns:minmax(0,1fr)}.gets,.rules{grid-template-columns:repeat(2,minmax(0,1fr))}.card{transform:none}.flow{grid-template-columns:minmax(0,1fr)}.flow>.arr{transform:rotate(90deg);height:44px}.ladder{grid-template-columns:minmax(0,1fr)}.ladder div{min-height:0!important;border-radius:10px}}
+@media(max-width:560px){nav span a:nth-child(n+2){display:none}.pc{grid-template-columns:minmax(0,1fr)}.pc .arr{transform:rotate(90deg);height:36px}}
+</style>
 </head>
 <body>
-    <div class="hero">
-        <div class="container">
-            <div class="logo">🧠</div>
-            <h1>AI Fluency</h1>
-            <p class="tagline">One score for how you build with AI — across Claude Code, Cowork, Codex, Cursor, Antigravity, and Vercel fx. Local, privacy-first.</p>
-            
-            <div class="install-box">
-                <div class="install-label">Install in seconds</div>
-                <div class="install-command" onclick="copyCommand(this)">
-                    curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.sh | bash
-                    <span class="copy-hint">Click to copy</span>
-                </div>
-                <div class="requirements">
-                    Requires: <span>Python 3.8+</span> &nbsp;|&nbsp; Works on: <span>macOS, Linux, WSL</span> &nbsp;|&nbsp; Best with: <span>Claude Code (runs the AI skill-map stage)</span>
-                </div>
-            </div>
-            
-            <a href="https://github.com/Feloguarin/ai-fluency" class="github-button">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-                View on GitHub
-            </a>
-        </div>
-    </div>
-    
-    <div class="features">
-        <div class="container">
-            <h2>What it does</h2>
-            <div class="feature-grid">
-                <div class="feature">
-                    <div class="feature-icon">🔌</div>
-                    <h3>Every Tool, One Score</h3>
-                    <p>Claude Code, Cowork (Claude desktop), Codex — including the ChatGPT desktop app — Cursor, Antigravity, and Vercel fx, combined into one score and one profile.</p>
-                </div>
-                <div class="feature">
-                    <div class="feature-icon">🧬</div>
-                    <h3>Builder Archetypes</h3>
-                    <p>Architect, Sprinter, Debugger, Collaborator, or Autonomous Agent — picked from your agency-weighted behavior, not from keywords.</p>
-                </div>
-                <div class="feature">
-                    <div class="feature-icon">⚖️</div>
-                    <h3>Honest by Design</h3>
-                    <p>Rate-based scores that volume can't inflate, confidence-hedged when data is thin, and a habit a tool can't observe is never guessed.</p>
-                </div>
-                <div class="feature">
-                    <div class="feature-icon">✍️</div>
-                    <h3>Your Prompts, Rewritten</h3>
-                    <p>Growth cards take prompts you actually wrote and show exactly how to write them instead — paste-ready, with what each change buys you.</p>
-                </div>
-                <div class="feature">
-                    <div class="feature-icon">🔒</div>
-                    <h3>100% Local</h3>
-                    <p>Zero network calls. Your code never leaves your machine. Read-only, never modifies source files.</p>
-                </div>
-                <div class="feature">
-                    <div class="feature-icon">⚡</div>
-                    <h3>Zero Config</h3>
-                    <p>Works out of the box with Claude Code's JSONL format. No setup, no accounts, no API keys.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="usage">
-        <div class="container">
-            <h2>Ways to use it</h2>
-            <p class="subtitle">Pick the flow that fits — every option keeps your data on your machine.</p>
-            <div class="usage-grid">
-                <div class="usage-card">
-                    <span class="badge-pill">Inside Claude Code</span>
-                    <h3>🧩 The /ai-fluency skill</h3>
-                    <p>The full run: every tool measured, then Claude writes your skill map and rewrites your own prompts. No API key — it runs on your session.</p>
-                    <div class="cmd">/ai-fluency</div>
-                </div>
-                <div class="usage-card">
-                    <span class="badge-pill">Standalone CLI</span>
-                    <h3>🔎 One combined report</h3>
-                    <p>The deterministic engine on its own: one score and one profile across every tool found on this machine.</p>
-                    <div class="cmd">python3 insight.py --source all</div>
-                </div>
-                <div class="usage-card">
-                    <span class="badge-pill">Per tool</span>
-                    <h3>🎛️ A single source</h3>
-                    <p>Zoom into one tool's picture — helpful when you want to compare how you drive each agent.</p>
-                    <div class="cmd">python3 insight.py --source cursor</div>
-                    <div class="cmd">python3 insight.py --source antigravity</div>
-                </div>
-                <div class="usage-card">
-                    <span class="badge-pill">For tooling</span>
-                    <h3>🔌 JSON export</h3>
-                    <p>Emit the scores, per-tool sub-scores, and data breakdown as JSON to pipe into your own scripts or dashboards.</p>
-                    <div class="cmd">python3 insight.py --source all --json</div>
-                </div>
-            </div>
-        </div>
-    </div>
+<header class="band hero"><div class="wrap">
+ <nav><b>AI Fluency</b><span><a href="#start">Get my report</a><a href="example/">Example</a><a href="#privacy">Privacy</a><a href="https://github.com/Feloguarin/ai-fluency">GitHub</a></span></nav>
+ <div class="hgrid">
+  <div>
+   <h1>See how you work <em>with AI.</em></h1>
+   <p class="lede">A free report from the AI logs already on your computer. Your level, your 8 habits, and the one change that helps most.</p>
+   <div class="tags"><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Private</span><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Runs on your computer</span><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Open source</span></div>
+   <div class="ctas"><a class="btn b1" href="#start">Get my report</a><a class="btn b2" href="example/">See an example</a></div>
+  </div>
+  <a class="card" href="example/" aria-label="Example report with made-up data: 22 of 58 coding tasks ended with a check">
+   <span class="tg">Example · made-up data</span>
+   <div class="n">22 of 58</div>
+   <div class="t">coding tasks ended with a check</div>
+   <div class="sq" id="sq"></div>
+   <div class="go">Open the example report →</div>
+  </a>
+ </div>
+</div></header>
 
-    <div class="how-it-works">
-        <div class="container">
-            <h2>How it works</h2>
-            <div class="steps">
-                <div class="step">
-                    <div class="step-number">1</div>
-                    <div class="step-content">
-                        <h3>Parse</h3>
-                        <p>Reads every agent's local logs, read-only: Claude Code and Cowork JSONL, Codex rollout files, Cursor's SQLite (copied WAL-safely), Antigravity transcripts, and Vercel fx sessions.</p>
-                    </div>
-                </div>
-                <div class="step">
-                    <div class="step-number">2</div>
-                    <div class="step-content">
-                        <h3>De-contaminate</h3>
-                        <p>Strips tool output, subagent turns, and injected harness text — only prompts you actually typed are ever scored.</p>
-                    </div>
-                </div>
-                <div class="step">
-                    <div class="step-number">3</div>
-                    <div class="step-content">
-                        <h3>Score</h3>
-                        <p>Five rate-based dimensions, each blended only from the tools that can observe it, confidence-hedged when data is thin.</p>
-                    </div>
-                </div>
-                <div class="step">
-                    <div class="step-number">4</div>
-                    <div class="step-content">
-                        <h3>Report</h3>
-                        <p>One self-contained HTML report: your score, profile, per-tool source mix, and growth moves built on your own prompts.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="archetypes">
-        <div class="container">
-            <h2>Builder Archetypes</h2>
-            <div class="archetype-grid">
-                <div class="archetype">
-                    <div class="archetype-emoji">🏗️</div>
-                    <h3>Architect</h3>
-                    <p>Plans and explores before building; reads and designs first</p>
-                </div>
-                <div class="archetype">
-                    <div class="archetype-emoji">⚡</div>
-                    <h3>Sprinter</h3>
-                    <p>Fast and direct: terse prompts, quick turns, low ceremony</p>
-                </div>
-                <div class="archetype">
-                    <div class="archetype-emoji">🐛</div>
-                    <h3>Debugger</h3>
-                    <p>Methodical: read to diagnose, change, verify, repeat</p>
-                </div>
-                <div class="archetype">
-                    <div class="archetype-emoji">🤝</div>
-                    <h3>Collaborator</h3>
-                    <p>Works with the agent like a teammate: options, feedback, iteration</p>
-                </div>
-                <div class="archetype">
-                    <div class="archetype-emoji">🤖</div>
-                    <h3>Autonomous Agent</h3>
-                    <p>Delegates whole, end-to-end jobs and trusts the agent to run them</p>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="footer">
-        <div class="container">
-            <p>Built for developers who want to understand how they actually build with AI.</p>
-            <p style="margin-top: 8px;">
-                <a href="https://github.com/Feloguarin/ai-fluency">GitHub</a> &nbsp;·&nbsp;
-                <a href="https://github.com/Feloguarin/ai-fluency/issues">Issues</a> &nbsp;·&nbsp;
-                <a href="https://github.com/Feloguarin/ai-fluency/blob/main/README.md">Docs</a>
-            </p>
-            <p style="margin-top: 16px; font-size: 12px; color: #333;">
-                MIT License · No data collection · No accounts required
-            </p>
-        </div>
-    </div>
-    
-    <script>
-        function copyCommand(el) {
-            const text = el.textContent.replace('Click to copy', '').trim();
-            navigator.clipboard.writeText(text).then(() => {
-                el.classList.add('copied');
-                setTimeout(() => el.classList.remove('copied'), 2000);
-            });
-        }
-    </script>
+<section class="band sec start" id="start"><div class="wrap">
+ <h2>Get your report in about a minute.</h2>
+ <p class="sub">Pick one way. All three make the same report, and none of them upload your logs.</p>
+ <div class="ways">
+  <div class="way main">
+   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></div><span class="badge">Easiest</span></div>
+   <h3>Paste one line in your terminal</h3>
+   <p>It finds the logs of every AI tool you use by itself, builds your report and opens it.</p>
+   <div class="os" role="group" aria-label="Your computer"><button type="button" data-os="mac" aria-pressed="true">Mac or Linux</button><button type="button" data-os="win" aria-pressed="false">Windows</button></div>
+   <div class="cmd" id="cmd"></div>
+   <button class="btn primary" type="button" id="copyCmd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy the command</button>
+   <ol class="steps" id="howTo"></ol>
+   <p class="done" id="cmdDone" aria-live="polite"></p>
+  </div>
+  <div class="way">
+   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 10h8"/></svg></div></div>
+   <h3>Ask your AI to do it</h3>
+   <p>Paste this into Claude Code, Codex, Cursor or any AI that can run commands. It runs the line for you.</p>
+   <button class="btn primary" type="button" id="copyAsk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy for my AI</button>
+   <p class="done" id="askDone" aria-live="polite"></p>
+   <p style="font-size:14px">In Claude Code you can also install it for good: <code>/ai-fluency</code> then writes your set-up changes for you. <a href="https://github.com/Feloguarin/ai-fluency#get-your-report">How</a></p>
+  </div>
+  <div class="way">
+   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div></div>
+   <h3>No terminal? Use the browser</h3>
+   <p>Choose your AI log folders and the page builds the report inside the tab. You pick the folders yourself, because web pages aren't allowed to search your computer.</p>
+   <a class="btn ghost" href="app/">Open the browser version</a>
+  </div>
+ </div>
+ <p class="why">Why not one button that does everything? Browsers can't open your terminal or read your files on their own, for your safety. So the fastest safe way is: one click to copy, one paste.</p>
+</div></section>
+
+<section class="band sec" id="how"><div class="wrap">
+ <h2>Only you decide what leaves.</h2>
+ <div class="flow">
+  <div class="pc"><span class="lb">Your computer</span>
+   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg></div><b>Your AI logs</b><span>6 tools</span></div>
+   <div class="arr">→</div>
+   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg></div><b>Your report</b><span>level · 8 habits · next steps</span></div>
+  </div>
+  <div class="arr">→</div>
+  <div class="out"><span class="lb">Optional</span>
+   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><b>Compare</b><span class="lock">only if you agree</span></div>
+  </div>
+ </div>
+ <div class="tools"><span>Claude Code</span><span>Claude desktop (Cowork)</span><span>Codex and the ChatGPT app</span><span>Cursor</span><span>Google Antigravity</span><span>Vercel fx</span></div>
+</div></section>
+
+<section class="band sec" id="habits"><div class="wrap">
+ <h2>8 habits that top AI builders share.</h2>
+ <div class="groups">
+  <div class="gp"><h3>While you work</h3><ul><li>Say what you need</li><li>Plan before big changes</li><li>Check after the last change</li><li>Say exactly what to fix</li></ul></div>
+  <div class="gp"><h3>Habits that carry over</h3><ul><li>Turn repeat fixes into rules</li><li>Reuse saved steps</li></ul></div>
+  <div class="gp"><h3>Handing off and sharing</h3><ul><li>Check work you hand off</li><li>Check before you share it</li></ul></div>
+ </div>
+ <div class="ladder" aria-label="Levels">
+  <div><b>1 Starting</b>everyone starts here</div>
+  <div><b>2 Developing</b>any 2 habits at 25%+</div>
+  <div><b>3 Proficient</b>checks 55%+, clear asks 30%+, exact fixes 60%+</div>
+  <div><b>4 Advanced</b>+ checks 70%+, check before sharing 60%+, rules or saved steps</div>
+  <div><b>5 Expert</b>+ check hand-offs 60%+, rules and saved steps</div>
+ </div>
+ <p class="src">Built on Anthropic's 4D AI Fluency framework and on what Anthropic, OpenAI, Boris Cherny, Andrej Karpathy, Lauren Tan, Simon Willison and Mitchell Hashimoto say works. Never scored: how much you use AI, hours, or number of agents. Levels are new (beta).</p>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+ <h2>What you get.</h2>
+ <div class="gets">
+  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 18l5-5 4 4 7-9"/><path d="M15 8h5v5"/></svg></div><h3>Your level</h3><p>And exactly what's missing for the next one</p></div>
+  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg></div><h3>Rules</h3><p>For the things you keep repeating to your AI</p></div>
+  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg></div><h3>Automatic checks</h3><p>So mistakes get caught without asking</p></div>
+  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="19" cy="18" r="2"/></svg></div><h3>Saved steps</h3><p>Jobs you repeat, run by one name</p></div>
+ </div>
+ <p class="src">Each one comes as text you paste into your own AI. It makes the change and shows it to you first.</p>
+</div></section>
+
+<section class="band sec" id="privacy"><div class="wrap">
+ <h2>Compare sends this. Nothing else.</h2>
+ <p class="sub">Comparing with other people is a separate, optional step. You see the exact record before anything is sent.</p>
+ <div class="priv">
+  <div><h3>Sent, only if you agree</h3><div class="chips"><span>Your level</span><span>Each habit, rounded down to 10s</span><span>Scoring version</span></div></div>
+  <div><h3>Never sent</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
+ </div>
+ <div class="rules">
+  <div><b>0</b><span>scores stored with your name: each share is added to the totals, then thrown away</span></div>
+  <div><b>200+</b><span>accounts must share before any group is shown</span></div>
+  <div><b>1</b><span>share per GitHub account, so totals stay honest</span></div>
+  <div><b>MIT</b><span>open-source code you can read</span></div>
+ </div>
+ <details><summary>The exact record, and the terms</summary><pre id="pl"></pre><ul>
+  <li>Nothing is sent unless you click and agree. Once a share is added to the totals, it can't be taken back.</li>
+  <li>Sign-in with GitHub only makes sure each account shares once. Your scores are never stored with your name.</li>
+  <li>Not for judging people for hiring, pay or performance.</li>
+  <li>Only share your own logs. No automated sharing.</li>
+  <li>Provided as is, without warranty.</li>
+ </ul></details>
+</div></section>
+
+<section class="band final"><div class="wrap">
+ <h2>Ready? It takes about a minute.</h2>
+ <p>Free, private, open source.</p>
+ <div class="ctas"><a class="btn b1" href="#start">Get my report</a><a class="btn b2" href="https://github.com/Feloguarin/ai-fluency"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>Star on GitHub</a></div>
+</div></section>
+<footer class="band"><span>AI Fluency · MIT · open source</span><span><a href="example/">Example report</a> · <a href="app/">Browser version</a> · <a href="https://github.com/Feloguarin/ai-fluency">GitHub</a></span></footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+$("sq").innerHTML=Array.from({length:58},(_,i)=>i<22?`<i class="f" style="--d:${i}"></i>`:"<i></i>").join("");
+const URL_PY="https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py";
+const CMD={
+ mac:`curl -fsSL ${URL_PY} | python3 - --source all -o ~/ai_fluency_report.html`,
+ win:`curl.exe -fsSL ${URL_PY} -o $env:TEMP\\insight.py; python $env:TEMP\\insight.py --source all -o $HOME\\ai_fluency_report.html`};
+const HOW={
+ mac:["Open <b>Terminal</b> (Mac: press Cmd + Space, type Terminal, press Enter)","Paste with <b>Cmd + V</b> and press <b>Enter</b>","Your report opens in your browser. It's saved as ai_fluency_report.html in your home folder"],
+ win:["Open <b>PowerShell</b> (press the Windows key, type PowerShell, press Enter)","Paste with <b>Ctrl + V</b> and press <b>Enter</b>","Needs Python 3 (free from python.org or the Microsoft Store). Your report opens in your browser"]};
+let os=/Win/i.test(navigator.platform||navigator.userAgent)?"win":"mac";
+const show=()=>{$("cmd").textContent=CMD[os];$("howTo").innerHTML=HOW[os].map(s=>`<li>${s}</li>`).join("");document.querySelectorAll(".os button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===os));$("cmdDone").textContent=""};
+document.querySelectorAll(".os button").forEach(b=>b.addEventListener("click",()=>{os=b.dataset.os;show()}));
+show();
+const copy=async(text,out,msg)=>{try{await navigator.clipboard.writeText(text);out.textContent=msg}catch(_){out.textContent="Your browser blocked copying. Select the text and copy it by hand."}};
+$("copyCmd").addEventListener("click",()=>copy(CMD[os],$("cmdDone"),os==="win"?"Copied. Now open PowerShell and paste it.":"Copied. Now open Terminal and paste it."));
+$("copyAsk").addEventListener("click",()=>copy(`Please make my AI Fluency report. Run this command in my terminal, wait until it finishes, then tell me the level it printed and open the report file it wrote:\n\n${CMD.mac}\n\n(On Windows use: ${CMD.win})\n\nIt only reads the AI logs on this computer and uploads nothing. The code is at https://github.com/Feloguarin/ai-fluency`,$("askDone"),"Copied. Paste it into your AI."));
+$("pl").textContent=JSON.stringify({schema:"af.bench.v1",scoring_version:"2.0.0",level:2,habits:{say_what_you_need:10,plan_first:60,check_last_change:30,exact_fixes:80,rules:null,saved_steps:null,check_handoffs:null,check_before_sharing:50}},null,2);
+}
+</script>
 </body>
 </html>

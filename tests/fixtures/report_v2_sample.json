@@ -1,0 +1,487 @@
+{
+ "schema": "af.report.v2",
+ "scoring_version": "2.0.0",
+ "generated": "2026-12-10",
+ "data": {
+  "messages": 2052,
+  "sessions": 506,
+  "episodes": 812,
+  "projects": 41,
+  "tools": [
+   "claude-code",
+   "codex",
+   "cursor",
+   "antigravity",
+   "claude-desktop"
+  ],
+  "first_day": "2026-09-14",
+  "last_day": "2026-12-10",
+  "active_hours": 214.5
+ },
+ "level": {
+  "value": 2,
+  "name": "Developing",
+  "at_least": false,
+  "beta": true,
+  "names": [
+   "Starting",
+   "Developing",
+   "Proficient",
+   "Advanced",
+   "Expert"
+  ],
+  "next": {
+   "value": 3,
+   "name": "Proficient",
+   "missing": [
+    {
+     "habit": "check_last_change",
+     "need": 0.55,
+     "have": 0.379,
+     "more": 10,
+     "of": 58
+    },
+    {
+     "habit": "say_what_you_need",
+     "need": 0.3,
+     "have": 0.11,
+     "more": 44,
+     "of": 228
+    }
+   ]
+  },
+  "criteria": [
+   {
+    "level": 2,
+    "text": "Any two habits at 25% or more"
+   },
+   {
+    "level": 3,
+    "text": "Check after the last change 55%+, Say what you need 30%+, Say exactly what to fix 60%+"
+   },
+   {
+    "level": 4,
+    "text": "Level 3, plus checks 70%+, Check before you share it 60%+, and rules or saved steps"
+   },
+   {
+    "level": 5,
+    "text": "Level 4, plus Check work you hand off 60%+, and both rules and saved steps"
+   }
+  ]
+ },
+ "habits": {
+  "say_what_you_need": {
+   "name": "Say what you need",
+   "loop": "execute",
+   "d4": "Description",
+   "x": 25,
+   "n": 228,
+   "u": 9,
+   "rate": 0.11,
+   "lo": 0.08,
+   "hi": 0.148,
+   "coverage": 0.962,
+   "enough": true,
+   "goal": 0.3,
+   "goal_level": 3,
+   "detail": {
+    "parts": {
+     "goal": 120,
+     "limit": 61,
+     "done": 25
+    },
+    "briefs": 228
+   }
+  },
+  "plan_first": {
+   "name": "Plan before big changes",
+   "loop": "execute",
+   "d4": "Delegation",
+   "x": 37,
+   "n": 53,
+   "u": 3,
+   "rate": 0.698,
+   "lo": 0.587,
+   "hi": 0.79,
+   "coverage": 0.946,
+   "enough": true,
+   "goal": null,
+   "goal_level": null,
+   "detail": {
+    "big": 53,
+    "planned": 37
+   }
+  },
+  "check_last_change": {
+   "name": "Check after the last change",
+   "loop": "execute",
+   "d4": "Discernment",
+   "x": 22,
+   "n": 58,
+   "u": 4,
+   "rate": 0.379,
+   "lo": 0.282,
+   "hi": 0.487,
+   "coverage": 0.935,
+   "enough": true,
+   "goal": 0.55,
+   "goal_level": 3,
+   "detail": {
+    "passed": 15,
+    "failed": 5,
+    "unknown": 2,
+    "kinds": {
+     "tests": 14,
+     "browser": 5,
+     "run": 3
+    }
+   }
+  },
+  "exact_fixes": {
+   "name": "Say exactly what to fix",
+   "loop": "execute",
+   "d4": "Description",
+   "x": 39,
+   "n": 48,
+   "u": 2,
+   "rate": 0.812,
+   "lo": 0.704,
+   "hi": 0.888,
+   "coverage": 0.96,
+   "enough": true,
+   "goal": 0.6,
+   "goal_level": 3,
+   "detail": {}
+  },
+  "rules": {
+   "name": "Turn repeat fixes into rules",
+   "loop": "carry",
+   "d4": "Diligence",
+   "x": 0,
+   "n": 1,
+   "u": 0,
+   "rate": 0.0,
+   "lo": 0,
+   "hi": 0.73,
+   "coverage": 1.0,
+   "enough": false,
+   "goal": null,
+   "goal_level": null,
+   "detail": {}
+  },
+  "saved_steps": {
+   "name": "Reuse saved steps",
+   "loop": "carry",
+   "d4": "Delegation",
+   "x": 0,
+   "n": 4,
+   "u": 0,
+   "rate": 0.0,
+   "lo": 0,
+   "hi": 0.404,
+   "coverage": 1.0,
+   "enough": false,
+   "goal": null,
+   "goal_level": null,
+   "detail": {}
+  },
+  "check_handoffs": {
+   "name": "Check work you hand off",
+   "loop": "share",
+   "d4": "Delegation",
+   "x": 9,
+   "n": 18,
+   "u": 2,
+   "rate": 0.5,
+   "lo": 0.319,
+   "hi": 0.681,
+   "coverage": 0.9,
+   "enough": false,
+   "goal": null,
+   "goal_level": null,
+   "detail": {}
+  },
+  "check_before_sharing": {
+   "name": "Check before you share it",
+   "loop": "share",
+   "d4": "Diligence",
+   "x": 22,
+   "n": 38,
+   "u": 3,
+   "rate": 0.579,
+   "lo": 0.446,
+   "hi": 0.701,
+   "coverage": 0.927,
+   "enough": true,
+   "goal": null,
+   "goal_level": null,
+   "detail": {}
+  }
+ },
+ "runs": {
+  "count": 812,
+  "usual": 7,
+  "p90": 78,
+  "longest": 372,
+  "unattended": 99,
+  "unattended_checked": 2
+ },
+ "uses": {
+  "show": true,
+  "total": 260,
+  "classified": 182,
+  "families": [
+   {
+    "key": "software",
+    "name": "Software work",
+    "uses": [
+     {
+      "key": "feature_building",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 57
+     },
+     {
+      "key": "bug_fixing",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 14
+     },
+     {
+      "key": "code_review",
+      "name": "Code review",
+      "short": "Review",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "key": "research",
+    "name": "Research & analysis",
+    "uses": [
+     {
+      "key": "market_research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 33
+     }
+    ]
+   },
+   {
+    "key": "ideas_design",
+    "name": "Ideas & design",
+    "uses": [
+     {
+      "key": "interface_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 19
+     },
+     {
+      "key": "ideation",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 12
+     }
+    ]
+   },
+   {
+    "key": "learning",
+    "name": "Learning & notes",
+    "uses": [
+     {
+      "key": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 22
+     },
+     {
+      "key": "meeting_summaries",
+      "name": "Meeting summaries",
+      "short": "Meetings",
+      "n": 3
+     }
+    ]
+   },
+   {
+    "key": "operations",
+    "name": "Operations & checks",
+    "uses": [
+     {
+      "key": "process_automation",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 9
+     },
+     {
+      "key": "policy_checks",
+      "name": "Policy checks",
+      "short": "Policy",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "key": "customers",
+    "name": "Customer work",
+    "uses": [
+     {
+      "key": "marketing_copy",
+      "name": "Marketing copy",
+      "short": "Marketing",
+      "n": 5
+     },
+     {
+      "key": "customer_feedback",
+      "name": "Customer feedback",
+      "short": "Feedback",
+      "n": 2
+     }
+    ]
+   }
+  ]
+ },
+ "setup": [
+  {
+   "kind": "rule",
+   "title": "Answer me in plain English, everywhere",
+   "where": "All projects · all tools",
+   "evidence": "asked 19× in 4 tools",
+   "count": 19,
+   "tools": 4,
+   "why": "You asked for simple English 19 times. Save it once and stop asking.",
+   "prompt": "Make plain English my default in every project and every AI tool I use. Add this rule to my global instructions (for Claude Code: ~/.claude/CLAUDE.md; for Codex and other tools: their AGENTS.md or rules file): \"Start every answer with one plain sentence. Use simple words. No jargon unless I ask.\" Show me each file you changed."
+  },
+  {
+   "kind": "automatic_check",
+   "title": "Check the work the AI does alone",
+   "where": "Background runs",
+   "evidence": "2 of 99 checked",
+   "count": 99,
+   "tools": 1,
+   "why": "Your loops and background runs almost never end with a check.",
+   "prompt": "When you work on your own (loops, scheduled tasks, background agents), always finish by running this project's tests and checks, then tell me what passed, what failed and what you skipped. Save this as a standing rule in my global instructions so it applies to every project, and add a hook that runs the tests when a background run ends."
+  },
+  {
+   "kind": "rule",
+   "title": "No em dashes, ever",
+   "where": "All projects · all tools",
+   "evidence": "asked 3× in 2 tools",
+   "count": 3,
+   "tools": 2,
+   "why": "You corrected this by hand 3 times.",
+   "prompt": "I never want em dashes in anything you write. Add this rule to my global instructions for every AI tool I use: \"Never use em dashes. Use a period, comma or colon instead.\" Then add a check that catches em dashes in your answers and in files you edit before you finish. Show me what you changed."
+  },
+  {
+   "kind": "saved_steps",
+   "title": "A /handoff command for fresh sessions",
+   "where": "New command",
+   "evidence": "asked 4×",
+   "count": 4,
+   "tools": 1,
+   "why": "You wrote a plan for a new session by hand 4 times.",
+   "prompt": "Create a reusable /handoff skill I can run in any project. It writes a plan a fresh AI session can follow on its own: the goal, the limits, what done looks like, the files and steps in order, and how to check the result. It only writes the plan and never starts coding. Save it in my user skills folder and show me how to run it."
+  },
+  {
+   "kind": "project_note",
+   "title": "A project note every tool reads first",
+   "where": "This project",
+   "evidence": "asked 4× in 3 tools",
+   "count": 4,
+   "tools": 3,
+   "why": "You explained the AI's role by hand 4 times.",
+   "prompt": "Write an AGENTS.md for this project, plus a CLAUDE.md that points to it, so every AI tool reads it first. Cover what this project is and who it's for, what you may change and what you must not touch, and how to check your work. Keep it under 30 lines. Show it to me before you save it."
+  }
+ ],
+ "tools": [
+  {
+   "key": "claude-code",
+   "name": "Claude Code",
+   "messages": 1469,
+   "habits": [
+    "say_what_you_need",
+    "plan_first",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing"
+   ]
+  },
+  {
+   "key": "antigravity",
+   "name": "Google Antigravity",
+   "messages": 400,
+   "habits": [
+    "say_what_you_need",
+    "plan_first",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing"
+   ]
+  },
+  {
+   "key": "codex",
+   "name": "Codex",
+   "messages": 92,
+   "habits": [
+    "say_what_you_need",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing"
+   ]
+  },
+  {
+   "key": "claude-desktop",
+   "name": "Claude desktop (Cowork)",
+   "messages": 89,
+   "habits": [
+    "say_what_you_need",
+    "plan_first",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing"
+   ]
+  },
+  {
+   "key": "cursor",
+   "name": "Cursor",
+   "messages": 43,
+   "habits": [
+    "say_what_you_need",
+    "plan_first",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing"
+   ]
+  }
+ ],
+ "bench": {
+  "schema": "af.bench.v1",
+  "scoring_version": "2.0.0",
+  "level": 2,
+  "habits": {
+   "say_what_you_need": 10,
+   "plan_first": 60,
+   "check_last_change": 30,
+   "exact_fixes": 80,
+   "rules": null,
+   "saved_steps": null,
+   "check_handoffs": null,
+   "check_before_sharing": 50
+  }
+ }
+}

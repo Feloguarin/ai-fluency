@@ -6,6 +6,33 @@ project aims for [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-11
+
+V2: a level, 8 habits, and the one change that helps most.
+
+### Added
+- **Level 1 to 5 (beta)** replaces the 0 to 100 score. It is read off written rules, and
+  the report says exactly what is missing for the next level. A level with too few examples
+  reads "at least N".
+- **8 habits in 3 groups** (while you work, habits that carry over, handing off and
+  sharing), counted over whole tasks with "x of n" and a likely range. A habit needs 20
+  examples before it counts.
+- **Real checks only.** Tests, builds, running the app and browser checks count, with
+  passed and failed kept apart where the logs say. Re-reading code no longer counts.
+- **"Do this next"**: ready-to-paste text that makes the person's own AI save a rule, an
+  automatic check, saved steps or a project note for good.
+- **What you use AI for**: 15 use cases in 6 groups, found from English and Spanish messages.
+- **New report design**: one plain sentence and one picture per screen, a share card, and a
+  consent screen that shows the exact compare record. The report makes no network calls.
+- **One-line run**: `curl ... | python3 - --source all` finds every tool's logs by itself.
+- New website with three ways to get the report, an example report, and a compare page.
+
+### Changed
+- The engine, the `/ai-fluency` skill and the browser app all make the same V2 report from
+  one template (`report/`), built into `insight.py` by `tools/build_engine.py`.
+- `--json` prints the V2 report data (`af.report.v2`, see `docs/v2/report-data.md`).
+  The V1 numbers are still available with `--json-v1`.
+
 ## [1.1.0] — 2026-07-11
 
 The multi-source release: one score across every AI coding tool on your machine.
@@ -53,6 +80,7 @@ First tagged release — the known-good baseline existing users can pin to.
 - Built-in private archive so analysis can see beyond Claude Code's 30-day window.
 - 38 passing tests.
 
-[Unreleased]: https://github.com/Feloguarin/ai-fluency/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Feloguarin/ai-fluency/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Feloguarin/ai-fluency/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/Feloguarin/ai-fluency/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Feloguarin/ai-fluency/releases/tag/v1.0.0
