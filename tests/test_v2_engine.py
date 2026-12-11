@@ -83,6 +83,58 @@ class ReportV2Test(unittest.TestCase):
         self.assertEqual((h["say_what_you_need"]["x"], h["say_what_you_need"]["n"]), (1, 3))
         self.assertEqual(h["plan_first"]["detail"], {"big": 2, "planned": 1})
 
+    def test_coaching_distinguishes_plan_artifacts_and_requests(self):
+        for index, text in enumerate(("Build the app", "Build the app. Make a plan first.")):
+            self.session(str(index), prompt(text), tool("TodoWrite", "plan"),
+                         edit("a", "app.py"), edit("b", "ui.py"), edit("c", "db.py"), finish())
+        row = self.report()["coaching"]["dimensions"]["Delegation"]
+        self.assertEqual((row["observed"], row["human_plans"]), (2, 1))
+
+    def test_coaching_keeps_requests_in_time_order_and_results_separate(self):
+        self.session("negative", prompt("Fix app.py. Don't run the tests."), edit(), shell(),
+                     result("test", "3 passed", 0), finish())
+        self.session("early", prompt("Fix app.py and run the tests."), edit(), shell(),
+                     result("test", "1 failed", 1), shell("push", "git push"), finish())
+        self.session("late", prompt("Fix app.py"), edit(), shell(), result("test", "3 passed", 0),
+                     prompt("Run the tests"), finish())
+        self.session("pending", prompt(), edit(), shell(), shell("push", "git push"), finish())
+        self.session("stale", prompt(), edit(), shell(), result("test", "3 passed", 0),
+                     edit("again"), shell("push", "git push"), finish())
+        rows = self.report()["coaching"]["dimensions"]
+        self.assertEqual(rows["Discernment"]["check_results"], {"requested": 1, "unattributed": 2, "failed": 1})
+        self.assertEqual(rows["Discernment"]["unclear"], 1)
+        self.assertEqual(rows["Diligence"]["unclear"], 1)
+        self.assertEqual(rows["Diligence"]["not_observed"], 2)
+        self.assertNotIn("app.py", json.dumps(rows))
+
+    def test_coaching_does_not_credit_a_linked_spec_as_human_text(self):
+        self.session("spec", prompt("Build a tool following spec.md."),
+                     tool("Read", "spec", file_path="spec.md"),
+                     result("spec", "Done when the tests pass."), edit(), finish())
+        data = self.report()["coaching"]
+        self.assertEqual(data["dimensions"]["Description"]["observed"], 0)
+        self.assertIsNone(data["action"])
+
+    def test_coaching_thresholds_and_missing_results(self):
+        for index in range(20):
+            checks = [shell(), result("test", "3 passed", 0)] if index < 17 else []
+            self.session(str(index), prompt(), edit(), *checks, finish())
+        self.assertIsNone(self.report()["coaching"]["action"])
+        self.session("16", prompt(), edit(), finish())
+        self.assertEqual(self.report()["coaching"]["action"]["dimension"], "Discernment")
+        for index in range(6):
+            self.session("pending" + str(index), prompt(), edit(), shell(), finish())
+        self.assertIsNone(self.report()["coaching"]["action"])
+
+    def test_default_paths_skip_old_scoring(self):
+        from unittest.mock import patch
+        self.session("only", prompt(), edit(), finish())
+        with patch.dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)), \
+                patch.object(insight, "analyze", side_effect=AssertionError("unexpected legacy score")):
+            for source in ("claude-code", "all"):
+                self.assertEqual(insight.main(["--source", source, "--no-open", "--quiet",
+                                               "--no-archive", "-o", str(self.home / "report.html")]), 0)
+
     def test_linked_spec_can_add_done_criteria(self):
         self.session("spec", prompt("Build a tool following spec.md."),
                      tool("Read", "spec", file_path="spec.md"),
@@ -457,6 +509,8 @@ class ReportV2Test(unittest.TestCase):
 
         def check_types(actual, model, path=""):
             if actual is None:
+                if path == ".coaching.action":
+                    return
                 self.assertTrue(path.endswith((".rate", ".lo", ".hi", ".goal", ".goal_level", ".have", ".next"))
                                 or path.startswith(".bench.habits.") or path == ".runs", path)
                 return
@@ -515,8 +569,8 @@ class ReportV2Test(unittest.TestCase):
         out = self.home / "r.html"
         done = run("-o", str(out))
         summary = done.stdout.decode()
-        self.assertIn("AI Fluency Level at least 1", summary)
-        self.assertIn("Check after the last change: 1 of 1", summary)
+        self.assertIn("No clear next step", summary)
+        self.assertNotIn("Level", summary)
         self.assertIn(str(out), summary)
         self.assertIn(insight.render_report_v2(data), out.read_text(encoding="utf-8"))
 

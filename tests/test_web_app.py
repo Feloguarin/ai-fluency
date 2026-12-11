@@ -1,5 +1,5 @@
 """The zero-download web app (docs/app) runs a copy of insight.py in the browser.
-These tests keep that copy in sync and pin down exactly what the share payload holds."""
+These tests keep that copy in sync and verify the local report boundary."""
 import json
 import os
 import shutil
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_insight import TestClaudeCodeGolden  # noqa: E402
 
-ALLOWED_KEYS = {"schema", "score", "dimensions"}
+
 
 
 class TestWebApp(unittest.TestCase):
@@ -39,7 +39,7 @@ class TestWebApp(unittest.TestCase):
                 want = '<script src="%s?v=%s"></script>' % (name, hashlib.sha256(f.read()).hexdigest()[:10])
             self.assertIn(want, html, "%s changed: in docs/app/index.html use  %s" % (name, want))
 
-    def test_runner_report_and_share_payload(self):
+    def test_runner_returns_only_private_report(self):
         with tempfile.TemporaryDirectory() as home:
             projects = os.path.join(home, ".claude", "projects")
             TestClaudeCodeGolden.build_fixture(projects)
@@ -52,34 +52,10 @@ class TestWebApp(unittest.TestCase):
                     sys.path.remove(ENGINE)
         self.assertTrue(out["ok"], out.get("log"))
         self.assertIn("<html", out["html"].lower())
-        share = out["share"]
-        self.assertEqual(set(share), ALLOWED_KEYS)
-        self.assertTrue(0 <= share["score"] <= 100)
-        text = json.dumps(share)
-        # Nothing from the person's files: no paths, project names or prompt text.
-        for leak in ("projA", "projB", "auth.py", home, "login", "/"):
-            if leak == "/":
-                # The schema id is the only place a slash may appear.
-                self.assertEqual(text.count("/"), 1)
-            else:
-                self.assertNotIn(leak, text)
-
-
-    def test_share_payload_sends_all_five_habits_or_none(self):
-        sys.path.insert(0, ENGINE)
-        try:
-            import runner
-        finally:
-            sys.path.remove(ENGINE)
-        shrunk = {"Direction": 70.4, "Verification": 55.0, "Context": 60.2, "Iteration": 58.0, "Toolcraft": 49.6}
-        runner._captured["result"] = {"overall": 61.2, "shrunk": shrunk, "measurable": list(shrunk)}
-        self.assertEqual(set(runner.share_payload()["dimensions"]), set(shrunk))
-        # Codex can't show Context; a partial set would hint at the tool, so none are sent.
-        runner._captured["result"] = {"overall": 61.2, "shrunk": shrunk,
-                                      "measurable": [k for k in shrunk if k != "Context"]}
-        out = runner.share_payload()
-        self.assertEqual(out["dimensions"], {})
-        self.assertEqual(out["score"], 61)
+        self.assertEqual(set(out), {"ok", "html"})
+        self.assertIn('"coaching"', out["html"])
+        for leak in ("projA", "projB", "auth.py", home, '"bench"', '"setup"', '"level"'):
+            self.assertNotIn(leak, out["html"])
 
 
 NODE = shutil.which("node")
@@ -115,17 +91,6 @@ class TestWebAppPaths(unittest.TestCase):
         self.assertIsNone(self._js('p.mapPath(".fx/config.json")'))
         self.assertIsNone(self._js('p.mapPath(".fx/credentials.json")'))
         self.assertIsNone(self._js('p.mapPath(".fx/sessions/s1/notes/anything.json")'))
-
-    def test_report_rates_in_words(self):
-        # Rates under 1 in 10 must not round up to "1 in 10" (5% is about 1 in 20).
-        src = open(os.path.join(ROOT, "report", "report.js")).read()
-        start = src.index("const tens = ")
-        end = src.index("\n};\n", src.index("const inTen = ")) + 4
-        script = src[start:end] + ("process.stdout.write(JSON.stringify("
-                                   "[0, 0.004, 0.053, 0.09, 0.12, 0.5, 0.96, 1].map(inTen)));")
-        self.assertEqual(json.loads(subprocess.check_output([NODE, "-e", script])),
-                         ["none", "under 1 in 100", "1 in 20", "1 in 11", "1 in 10", "5 in 10",
-                          "over 9 in 10", "10 in 10"])
 
     def test_codex_never_reads_auth(self):
         self.assertIsNone(self._js('p.mapPath(".codex/auth.json")'))

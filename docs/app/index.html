@@ -6,11 +6,9 @@
 <title>AI Fluency Benchmark | Your private AI report</title>
 <meta name="description" content="See how you actually work with AI. A private report on your AI habits, built entirely in your browser. Nothing to install, nothing uploaded.">
 <meta property="og:title" content="AI Fluency Benchmark | How do you actually work with AI?">
-<meta property="og:description" content="A private report on your AI habits, built in your browser. Then, if you want, see how you stack up against other builders. Your scores are never stored with your name.">
+<meta property="og:description" content="A private report on AI coding habits, built in your browser.">
 <meta property="og:type" content="website">
 <script>
-  // Site configuration. Comparing with others happens on the compare page, from the
-  // "Compare me" button at the end of your report.
   window.AIF_CONFIG = Object.assign({}, window.AIF_CONFIG || {});
 </script>
 <style>
@@ -214,13 +212,13 @@
       <div class="arrow">→</div>
       <div class="step"><span class="mono-label">02 / Your report</span><h3>Only you see it</h3><p>The report exists only in this tab. Nothing is sent while it's built, and no account is needed.</p></div>
       <div class="arrow">→</div>
-      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Rounded numbers, never your name</h3><p>Your report's last screen has a Compare me button. It shows in plain words what's shared, and nothing is sent unless you agree and sign in.</p></div>
+      <div class="step"><span class="mono-label">03 / Save locally</span><h3>Keep a copy</h3><p>Download the HTML report to read it offline.</p></div>
     </div>
     <div class="faq">
       <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page and the engine files load, and then nothing else. The engine's outside files (Pyodide and its packages) must match pinned fingerprints, the two analysis files come from this site and are open source, and the engine blocks every other network request it tries. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
       <details><summary>Why does the browser say “upload”?</summary><p>That's the browser's wording for any page that reads files you pick. Here the files are read into this tab's memory and analyzed there. They are never sent to a server.</p></details>
       <details><summary>Does writing, research or slide work count?</summary><p>Yes, when it happens in the tools above, including Claude desktop tasks. Chats in ChatGPT and Claude on the web aren't stored on your computer, so they aren't included yet. Support for their export files is next on the list.</p></details>
-      <details><summary>What does a high score mean?</summary><p>That your logs show strong working habits with AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
+      <details><summary>What can the report tell me?</summary><p>It checks for plans, explicit success criteria, final checks and checks before sharing. Each finding shows the limits of the available logs.</p></details>
     </div>
   </section>
 </main>

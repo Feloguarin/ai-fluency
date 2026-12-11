@@ -1607,7 +1607,8 @@ class TestReportLearningUXAndFixes(unittest.TestCase):
                     os.environ.pop("CLAUDE_PROJECTS_DIR", None)
                 else:
                     os.environ["CLAUDE_PROJECTS_DIR"] = old_env
-            self.assertTrue(os.path.exists(os.path.join(arch, "insight_history.json")))
+            self.assertTrue(os.path.exists(os.path.join(arch, "insight_history_v2.json")))
+            self.assertFalse(os.path.exists(os.path.join(arch, "insight_history.json")))
             self.assertEqual(glob.glob(os.path.join(arch, "*.jsonl")), [])
 
 
@@ -1629,8 +1630,8 @@ class TestWindowsConsoleEncoding(unittest.TestCase):
                 sys.stdout = old_out
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.exists(out))
-            self.assertIn("AI Fluency Level", printed)
-            self.assertIn("Say what you need:", printed)
+            self.assertIn("No clear next step", printed)
+            self.assertNotIn("Level", printed)
             self.assertIn("Report: " + out, printed)
 
     def test_utf8_stdout_preserves_archetype_emoji(self):

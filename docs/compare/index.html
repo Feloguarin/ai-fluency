@@ -2,637 +2,159 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI Fluency: compare</title>
-<meta name="description" content="See where you stand among people who chose to share their AI Fluency level and habits. Counts only, no individual records.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>AI Fluency Compare</title>
 <style>
-/* VOICE a kind teacher telling a story about you and everyone else
-   IDEA full-screen story slides, each with its own colour and its own kind of picture
-   COLOUR deep green #00463c, lime = you, coral = the twist, cream = calm; slides keep their colour in both themes */
-:root{color-scheme:light dark;--g:#00463c;--ink0:#0c1613;--lime:#d4f57a;--coral:#ff8a70;--cream:#f6f1e4;--bg:light-dark(#ffffff,#0c1613);--ink:light-dark(#10201b,#e8efe9);--mute:light-dark(#5f716b,#9fb2ab);--line:light-dark(#e3e9e6,#22322d);--soft:light-dark(#f2f6f3,#13221d);--you:light-dark(#00463c,#d4f57a);--youSoft:light-dark(#00463c2e,#d4f57a3a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1613}}
-*{box-sizing:border-box;min-width:0}
-i{font-style:normal}
-html{scroll-snap-type:y proximity}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.03em;line-height:1.02;margin:0}
-a{color:inherit}
-/* top: made-up tag + story segments */
-.top{position:fixed;top:0;left:0;right:0;z-index:6}
-.demo{background:#ffe2da;color:#8a2a14;text-align:center;font-size:13px;font-weight:600;padding:6px 16px}
-.seg{display:flex;gap:4px;padding:6px max(5vw,16px);pointer-events:none}
-.seg i{flex:1;height:4px;border-radius:2px;background:rgba(127,140,135,.35);overflow:hidden;position:relative}
-.seg i b{position:absolute;inset:0;width:0;background:currentColor;transition:width .2s}
-/* slides */
-.s{min-height:100vh;display:grid;align-content:center;justify-items:center;text-align:center;padding:clamp(88px,10vw,120px) max(5vw,16px) clamp(56px,8vw,90px);scroll-snap-align:start;position:relative;overflow:hidden}
-.s>*{max-width:780px;width:100%}
-.k{display:inline-block;width:auto;font:700 12.5px Inter,sans-serif;letter-spacing:.09em;text-transform:uppercase;border-radius:999px;padding:5px 12px;background:rgba(127,140,135,.18)}
-.s h1,.s h2{font-size:clamp(36px,6.2vw,72px);font-weight:800;margin-top:16px;max-width:15ch;justify-self:center}
-.tell{margin:18px auto 0;font-size:clamp(17px,1.7vw,21px);max-width:44ch;opacity:.85}
-.tell b{opacity:1}
-.viz{margin-top:clamp(26px,4vw,44px)}
-.fine{margin-top:16px;font-size:13.5px;opacity:.7}
-.bk{background:var(--ink0);color:#e8efe9}.bk .k{background:#1d2f29;color:var(--lime)}.bk h1 em,.bk h2 em{font-style:normal;color:var(--lime)}
-.gr{background:var(--g);color:#eef6ef}.gr .k{background:#0f5a4c;color:var(--lime)}.gr h1 em,.gr h2 em{font-style:normal;color:var(--lime)}
-.lm{background:var(--lime);color:#0f2a24}.lm .k{background:#0f2a24;color:var(--lime)}.lm h2 em{font-style:normal;text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:.12em}
-.cr{background:var(--cream);color:#16241f}.cr .k{background:#e7dfcb;color:#00463c}.cr h2 em{font-style:normal;color:#00463c}
-.co{background:var(--coral);color:#2b0d05}.co .k{background:#2b0d05;color:var(--coral)}.co h2 em{font-style:normal;text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:.12em}
-.th{background:var(--bg);color:var(--ink)}
-/* 0 crowd */
-.big{font:800 clamp(80px,15vw,170px)/.9 "Inter Tight",sans-serif;letter-spacing:-.05em;color:var(--lime)}
-.crowd{width:min(560px,100%);display:block;margin:0 auto}
-/* 1 levels as people */
-.iso{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,2vw,18px);align-items:end}
-.col{display:flex;flex-direction:column;justify-content:flex-end;gap:3px}
-.col b{font:800 clamp(18px,2.4vw,26px) "Inter Tight",sans-serif;color:#a9c8bc;margin-bottom:6px}
-.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
-.row svg{width:100%;height:auto;display:block;fill:#2f7a6b}
-.col.me b{color:var(--lime)}.col.me svg{fill:var(--lime)}
-.isol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,2vw,18px);margin-top:10px;font-size:13.5px;color:#a9c8bc}
-.isol .me{color:#fff;font-weight:700}
-/* 2 types */
-.types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.ty{border-radius:18px;padding:14px 12px 12px;background:rgba(15,42,36,.08);display:grid;justify-items:center;gap:4px}
-.ty svg{width:min(110px,70%);height:auto}
-.ty b{font:800 17px "Inter Tight",sans-serif}
-.ty span{font-size:13.5px;opacity:.75}
-.ty.me{background:#0f2a24;color:var(--lime);transform:scale(1.04);box-shadow:0 14px 40px rgba(15,42,36,.3)}
-.ty.me span{opacity:.9}
-.ty polygon.sh{fill:rgba(15,42,36,.75)}.ty.me polygon.sh{fill:var(--lime)}
-.ty polygon.ax{fill:none;stroke:rgba(15,42,36,.2)}.ty.me polygon.ax{stroke:rgba(212,245,122,.3)}
-/* 3 curve */
-.curve{width:100%;height:auto;display:block}
-/* 4 twins */
-.tw{width:min(640px,100%);height:auto;display:block;margin:0 auto}
-/* 5 heat */
-.heat{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto;position:relative}
-.heat .c{aspect-ratio:1.25;border-radius:10px;display:grid;place-items:center;font:700 clamp(12px,1.6vw,15px) "Inter Tight",sans-serif;position:relative}
-.heat .c.x{background:transparent;border:1.5px dashed rgba(232,239,233,.25)}
-.heat .c.me{box-shadow:0 0 0 3px #fff}
-.heat .c.me::after{content:"you";position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);background:#fff;color:#00463c;font:800 12px "Inter Tight",sans-serif;border-radius:999px;padding:2px 8px}
-.heat .yl{font-size:12.5px;color:#a9c8bc;display:grid;align-items:center;justify-items:end;padding-right:4px;white-space:nowrap}
-.heat .xl{font-size:12.5px;color:#a9c8bc;text-align:center}
-.zone{grid-row:1/3;grid-column:4/7;position:absolute;inset:-5px;border:2.5px dashed var(--lime);border-radius:14px;pointer-events:none}
-.zone span{position:absolute;top:-30px;right:0;font:700 13px Inter,sans-serif;color:var(--lime);white-space:nowrap}
-.axl{display:flex;justify-content:space-between;max-width:560px;margin:10px auto 0;font-size:13px;color:#a9c8bc;padding-left:64px}
-/* 6 slope */
-.slope{width:min(540px,100%);height:auto;display:block;margin:0 auto}
-/* 7 podium */
-.pack{width:min(640px,100%);height:auto;display:block;margin:0 auto;overflow:visible}
-.anim .s .pack .bb{transform:scale(0);transform-box:fill-box;transform-origin:center}
-.anim .s.in .pack .bb{transition:transform .7s cubic-bezier(.3,1.4,.5,1);transition-delay:calc(var(--d)*110ms + 200ms);transform:none}
-.pod{--dp:clamp(9px,1.6vw,16px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:max(12px,calc(var(--dp) + 8px));padding-right:var(--dp);align-items:end;max-width:620px;margin:0 auto}
-.pc{display:grid;gap:10px;justify-items:center}
-.pc p{margin:0;font-weight:700;font-size:clamp(14px,1.7vw,17px);line-height:1.25;min-height:2.5em;display:grid;align-items:end}
-.pc p.me::before{content:"your tip";display:block;justify-self:center;width:auto;font:800 12px "Inter Tight",sans-serif;background:#0f2a24;color:var(--lime);border-radius:999px;padding:2px 9px;margin-bottom:6px}
-.blk{width:100%;border-radius:2px 0 0 0;background:#0f2a24;color:var(--lime);display:grid;align-content:start;justify-items:center;padding-top:14px;transform-origin:bottom;position:relative;margin-top:var(--dp)}
-.blk::before,.blk::after{content:"";position:absolute;pointer-events:none}
-.blk::before{left:0;right:0;bottom:100%;height:var(--dp);background:#36574d;transform:skewX(-45deg);transform-origin:left bottom}
-.blk::after{top:0;bottom:0;left:100%;width:var(--dp);background:#050f0c;transform:skewY(-45deg);transform-origin:left bottom}
-.blk b{font:800 clamp(30px,4vw,46px)/1 "Inter Tight",sans-serif}
-.blk span{font-size:14px;color:#cfe3d9;margin-top:4px}
-/* 8 card */
-.card{width:min(380px,100%);margin:0 auto;border-radius:26px;background:linear-gradient(160deg,#00463c,#0a2f28);color:#eef6ef;padding:26px 24px;text-align:left;display:grid;gap:16px;box-shadow:0 30px 80px rgba(0,0,0,.45);position:relative;overflow:hidden}
-.card::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(212,245,122,.35),transparent 70%)}
-.card .cl{font:700 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#a9c8bc}
-.card .lv{font:800 52px/1 "Inter Tight",sans-serif;color:var(--lime)}
-.card .tp{display:flex;gap:12px;align-items:center}
-.card .tp svg{width:64px;height:64px;flex:none}
-.card .tp b{font:800 24px "Inter Tight",sans-serif;display:block}
-.card dl{margin:0;display:grid;gap:10px}
-.card dt{font-size:12px;color:#a9c8bc;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
-.card dd{margin:2px 0 0;font:700 17px "Inter Tight",sans-serif}
-.card .ft{font-size:12px;color:#a9c8bc;border-top:1px solid #1f5c50;padding-top:12px}
-.btn{display:inline-block;font:600 16px Inter,sans-serif;border-radius:14px;padding:12px 22px;cursor:pointer;border:0;background:var(--lime);color:#0f2a24;text-decoration:none}
-.btn.o{background:transparent;color:inherit;border:1px solid var(--line)}
-/* 9 shared */
-.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.chips span{font-size:15px;border-radius:999px;padding:5px 13px;background:var(--youSoft);font-weight:600}
-.chips.no span{background:var(--soft);color:var(--mute);text-decoration:line-through;font-weight:500}
-.th h3{font:700 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:22px 0 10px}
-.th .k{background:var(--soft);color:var(--mute)}
-footer{padding:28px max(5vw,16px);font-size:13.5px;color:var(--mute);text-align:center;background:var(--bg)}
-/* motion */
-.anim .s .viz{opacity:0;transform:translateY(20px);transition:opacity .6s,transform .6s}
-.anim .s.in .viz{opacity:1;transform:none}
-.anim .s .pop{opacity:0;transform:scale(.4)}
-.anim .s.in .pop{animation:pop .45s cubic-bezier(.3,1.5,.5,1) forwards;animation-delay:calc(var(--d)*14ms + 200ms)}
-.anim .s .draw{stroke-dasharray:var(--l);stroke-dashoffset:var(--l)}
-.anim .s.in .draw{transition:stroke-dashoffset 1.3s ease-out .3s;stroke-dashoffset:0}
-.anim .s .blk{transform:scaleY(0)}
-.anim .s.in .blk{transition:transform .7s cubic-bezier(.2,1.1,.4,1);transform:none}
-.anim .s.in .pc:nth-child(1) .blk{transition-delay:.35s}.anim .s.in .pc:nth-child(3) .blk{transition-delay:.55s}
-@keyframes pop{to{opacity:1;transform:none}}
-@media(max-width:620px){.types{gap:8px}.ty{padding:10px 6px;border-radius:14px}.ty b{font-size:14px}.ty span{font-size:12px}.ty.me{transform:none}.heat{margin-top:40px}.isol{font-size:11.5px}.heat{gap:4px}.heat .yl{font-size:11px}.axl{padding-left:48px;font-size:11.5px}.zone span{font-size:11.5px;top:-26px}}
-/* shadcn-style controls (from the GPT design pass) */
-:where(a,button,summary,input,textarea):focus-visible{outline:2px solid var(--ring,#d4f57a);outline-offset:3px}
-.ui-btn{min-height:44px;padding:9px 16px;border:1px solid transparent;border-radius:10px;display:inline-flex;justify-content:center;align-items:center;gap:8px;font:600 15px/1.2 Inter,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
-.ui-btn svg{width:17px;height:17px;flex:none}
-.ui-btn.primary{background:var(--you);color:var(--bg)}
-.ui-btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
-.ui-btn.lime{background:var(--lime);color:#0f2a24}
-.ui-btn.glass{background:#ffffff14;color:#fff;border-color:#ffffff3a}
-@media(hover:hover){.ui-btn.secondary:hover,.ui-btn.glass:hover{background:#ffffff22}.ui-btn.primary:hover,.ui-btn.lime:hover{box-shadow:inset 0 0 0 2px #0000002a}}
-/* share dialog */
-dialog.sh{max-width:min(560px,94vw);max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line)}
-.sh .dlg{gap:18px}
-.sh .x{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-size:24px;cursor:pointer}
-.sh .pick{display:flex;flex-wrap:wrap;gap:6px}
-.sh .pick button{font:600 14px Inter,sans-serif;border-radius:999px;padding:7px 13px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
-.sh .pick button[aria-pressed=true]{background:var(--you);color:var(--bg);border-color:transparent}
-.sh textarea{width:100%;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px;font:15px/1.5 Inter,sans-serif;background:var(--soft);color:var(--ink)}
-.sh .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.sh .acts .wide{grid-column:1/-1}
-.sh .note{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:flex-start}
-.sh .st8{font-size:13.5px;color:var(--you);font-weight:600;min-height:1.2em;margin:0}
-/* the card: raised rim, sheen that follows the pointer, gentle tilt */
-.share-preview{width:min(100%,420px);margin:0 auto;perspective:900px}
-.share-card{position:relative;overflow:hidden;display:grid;gap:16px;padding:22px 22px 18px;border-radius:22px;text-align:left;color:#f2f8f3;
- background:radial-gradient(120% 80% at var(--mx,80%) var(--my,0%),#ffffff26,transparent 55%),linear-gradient(150deg,#00594b,#00463c 45%,#0a2b24);
- border:1px solid #5f9486;box-shadow:inset 0 1px 0 #ffffff40,0 6px 0 #04211b,0 22px 40px #0007;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .14s ease-out;transform-style:preserve-3d}
-.share-card::after{content:"";position:absolute;inset:-40% -10% auto auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#d4f57a55,transparent 68%);pointer-events:none}
-.share-card .ey{font:700 11.5px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#bed9cb;display:flex;justify-content:space-between;gap:8px}
-.share-card .hl{font:800 clamp(23px,5.4vw,29px)/1.08 "Inter Tight",sans-serif;letter-spacing:-.02em;color:#fff;text-wrap:balance}
-.share-card .hl em{font-style:normal;color:#d4f57a}
-.share-card .sts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.share-card .sts div{background:#ffffff12;border:1px solid #ffffff1f;border-radius:12px;padding:10px 10px 9px;transform:translateZ(18px)}
-.share-card .sts b{display:block;font:800 clamp(19px,4.4vw,25px)/1 "Inter Tight",sans-serif;color:#d4f57a;white-space:nowrap}
-.share-card .sts span{display:block;margin-top:5px;font-size:12px;line-height:1.25;color:#cfe3d9}
-.share-card .ft{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;align-items:baseline;border-top:1px solid #ffffff26;padding-top:12px;font-size:12.5px;color:#cfe3d9}
-.share-card .ft b{color:#fff;font-weight:700;white-space:nowrap}.share-card .ft span{white-space:nowrap}
-@media(prefers-reduced-motion:no-preference){.share-preview.idle .share-card{animation:float 6s ease-in-out infinite}}
-@keyframes float{0%,100%{transform:rotateX(4deg) rotateY(-6deg)}50%{transform:rotateX(-3deg) rotateY(6deg)}}
-@media(max-width:600px){dialog.sh{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:92svh;border-radius:22px 22px 0 0}.sh .dlg{padding-bottom:max(20px,env(safe-area-inset-bottom))}}
-dialog.sh{border-radius:22px;padding:0;width:100%;background:var(--bg);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.4)}
-dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
-.sh .dlg{position:relative;padding:24px;display:grid;text-align:left}
-.sh h2:focus{outline:none}.sh h2{font:800 24px/1.1 "Inter Tight",sans-serif;letter-spacing:-.02em;padding-right:40px}
-.sh h3{font:700 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:0 0 8px}
-.shr{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-/* join panel */
-.join{background:#0c1613;color:#e8efe9;padding:calc(56px + 2vw) max(5vw,16px) 56px;display:grid;justify-items:center;text-align:center}
-.join>*{max-width:680px;width:100%}.join>.k{width:auto}
-.join h1{font:800 clamp(34px,5vw,56px)/1.05 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.025em;margin:10px 0 0}
-.join .k{color:#9fb2ab}
-.join p{color:#b9cbc4;font-size:17px}
-.join pre{margin:14px 0 0;text-align:left;background:#13221d;border:1px solid #22322d;border-radius:14px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d4f57a;white-space:pre-wrap;max-height:260px;overflow:auto}
-.join[hidden]{display:none}
-.join .signin{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
-.join .signin .btn{min-width:220px}
-.join .signin .btn:disabled{opacity:.45;cursor:not-allowed}
-.join .note{font-size:14px;color:#9fb2ab}
-.join .status{margin-top:18px;border:1px solid #2f443d;border-radius:14px;padding:14px 16px;text-align:left;display:grid;gap:6px}
-.join .status b{color:#fff}
-.join .bar{height:10px;border-radius:5px;background:#22322d;overflow:hidden}.join .bar i{display:block;height:100%;background:#d4f57a;border-radius:5px}
-.join .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
-.join .acts .btn{background:#d4f57a;color:#0f2a24;border:0}
-.join .acts .btn[disabled]{opacity:.45;cursor:not-allowed}
-.join .note{font-size:13.5px;color:#9fb2ab}
-.join a{color:#d4f57a}
-.join .down{margin-top:26px;font-size:14px;color:#9fb2ab}
-/* Real results, shown after sign-in in place of the made-up preview */
-.real{display:contents}
-.real[hidden]{display:none}
-.rs .meta{font-size:14px;opacity:.75;margin-top:14px}
-.rs .tell a{color:inherit}
-.rlv{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:end;height:200px;margin-top:22px}
-.rlv div{display:grid;align-content:end;justify-items:center;gap:6px;height:100%;font-size:14px;color:#9fb2ab}
-.rlv i{display:block;width:100%;border-radius:8px 8px 0 0;background:#2f5a4e;min-height:4px}
-.rlv .me i{background:#d4f57a}.rlv .me{color:#fff;font-weight:700}
-.rlv .x i{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
-.rhb{display:grid;gap:14px;margin-top:22px}
-.rhb .row{display:grid;grid-template-columns:minmax(130px,1fr) 2fr;gap:6px 14px;align-items:center}
-.rhb .nm{font-size:15px;color:#e8efe9}.rhb .nm small{display:block;color:#9fb2ab;font-size:13px}
-.rhb .strip{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px}
-.rhb .strip i{display:block;height:100%;background:#2f5a4e}
-.rhb .strip i.me{background:#d4f57a}.rhb .strip i.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
-.rhb .scale{display:flex;justify-content:space-between;font-size:12.5px;color:#9fb2ab;grid-column:2}
-.rref{display:grid;gap:22px;margin-top:22px}
-.rref .nm{font-size:15px;color:#e8efe9}.rref .nm small{display:block;color:#9fb2ab;font-size:13px;margin-top:2px}
-.rref .bars{display:grid;gap:6px;margin-top:8px}
-.rref .bar{display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13.5px;color:#9fb2ab}
-.rref .track{position:relative;height:18px;border-radius:6px;background:#16241f;overflow:hidden}
-.rref .track i{position:absolute;top:0;bottom:0;left:0;border-radius:6px;background:#2f5a4e}
-.rref .track i.me{background:#d4f57a}
-.rref .track b{position:absolute;top:0;bottom:0;background:#d4f57a;opacity:.35}
-.rref .you{color:#fff;font-weight:700}
-.rs .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:28px}
-.rs .viz{width:100%;max-width:720px;text-align:left}
-.rs .rlv{height:240px}
-#r-ref h2,#r-hb h2{font-size:clamp(30px,4.6vw,54px);max-width:20ch}
-@media(max-width:560px){.rhb{gap:12px}.rhb .row{grid-template-columns:1fr;gap:4px}.rhb .scale{grid-column:1}.rhb .row>span:empty{display:none}.rref .bar{grid-template-columns:72px 1fr 78px;gap:8px;font-size:12.5px}.rs .tell{font-size:16px}}
-html.joined .demo,html.joined .s:not(.rs){display:none}
+* { box-sizing: border-box; }
+body { max-width: 760px; margin: 48px auto; padding: 0 20px; background: #f5f3eb; color: #182d25; font: 16px/1.6 system-ui, sans-serif; }
+h1, h2 { font-family: Georgia, serif; font-weight: 400; line-height: 1.1; }
+h1 { font-size: clamp(2.4rem, 7vw, 4rem); }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: #dcf49b; border: 1px solid #51655b; border-radius: 6px; padding: 8px 12px; margin: 0 8px 8px 0; cursor: pointer; }
+:focus-visible { outline: 3px solid #9e5529; outline-offset: 3px; }
+table { border-collapse: collapse; margin-bottom: 16px; text-align: left; }
+td, th { padding: 5px 16px 5px 0; border-bottom: 1px solid #c4cec3; }
+details { border-top: 1px solid #c4cec3; padding: 8px 0; }
+summary { cursor: pointer; }
+footer { margin-top: 30px; }
 </style>
 </head>
 <body>
-<div class="top" aria-hidden="true"><div class="demo">Preview of the story · made-up data until enough real people share</div><div class="seg" id="seg"></div></div>
-
-<section id="join" class="join" aria-labelledby="joinT">
- <span class="k">Compare</span>
- <h1 id="joinT">See where you stand among other people.</h1>
- <div id="joinBody"></div>
- <p class="down">Below: a preview of the story you'll get, with made-up numbers. ↓</p>
-</section>
-<section id="real" class="real" hidden aria-labelledby="realT" aria-live="polite"></section>
-<section id="w0" class="s bk">
- <span class="k">Your place in the crowd</span>
- <div class="viz" style="margin-top:20px">
-  <div class="big" id="count">1,240</div>
- </div>
- <h1>people shared how they work with AI this week.</h1>
- <p class="tell">Here's where <b>you</b> fit in.</p>
- <div class="viz"><svg class="crowd" id="crowd" viewBox="0 0 560 220" role="img" aria-label="A crowd of dots with you in the middle, highlighted"></svg></div>
-</section>
-
-<section id="w1" class="s gr">
- <span class="k">Your level</span>
- <h2>You're at <em>Level 2</em>, like 42 in 100 people.</h2>
- <div class="viz">
-  <div class="iso" id="iso" role="img" aria-label="100 people by level: 17 at level 1, 42 at level 2 like you, 27 at level 3, 11 at level 4, 3 at level 5."></div>
-  <div class="isol"><span>1 Starting</span><span class="me">2 You</span><span>3 Proficient</span><span>4 Advanced</span><span>5 Expert</span></div>
- </div>
- <p class="tell"><b>41 in 100</b> are higher up. That's where you're going next.</p>
-</section>
-
-<section id="w2" class="s lm">
- <span class="k">Your type</span>
- <h2>You're a <em>Director</em>.</h2>
- <p class="tell">You steer well: you plan first and say exactly what to fix. You check less at the end. <b>22 in 100</b> people are Directors.</p>
- <div class="viz"><div class="types" id="types" role="img" aria-label="Six working types and how common each is. You are a Director, 22 in 100."></div></div>
- <p class="fine">Each shape shows a type's habits. Your type comes from the rounded habits you shared. Beta.</p>
-</section>
-
-<section id="wu" class="s bk">
- <span class="k">What you use AI for</span>
- <h2>You use AI to <em>build</em>. So do 38 in 100 people.</h2>
- <p class="tell">Building is the most common #1 use. Yours also leans on <b>research</b>, which only 21 in 100 people put first.</p>
- <div class="viz"><svg class="pack" id="pack" viewBox="0 0 640 400" role="img" aria-label="What people use AI for most. Building 38 in 100, which is your top use. Research 21, ideas and design 14, learning 12, customer work 9, automation 6."></svg></div>
- <p class="fine">Each bubble is the share of people whose #1 use it is. Beta.</p>
-</section>
-
-<section id="w3" class="s cr">
- <span class="k">Your superpower</span>
- <h2>Your fixes are clearer than <em>85 in 100</em> people's.</h2>
- <div class="viz"><svg class="curve" id="curve" viewBox="0 0 700 330" role="img" aria-label="A curve of how often people give clear fixes. You are at 81 percent, ahead of about 85 in 100 people."></svg></div>
- <p class="fine">Likely between 78 and 91 in 100</p>
-</section>
-
-<section id="w4" class="s bk">
- <span class="k">Your AI twins</span>
- <h2><em>212 people</em> work just like you.</h2>
- <p class="tell">Same type, same level. They're your twins, and they're the best people to learn from.</p>
- <div class="viz"><svg class="tw" id="twins" viewBox="0 0 700 380" role="img" aria-label="1,240 people as 124 dots. 21 dots near you are your twins, about 212 people."></svg>
-  <p class="fine">1 dot = 10 people</p></div>
-</section>
-
-<section id="w5" class="s gr">
- <span class="k">The twist</span>
- <h2>Most planners also check. <em>You don't yet.</em></h2>
- <div class="viz">
-  <div class="heat" id="heat" role="img" aria-label="People by how often they plan and how often they check. Among people who plan as much as you, 8 in 10 check at least 40 percent of the time. You plan a lot but check 38 percent."></div>
-  <div class="axl"><span>checks rarely</span><span>checks often</span></div>
- </div>
- <p class="tell"><b>8 in 10</b> people who plan as much as you also check often. You're just outside the box.</p>
- <p class="fine">Each square counts people. Blank squares have fewer than 25. Going together doesn't prove one causes the other.</p>
-</section>
-
-<section id="w6" class="s co">
- <span class="k">One level up</span>
- <h2>Your twins at Level 3 do <em>one thing</em> differently.</h2>
- <div class="viz"><svg class="slope" id="slope" viewBox="0 0 600 400" role="img" aria-label="Your twins at Level 2 versus Level 3. Check after the last change rises from 34 to 63 percent. Clear fixes, planning and saying what you need barely change."></svg></div>
- <p class="tell">They check after the AI's last change almost <b>twice as often</b>. Everything else barely moves.</p>
- <p class="fine">212 twins at Level 2 · 48 at Level 3 · middle person of each group</p>
-</section>
-
-<section id="w7" class="s lm">
- <span class="k">Your top tip</span>
- <h2>Your #1 tip is the <em>#1 tip</em> at Level 2.</h2>
- <div class="viz"><div class="pod" id="pod" role="img" aria-label="Most common tips at Level 2: first, check after the last change, 41 in 100. Second, turn repeat fixes into rules, 23 in 100. Third, write a project note, 17 in 100."></div></div>
- <p class="tell"><b>41 in 100</b> people at your level got the same advice. You're in good company.</p>
-</section>
-
-<section id="w8" class="s bk">
- <span class="k">Your card</span>
- <h2>You and your AI, on one card.</h2>
- <div class="viz">
-  <div class="card" id="card">
-   <div><div class="cl">AI Fluency · 2026</div><div class="lv">Level 2</div></div>
-   <div class="tp"><svg viewBox="-50 -50 100 100" id="cardGlyph" aria-hidden="true"></svg><div><span class="cl">Type</span><b>The Director</b></div></div>
-   <dl>
-    <div><dt>Superpower</dt><dd>Clear fixes · ahead of 85 in 100</dd></div>
-    <div><dt>Twins</dt><dd>212 people work like you</dd></div>
-    <div><dt>Next step</dt><dd>Check after the last change</dd></div>
-   </dl>
-   <div class="ft">1,240 people · week 2026-W50 · preview, made-up data</div>
-  </div>
-  <p class="shr"><button class="ui-btn lime sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my card</button></p>
- </div>
-</section>
-
-<section id="w9" class="s th">
- <span class="k">Your share</span>
- <h2>This is all you shared.</h2>
- <div class="viz">
-  <h3>Shared</h3><div class="chips"><span>Level 2</span><span>Each habit, rounded to 10s</span><span>What you use AI for, rounded to 10s</span><span>Coding</span><span>Suggestion types</span></div>
-  <h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div>
- </div>
- <p class="tell" style="color:var(--mute)">It's saved with your account, never your name or email, and you can delete it at any time (months already published stay as they are). Your type and twins are worked out from the group totals.</p>
- <p style="margin-top:26px"><a class="btn o" href="../">Back to AI Fluency</a></p>
-</section>
-
-<footer>Groups under 25 people are never shown · only group totals are published · your numbers are saved with your account, never your name or email · <a href="../#privacy">privacy</a> · <a href="data/">your data</a></footer>
-
-<dialog id="shDlg" class="sh" aria-labelledby="shT">
- <div class="dlg">
-  <button class="x" type="button" id="shX" aria-label="Close">×</button>
-  <h2 id="shT" tabindex="-1" autofocus>Show people how you work with AI.</h2>
-  <div class="share-preview idle" id="shPrev"><div class="share-card" id="shCard"></div></div>
-  <div><h3>Pick your headline</h3><div class="pick" id="shPick" role="group" aria-label="Pick your headline"></div></div>
-  <div><h3><label for="shText">Your post (you can edit it)</label></h3><textarea id="shText"></textarea></div>
-  <div class="acts">
-   <button class="ui-btn primary wide" type="button" id="shNative" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share…</button>
-   <a class="ui-btn secondary" id="shX1" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>Post on X</a>
-   <a class="ui-btn secondary" id="shLi" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.2 0-2.9-1.8-2.9s-2 1.4-2 2.8V21h-4z"/></svg>LinkedIn</a>
-   <button class="ui-btn secondary wide" type="button" id="shCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy post</button>
-  </div>
-  <p class="st8" id="shSt" aria-live="polite"></p>
-  <p class="note"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Only what's in this post is shared, and only if you post it. Your messages, code and names never leave your computer.</span></p>
- </div>
-</dialog>
-
+<main>
+  <section id="join" aria-labelledby="join-title">
+    <h1 id="join-title">AI Fluency Compare</h1>
+    <div id="joinBody"><p>Compare was part of earlier AI Fluency reports. You can manage your previous contributions on the <a href="data/">your data</a> page.</p></div>
+    <p id="notice" role="status"></p>
+  </section>
+  <section id="results" hidden aria-labelledby="results-title"></section>
+</main>
+<footer><a href="../">AI Fluency</a> · <a href="data/">Your data</a> · <a href="../#privacy">Privacy</a></footer>
 <script>
-{
-const $=id=>document.getElementById(id);
-const NS="http://www.w3.org/2000/svg";
-let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const anim=!matchMedia("(prefers-reduced-motion: reduce)").matches&&"IntersectionObserver" in window;
-if(anim)document.documentElement.classList.add("anim");
-const fmt=n=>n.toLocaleString("en-US");
-
-// 0 · crowd of 1,240 (1 dot = 5 people), you in the middle
-{let c="";const N=248,cx=280,cy=110;for(let i=1;i<=N;i++){const r=9.2*Math.sqrt(i),a=i*2.39996;const x=cx+r*Math.cos(a)*1.9,y=cy+r*Math.sin(a)*.72;if(x<6||x>554)continue;c+=`<circle class="pop" style="--d:${i%60}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="#2f7a6b"/>`}
- c+=`<circle cx="${cx}" cy="${cy}" r="11" fill="#d4f57a" stroke="#0c1613" stroke-width="4"/><text x="${cx}" y="${cy-20}" text-anchor="middle" fill="#d4f57a" font-family="Inter Tight" font-weight="800" font-size="17">you</text>`;$("crowd").innerHTML=c}
-
-// 1 · 100 people by level
-{const LV=[17,42,27,11,3],P='<svg viewBox="0 0 20 28"><circle cx="10" cy="6" r="5"/><path d="M2 27c0-7 3.5-12 8-12s8 5 8 12z"/></svg>';let k=0;
- $("iso").innerHTML=LV.map((n,li)=>{const rows=[];let left=n;while(left>0){const r=Math.min(5,left);rows.unshift(r);left-=r}
-  return `<div class="col ${li===1?"me":""}"><b>${n}</b>${rows.map(r=>`<div class="row">${Array.from({length:r},()=>`<span class="pop" style="--d:${k++%70};display:block">${P}</span>`).join("")}</div>`).join("")}</div>`}).join("")}
-
-// type shapes: 8 habits, typical values 0..1
-const TYPES=[["Director",22,[.2,.75,.35,.85,.3,.3,.3,.6]],["Sprinter",24,[.15,.2,.4,.5,.2,.2,.3,.4]],["Inspector",17,[.3,.35,.85,.6,.3,.3,.7,.8]],["Architect",14,[.8,.8,.5,.5,.5,.6,.4,.5]],["Delegator",13,[.4,.5,.3,.4,.3,.7,.8,.4]],["All-rounder",10,[.7,.75,.75,.8,.6,.6,.7,.75]]];
-const glyph=(v,fillVar)=>{const pt=(r,i)=>{const a=(i*45-90)*Math.PI/180;return `${(r*Math.cos(a)).toFixed(1)},${(r*Math.sin(a)).toFixed(1)}`};
- return `<polygon class="ax" points="${v.map((_,i)=>pt(46,i)).join(" ")}" stroke-width="1.2"/><polygon class="sh" points="${v.map((x,i)=>pt(8+38*x,i)).join(" ")}"${fillVar?` fill="${fillVar}"`:""}/>`};
-// 2 · six types
-$("types").innerHTML=TYPES.map((t,i)=>`<div class="ty ${i===0?"me":""}"><svg viewBox="-50 -50 100 100" aria-hidden="true">${glyph(t[2])}</svg><b>${i===0?"You · ":""}${t[0]}</b><span>${t[1]} in 100</span></div>`).join("");
-$("cardGlyph").innerHTML=`<polygon points="${TYPES[0][2].map((_,i)=>{const a=(i*45-90)*Math.PI/180;return `${(46*Math.cos(a)).toFixed(1)},${(46*Math.sin(a)).toFixed(1)}`}).join(" ")}" fill="none" stroke="rgba(212,245,122,.3)" stroke-width="1.5"/>`+`<polygon points="${TYPES[0][2].map((x,i)=>{const a=(i*45-90)*Math.PI/180,r=8+38*x;return `${(r*Math.cos(a)).toFixed(1)},${(r*Math.sin(a)).toFixed(1)}`}).join(" ")}" fill="#d4f57a"/>`;
-
-// 3 · bell curve of clear-fix rate, you at 81%, ~85 in 100 to your left
-{const W=700,L=40,R=660,base=270,top=40,mu=62,sd=18,you=81;const X=v=>L+(R-L)*v/100,f=v=>Math.exp(-((v-mu)**2)/(2*sd*sd));
- let full=`M${X(0)},${base}`,sh=`M${X(0)},${base}`;for(let v=0;v<=100;v+=1){const y=base-(base-top)*f(v);full+=` L${X(v).toFixed(1)},${y.toFixed(1)}`;if(v<=you)sh+=` L${X(v).toFixed(1)},${y.toFixed(1)}`}
- full+=` L${X(100)},${base}Z`;sh+=` L${X(you)},${base}Z`;const yy=base-(base-top)*f(you);
- $("curve").innerHTML=`<path d="${full}" fill="#e7dfcb"/><path d="${sh}" fill="#00463c"/>
- <text x="${X(52)}" y="${base-70}" text-anchor="middle" fill="#d4f57a" font-family="Inter Tight" font-weight="800" font-size="34">85 in 100</text>
- <text x="${X(52)}" y="${base-44}" text-anchor="middle" fill="#cfe3d9" font-family="Inter" font-weight="600" font-size="16">are here, behind you</text>
- <line x1="${X(you)}" y1="${yy-6}" x2="${X(you)}" y2="18" stroke="#16241f" stroke-width="3"/>
- <path d="M${X(you)},18 h64 l-12,13 l12,13 h-64z" fill="#d9482b"/><text x="${X(you)+8}" y="37" fill="#fff" font-family="Inter Tight" font-weight="800" font-size="16">You</text>
- <circle cx="${X(you)}" cy="${yy}" r="8" fill="#d4f57a" stroke="#16241f" stroke-width="3"/>
- <line x1="${L}" y1="${base}" x2="${R}" y2="${base}" stroke="#16241f" stroke-width="2"/>
- <text x="${L}" y="${base+28}" fill="#16241f" opacity=".7" font-family="Inter" font-size="16">0%</text><text x="${X(you)}" y="${base+28}" text-anchor="middle" fill="#16241f" font-family="Inter" font-weight="700" font-size="16">81%</text><text x="${R}" y="${base+28}" text-anchor="end" fill="#16241f" opacity=".7" font-family="Inter" font-size="16">100%</text>
- <text x="${(L+R)/2}" y="${base+54}" text-anchor="middle" fill="#16241f" opacity=".7" font-family="Inter" font-size="16">How often a fix names the problem and the change</text>`}
-
-// 4 · twins constellation: 124 dots (1 = 10 people), 21 twins near you
-{const cx=350,cy=190;let lines="",dots="";seed=11;
- for(let i=0;i<21;i++){const a=i/21*Math.PI*2+rnd()*.25,r=48+rnd()*70;const x=cx+r*Math.cos(a)*1.45,y=cy+r*Math.sin(a)*.95;const l=Math.hypot(x-cx,y-cy).toFixed(0);
-  lines+=`<line class="draw" style="--l:${l}" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#d4f57a" stroke-opacity=".35" stroke-width="1.5"/>`;
-  dots+=`<circle class="pop" style="--d:${30+i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="#d4f57a"/>`}
- for(let i=0;i<103;i++){const a=rnd()*Math.PI*2,r=135+rnd()*48;const x=cx+r*Math.cos(a)*1.75,y=cy+r*Math.sin(a)*.95;if(x<8||x>692||y<8||y>372){i--;continue}dots+=`<circle class="pop" style="--d:${i%40}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#2f443d"/>`}
- $("twins").innerHTML=lines+dots+`<circle cx="${cx}" cy="${cy}" r="14" fill="#fff"/><text x="${cx}" y="${cy+5}" text-anchor="middle" fill="#0c1613" font-family="Inter Tight" font-weight="800" font-size="12">you</text>
- <text x="${cx}" y="${cy-152}" text-anchor="middle" fill="#9fb2ab" font-family="Inter" font-size="14">everyone else</text>`}
-
-// 5 · plan x check heatmap (rows: plan high at top; cols: check low to high)
-{const ROWS=[["80–100",[5,15,25,40,48]],["60–79",[20,55,110,115,60]],["40–59",[35,85,120,70,25]],["20–39",[60,90,60,25,10]],["0–19",[80,45,25,12,5]]],COLS=["0–19","20–39","40–59","60–79","80–100"],mx=120;
- let h="";ROWS.forEach((r,ri)=>{h+=`<div class="yl">${ri===0?"plans<br>":""}${r[0]}</div>`;r[1].forEach((n,ci)=>{const me=ri===1&&ci===1;if(n<25){h+='<div class="c x"></div>';return}
-  const a=.12+.88*n/mx;h+=`<div class="c${me?" me":""}" style="background:rgba(212,245,122,${a.toFixed(2)});color:${a>.55?"#0f2a24":"#d4f57a"}" title="${n} people">${n}</div>`})});
- h+='<div></div>'+COLS.map(c=>`<div class="xl">${c}</div>`).join("");
- h+='<div class="zone" aria-hidden="true"><span>plan a lot, check often</span></div>';$("heat").innerHTML=h}
-
-// 6 · slope chart: twins at Level 2 vs Level 3
-{const D=[["Clear fixes",82,83],["Plan first",71,74],["Check at the end",34,63,1],["Say what you need",12,16]],y=v=>350-3*v,x1=250,x2=470;
- let s=`<text x="${x1}" y="24" text-anchor="middle" font-family="Inter Tight" font-weight="800" font-size="20" fill="#2b0d05">Level 2 twins</text><text x="${x2}" y="24" text-anchor="middle" font-family="Inter Tight" font-weight="800" font-size="20" fill="#2b0d05">Level 3 twins</text>
- <line x1="${x1}" y1="40" x2="${x1}" y2="360" stroke="#2b0d05" stroke-opacity=".25" stroke-width="2"/><line x1="${x2}" y1="40" x2="${x2}" y2="360" stroke="#2b0d05" stroke-opacity=".25" stroke-width="2"/>`;
- D.forEach(d=>{const hi=d[3],w=hi?7:3,o=hi?1:.45,l=Math.hypot(x2-x1,y(d[2])-y(d[1])).toFixed(0);
-  s+=`<line class="draw" style="--l:${l}" x1="${x1}" y1="${y(d[1])}" x2="${x2}" y2="${y(d[2])}" stroke="#2b0d05" stroke-opacity="${o}" stroke-width="${w}" stroke-linecap="round"/>
-  <circle cx="${x1}" cy="${y(d[1])}" r="${hi?8:5}" fill="#2b0d05" fill-opacity="${o}"/><circle cx="${x2}" cy="${y(d[2])}" r="${hi?8:5}" fill="#2b0d05" fill-opacity="${o}"/>
-  <text x="${x1-16}" y="${y(d[1])+6}" text-anchor="end" font-family="Inter" font-weight="${hi?700:500}" font-size="${hi?22:20}" fill="#2b0d05" fill-opacity="${hi?1:.75}">${d[0]} ${d[1]}%</text>
-  <text x="${x2+14}" y="${y(d[2])+7}" font-family="Inter Tight" font-weight="800" font-size="${hi?26:20}" fill="#2b0d05" fill-opacity="${hi?1:.6}">${d[2]}%</text>`});
- s+=`<circle cx="${x1}" cy="${y(38)}" r="10" fill="none" stroke="#fff" stroke-width="3.5"/><text x="${x1+2}" y="${y(38)-20}" font-family="Inter Tight" font-weight="800" font-size="15" fill="#fff">you 38%</text>`;
- $("slope").innerHTML=s}
-
-// 7 · podium of tips at Level 2 (order on screen: 2nd, 1st, 3rd)
-{const T=[["Turn repeat fixes into rules",23,2,150],["Check after the last change",41,1,220,1],["Write a project note",17,3,110]];
- $("pod").innerHTML=T.map(t=>`<div class="pc"><p class="${t[4]?"me":""}">${t[0]}</p><div class="blk" style="height:${t[3]}px"><b>${t[2]}</b><span>${t[1]} in 100</span></div></div>`).join("")}
-
-// card copy
-// share: pick a headline, edit the post, then share, post or copy. Card tilts toward the pointer.
-const initShare=S=>{const dlg=$("shDlg"),card=$("shCard"),pick=$("shPick"),txt=$("shText"),st=$("shSt"),prev=$("shPrev");let cur=0;
- const post=i=>`${S.heads[i][1]}\n\n${S.body}\n\n${S.cta} ${S.url}`;
- const draw=i=>{cur=i;card.innerHTML=`<div class="ey"><span>${S.eyebrow}</span><span>${S.tag}</span></div><div class="hl">${S.heads[i][2]}</div><div class="sts">${S.stats.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join("")}</div><div class="ft"><span>Find your level, free and private →</span><b>${S.url.replace(/^https?:\/\//,"").replace(/\/$/,"")}</b></div>`;
-  [...pick.children].forEach((b,j)=>b.setAttribute("aria-pressed",j===i));txt.value=post(i);links()};
- const links=()=>{const head=S.heads[cur][1];$("shX1").href="https://twitter.com/intent/tweet?text="+encodeURIComponent(head+" "+S.xTail)+"&url="+encodeURIComponent(S.url);$("shLi").href="https://www.linkedin.com/sharing/share-offsite/?url="+encodeURIComponent(S.url)};
- pick.innerHTML=S.heads.map((h,i)=>`<button type="button" data-i="${i}">${h[0]}</button>`).join("");
- pick.addEventListener("click",e=>{const b=e.target.closest("button");if(b)draw(+b.dataset.i)});
- const say=m=>{st.textContent=m};
- const copyTxt=async()=>{try{await navigator.clipboard.writeText(txt.value);return true}catch(_){txt.select();return false}};
- $("shCopy").addEventListener("click",async()=>say(await copyTxt()?"Copied. Paste it anywhere.":"Press Ctrl+C or Cmd+C to copy the selected text."));
- $("shLi").addEventListener("click",async()=>{await copyTxt();say("Your post is copied. Paste it into LinkedIn.")});
- if(navigator.share){$("shNative").hidden=false;$("shNative").addEventListener("click",async()=>{try{await navigator.share({title:S.heads[cur][1],text:txt.value})}catch(_){}})}
- const open=()=>{say("");draw(cur);dlg.showModal?dlg.showModal():dlg.setAttribute("open","")};
- document.querySelectorAll(".sh-open").forEach(b=>b.addEventListener("click",open));
- $("shX").addEventListener("click",()=>dlg.close());
- dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
- const fine=matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
- prev.addEventListener("pointermove",e=>{if(!fine.matches)return;prev.classList.remove("idle");const r=prev.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;
-  card.style.setProperty("--ry",((u-.5)*14).toFixed(2)+"deg");card.style.setProperty("--rx",((.5-v)*12).toFixed(2)+"deg");card.style.setProperty("--mx",(u*100).toFixed(0)+"%");card.style.setProperty("--my",(v*100).toFixed(0)+"%")},{passive:true});
- prev.addEventListener("pointerleave",()=>{["--rx","--ry","--mx","--my"].forEach(p=>card.style.removeProperty(p));prev.classList.add("idle")});
- draw(0)};
-initShare({eyebrow:"My AI card",tag:"The Director",url:"https://feloguarin.github.io/ai-fluency/",
- heads:[["Top 15%","I give AI clearer fixes than 85 in 100 people.","I give AI clearer fixes than <em>85 in 100</em> people."],
-  ["My type","I'm a Director: I plan first and say exactly what to fix.","I'm a <em>Director</em>: I plan first and say exactly what to fix."],
-  ["My twins","212 people work with AI just like me. Here's my card.","<em>212 people</em> work with AI just like me. Here's my card."]],
- stats:[["Top 15%","for clear fixes"],["Level 2","of 5, and climbing"],["212","people work like me"]],
- body:"I compared how I work with AI against 1,240 people (counts only, nothing personal):\n• My fixes are clearer than 85 in 100 people's\n• My type: the Director. I plan first and say exactly what to fix\n• 212 people work just like me",
- cta:"See where you stand in 2 minutes. Free and private:",xTail:"Compared with 1,240 people. See where you stand:"});
-
-// bubble pack: share of people whose #1 use is each family; yours in lime
-{const el=$("pack"),sm=el.getBoundingClientRect().width<520,W=sm?360:640,H=sm?430:400,cx=W/2,cy=H/2,k=sm?12.6:19.5,gp=sm?4:6;el.setAttribute("viewBox",`0 0 ${W} ${H}`);
- const D=[["Building",38,1],["Research",21],["Ideas & design",14],["Learning",12],["Customers",9],["Automation",6]];
- const pack=k=>{const P=[];for(let i=0;i<D.length;i++){const d=D[i],r=Math.sqrt(d[1])*k;if(!i){P.push({x:cx,y:cy,r,d});continue}let best=null;
-  P.forEach(c=>{for(let a=0;a<360;a+=3){const t=a*Math.PI/180,x=c.x+(c.r+r+gp)*Math.cos(t),y=c.y+(c.r+r+gp)*Math.sin(t);
-   if(x-r<3||x+r>W-3||y-r<3||y+r>H-3)continue;if(P.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+gp-.5))continue;const dd=Math.hypot((x-cx)*(sm?1.3:1),(y-cy)*(sm?1:1.4));if(!best||dd<best.dd)best={x,y,dd}}});
-  if(!best)return null;P.push({x:best.x,y:best.y,r,d})}return P};
- let kk=k,P=pack(kk);while(!P&&kk>6){kk-=.5;P=pack(kk)}P=P||[];
- const f1=r=>Math.max(sm?17:22,Math.min(sm?34:50,r*.5)),f2=r=>Math.max(sm?11:13,Math.min(sm?14:18,r*.2));
- el.innerHTML=P.map((p,i)=>{const me=p.d[2];return `<g class="bb" style="--d:${i}"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" fill="${me?"#d4f57a":"#1d3a32"}" stroke="${me?"#f1ffc6":"#2f5a4e"}" stroke-width="2"/>
-  <text x="${p.x.toFixed(1)}" y="${(p.y+f1(p.r)*.18).toFixed(1)}" text-anchor="middle" fill="${me?"#0f2a24":"#e8efe9"}" font-family="Inter Tight" font-weight="800" font-size="${f1(p.r).toFixed(1)}">${p.d[1]}</text>
-  <text x="${p.x.toFixed(1)}" y="${(p.y+f1(p.r)*.18+f2(p.r)+8).toFixed(1)}" text-anchor="middle" fill="${me?"#0f2a24":"#a9c8bc"}" font-family="Inter" font-weight="600" font-size="${f2(p.r).toFixed(1)}">${p.d[0]}</text>`+(me?`<g transform="translate(${p.x.toFixed(1)},${(p.y-p.r*.56).toFixed(1)})"><rect x="-24" y="-14" width="48" height="28" rx="14" fill="#00463c"/><text y="6" text-anchor="middle" fill="#d4f57a" font-family="Inter Tight" font-weight="800" font-size="16">You</text></g>`:"")+`</g>`}).join("")}
-// count-up on the first slide
-const cnt=$("count");const run=()=>{if(!anim)return;const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/1100);cnt.textContent=fmt(Math.round(1240*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)};
-
-// story segments + reveal
-const seg=$("seg");let S=[],bars=[];
-const tint=()=>{if(!S.length)return;const mid=innerHeight*.45;let cur=0;S.forEach((s,i)=>{const r=s.getBoundingClientRect();if(r.top<=mid)cur=i;const p=Math.max(0,Math.min(1,(mid-r.top)/r.height));bars[i].style.width=(p*100)+"%"});
- const cls=S[cur].className;seg.style.color=/\blm\b|\bco\b/.test(cls)?"#0f2a24":/\bcr\b/.test(cls)?"#00463c":/\bth\b/.test(cls)?"var(--you)":"#d4f57a"};
-const io=anim?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");if(e.target.id==="w0")run();io.unobserve(e.target)}}),{threshold:.3}):null;
-/* (Re)builds the progress bar and reveal for a list of slides. The join script calls it with the
-   real slides after sign-in, so the bar counts only what the person can see. */
-const slides=list=>{S=list;seg.innerHTML=S.map(()=>"<i><b></b></i>").join("");bars=[...seg.querySelectorAll("b")];if(io)S.forEach(s=>io.observe(s));tint()};
-window.AIF_SLIDES=slides;
-addEventListener("scroll",tint,{passive:true});addEventListener("resize",tint);
-slides([...document.querySelectorAll(".s")]);
-}
+window.AIF_COMPARE = Object.assign({ API: "https://ai-fluency-compare.feloguarin.workers.dev" }, window.AIF_COMPARE || {});
 </script>
-<script>
-/* The compare service (compare-service/ in the repo). Empty turns sign-in off. */
-window.AIF_COMPARE=Object.assign({API:"https://ai-fluency-compare.feloguarin.workers.dev"},window.AIF_COMPARE||{});
-</script>
-<script src="reference.js"></script>
 <script src="join.js"></script>
 <script>
-/* Join panel. Reads the record your report put in the link (#r=...) and asks only for
-   sign-in (Google or GitHub); the terms were already agreed in the report. The share itself
-   goes through the compare service (compare-service/ in the repo) once it's switched on. */
-{
-const CONFIG=Object.assign({API:"",MIN_N:200},window.AIF_COMPARE||{});
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const KEYS=["say_what_you_need","plan_first","check_last_change","exact_fixes","rules","saved_steps","check_handoffs","check_before_sharing"];
-let rec=null;
-try{const m=location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);if(m){const b=m[1].replace(/-/g,"+").replace(/_/g,"/");const j=JSON.parse(decodeURIComponent(escape(atob(b+"===".slice((b.length+3)%4)))));
- if(j&&j.schema==="af.bench.v1"&&Number.isInteger(j.level)&&j.level>=1&&j.level<=5&&j.habits&&KEYS.every(k=>j.habits[k]===null||(Number.isInteger(j.habits[k])&&j.habits[k]>=0&&j.habits[k]<=90&&j.habits[k]%10===0))){
-  rec={schema:"af.bench.v1",scoring_version:String(j.scoring_version||"").slice(0,12),level:j.level,habits:Object.fromEntries(KEYS.map(k=>[k,j.habits[k]]))};}}}catch(_){}
-const body=$("joinBody");
-/* After agreeing in the report, the only step left is sign-in: no more talk about the data.
-   window.AIF_JOIN(rec, provider) signs in with "google" or "github", saves the record and
-   resolves {account, story}; then the sign-in panel goes away and the real comparison shows.
-   window.AIF_RESUME(rec) does the same with no popup when a remembered session is still valid,
-   so later visits skip sign-in. Both come from join.js (built with the compare service). */
-/* Real comparison. Built only from the published group totals (story) and the person's own
-   rounded record, all in this browser. Habits are published in five groups of 20 points;
-   null means fewer than 25 people, so it's hidden. No type, twins or use data exists yet,
-   so those preview screens are not shown here. */
-const NAMES={say_what_you_need:"Say what you need",plan_first:"Plan before big changes",check_last_change:"Check after the last change",exact_fixes:"Say exactly what to fix",rules:"Turn repeat fixes into rules",saved_steps:"Reuse saved steps",check_handoffs:"Check work you hand off",check_before_sharing:"Check before you share it"};
-const G=["0-19","20-39","40-59","60-79","80-100"];
-const grp=v=>Math.min(4,Math.floor(v/20));
-const sum=a=>a.reduce((t,x)=>t+(x||0),0);
-const in100=(x,n)=>Math.round(100*x/n);
-function placeIn(row,mine){ // row: [5 counts|null]; returns {ahead, exact, small} or null
- const total=sum(row);if(!total)return null;
- if(row[mine]==null)return {small:true}; // their own group is hidden, so no honest number
- const below=sum(row.slice(0,mine)),own=row[mine]||0;
- return {ahead:Math.max(1,Math.min(99,in100(below+own/2,total))),exact:row.every(x=>x!==null)};
-}
-/* A first comparison with Anthropic's AI Fluency Index (reference.js). It needs no other
-   sharers, so it shows from day one. Different measures, so it's a rough guide, not a rank. */
-const slide=(id,cls,inner,label)=>`<section id="${id}" class="s rs ${cls}"${label?` aria-label="${esc(label)}"`:""}>${inner}</section>`;
-function refSlide(rec,cls){
- const R=window.AIF_REFERENCE;if(!R)return "";
- const rows=R.compare(rec.habits);if(!rows.length)return "";
- const say={less:"less often than",same:"about as often as",more:"more often than"};
- const top=rows.slice().sort((a,b)=>(b.lo-b.pct)-(a.lo-a.pct))[0];
- const head=top.side==="more"?`You ${esc(NAMES[top.habit].toLowerCase())} <em>more often</em> than the chats Anthropic studied.`:top.side==="same"?`You ${esc(NAMES[top.habit].toLowerCase())} <em>about as often</em> as the chats Anthropic studied.`:`How you compare with <em>Anthropic's study</em>.`;
- const items=rows.map(r=>`<div><div class="nm">${esc(NAMES[r.habit])}<small>In the study: ${esc(r.behavior)} (${esc(r.d4)}). You do it ${say[r.side]} the chats in the study.</small></div>
-  <div class="bars" role="img" aria-label="${esc(NAMES[r.habit])}: you ${r.lo} to ${r.hi}% of tasks; the study ${r.pct}% of chats.">
-   <div class="bar"><span class="you">You</span><div class="track"><i class="me" style="width:${r.lo}%"></i><b style="left:${r.lo}%;width:10%"></b></div><span class="you">${r.lo} to ${r.hi}%</span></div>
-   <div class="bar"><span>Study chats</span><div class="track"><i style="width:${r.pct}%"></i></div><span>${Math.round(r.pct)} in 100</span></div>
-  </div></div>`).join("");
- return slide("r-ref",cls,`<span class="k">A first comparison</span><h2>${head}</h2>
-  <p class="tell">Anthropic looked at ${R.STUDY.chats.toLocaleString("en-US")} Claude.ai chats from ${esc(R.STUDY.window)} and counted how often each habit of its 4D AI Fluency framework showed up. ${rows.length===1?"One matches":`${rows.length===2?"Two":"Three"} match`} a habit in your report.</p>
-  <div class="viz"><div class="rref">${items}</div></div>
-  <p class="fine">A rough guide, not a ranking. Not the same measure: the study counts chats that showed the habit at least once, and your report counts your work task by task. Source: ${esc(R.STUDY.cite)}, <a href="${esc(R.STUDY.url)}" target="_blank" rel="noopener" style="color:inherit">anthropic.com</a>.</p>`);
-}
-const ctlSlide=()=>slide("r-ctl","th",`<span class="k">That's your story</span><h2>See you <em>next month.</em></h2>
- <p class="tell">Share again next month to see how you've changed. What you shared is saved with your account, never your name or email.</p>
- <div class="acts"><button class="btn o" type="button" id="rOut">Sign out</button></div>
- <p style="margin-top:22px"><a class="btn o" href="../">Back to AI Fluency</a></p>`);
-/* Slides after sign-in. One chart per slide, never the same kind of chart twice in a row:
-   no month yet:   thanks (text) → study (paired bars) → see you next month
-   with a month:   crowd (big number) → level (columns) → habits (stacked strips)
-                   → study → see you next month */
-function showReal(rec,st){
- const el=$("real");el.hidden=false;
- let html="";
- if(!st){
-  const ref=refSlide(rec,"bk");
-  html=slide("r-hi","lm",`<span class="k">Compare</span><h2 id="realT">You're in. <em>Thanks for sharing.</em></h2>
-   <p class="tell">You're one of the first. Your comparison with other people opens once at least 25 people have shared in one month, after that month ends. ${ref?"Until then, here's how you compare with a published study.":"Your report doesn't have enough examples yet for a first comparison. Run it again after a week or two of work."}</p>`)
-   +ref+ctlSlide();
- }else{
-  const n=st.n,L=st.level||{},mine=rec.level,lvN=L[String(mine)];
-  let higher=0,unknownUp=false;for(let l=mine+1;l<=5;l++){if(L[String(l)]==null)unknownUp=true;else higher+=L[String(l)]}
-  const maxL=Math.max(1,...[1,2,3,4,5].map(l=>L[String(l)]||0));
-  const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. That group is hidden to keep small groups private.`;
-  const lvTell=higher||!unknownUp?`<b>${unknownUp?"At least ":""}${in100(higher,n)} in 100</b> are higher up.`:"";
-  const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"hidden":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(180*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
-  const rows=[];let best=null;
-  KEYS.forEach(k=>{const v=rec.habits[k];if(v==null)return;const h=(st.habits||{})[k];if(!h)return;
-   const row=G.map(g=>h[g]);const g=grp(v),pl=placeIn(row,g);if(!pl)return;
-   if(!pl.small&&(!best||pl.ahead>best.ahead))best={k,...pl};
-   const tot=sum(row)||1;
-   const strip=row.map((c,i)=>`<i class="${i===g?"me":""} ${c==null?"x":""}" style="flex:${c==null?.04:Math.max(.02,c/tot)}" title="${G[i]}%: ${c==null?"hidden":c+" people"}"></i>`).join("");
-   rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group is hidden to keep small groups private":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which is hidden to keep small groups private":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
-  const habitsSlide=rows.length?slide("r-hb","gr",`<span class="k">Your habits</span><h2>${best?`${NAMES[best.k]}: ahead of <em>${best.exact?"":"about "}${best.ahead} in 100</em> people.`:"How your habits <em>compare</em>."}</h2><p class="tell">Each bar is everyone, from doing it rarely (left) to almost always (right). Your group is bright.</p><div class="viz"><div class="rhb">${rows.join("")}</div><div class="rhb"><div class="row"><span></span><div class="scale"><span>0%</span><span>100%</span></div></div></div></div>`):"";
-  function monthName(m){const p=/^(\d{4})-(\d{2})$/.exec(m||"");return p?new Date(Date.UTC(+p[1],+p[2]-1,1)).toLocaleString("en-US",{month:"long",year:"numeric",timeZone:"UTC"}):m}
-  html=slide("r-hi","gr",`<span class="k">Your comparison</span><div class="viz" style="text-align:center"><div class="big">${n.toLocaleString("en-US")}</div></div><h1 id="realT">people shared how they work with AI in ${esc(monthName(st.month))}.</h1><p class="tell">Here's where <b>you</b> fit in.</p><p class="meta">Rules ${esc(st.scoring_version)} · group totals only · ${esc(st.license||"CC BY 4.0")}</p>`)
-   +slide("r-lv","bk",`<span class="k">Your level</span><h2>${lvHead}</h2>${lvTell?`<p class="tell">${lvTell}</p>`:""}<div class="viz"><div class="rlv" role="img" aria-label="People by level. You are at level ${mine}.">${lvBars}</div></div>`)
-   +habitsSlide
-   +refSlide(rec,habitsSlide?"bk":"gr")+ctlSlide();
- }
- el.innerHTML=html;
- if(window.AIF_SLIDES)window.AIF_SLIDES([...el.querySelectorAll(".s")]);
- $("rOut").onclick=()=>Promise.resolve(window.AIF_SIGNOUT&&window.AIF_SIGNOUT()).finally(()=>{location.reload();});
-}
-if(!rec){
- body.innerHTML=`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
-}else{
- const live=!!(CONFIG.API&&window.AIF_JOIN);
- body.innerHTML=`<p>Sign in to see your comparison.</p>
- <div class="acts signin"><button class="btn" type="button" data-p="google"${live?"":" disabled"}>Continue with Google</button><button class="btn o" type="button" data-p="github"${live?"":" disabled"}>Continue with GitHub</button></div>
- <p class="note" id="joinNote">${live?"Signing in makes sure each account counts once.":"Comparisons open soon. Come back with your report's Compare button then."}</p>`;
- const note=$("joinNote");
- const btns=()=>body.querySelectorAll("[data-p]");
- const done=(res)=>{
-  window.AIF_RESULT=res||null;
-  document.documentElement.classList.add("joined");$("join").hidden=true;
-  showReal(rec,res&&res.story);
-  scrollTo(0,0);
- };
- if(live&&window.AIF_RESUME){
-  btns().forEach((x)=>x.disabled=true);note.textContent="Checking if you're already signed in…";
-  Promise.resolve(window.AIF_RESUME(rec)).then((res)=>{
-   if(res)return done(res);
-   btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each account counts once.";
-   /* Already signed in here: still ask, so a link alone never shares for someone. */
-   if(window.AIF_SIGNED_IN&&window.AIF_SIGNED_IN()){
-    body.innerHTML=`<p>You're signed in. Share this report's level and habit scores to see your comparison.</p><div class="acts"><button class="btn" type="button" id="joinShare">Share and see my comparison</button></div><p class="note" id="joinNote2"></p>`;
-    $("joinShare").onclick=()=>{$("joinShare").disabled=true;
-     Promise.resolve(window.AIF_SHARE(rec)).then((r)=>{if(r)return done(r);location.reload();})
-      .catch((e)=>{$("joinShare").disabled=false;$("joinNote2").textContent=(e&&e.message)||"Couldn't share. Try again.";});};
-   }
-  }).catch((e)=>{btns().forEach((x)=>x.disabled=false);note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";});
- }
- body.querySelectorAll("[data-p]").forEach((b)=>b.addEventListener("click",()=>{
-  if(!live)return;
-  /* AIF_JOIN leaves the page for Google or GitHub sign-in. When the person comes back,
-     join.js restores #r= and AIF_RESUME (above) finishes the sign-in. */
-  let job;try{job=window.AIF_JOIN(rec,b.dataset.p);}catch(e){job=Promise.reject(e);}
-  btns().forEach((x)=>x.disabled=true);note.textContent="Signing in…";
-  Promise.resolve(job).then(done).catch((e)=>{note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";btns().forEach((x)=>x.disabled=false);});
- }));
-}
-}
+(function () {
+  "use strict";
+
+  const names = {
+    say_what_you_need: "Say what you need",
+    plan_first: "Plan before big changes",
+    check_last_change: "Check after the last change",
+    exact_fixes: "Say exactly what to fix",
+    rules: "Turn repeat fixes into rules",
+    saved_steps: "Reuse saved steps",
+    check_handoffs: "Check work you hand off",
+    check_before_sharing: "Check before you share it"
+  };
+  const groups = ["0-19", "20-39", "40-59", "60-79", "80-100"];
+  const byId = (id) => document.getElementById(id);
+  const body = byId("joinBody");
+  const notice = byId("notice");
+
+  function readRecord() {
+    const encoded = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
+    if (!encoded) return null;
+    try {
+      const base64 = encoded[1].replace(/-/g, "+").replace(/_/g, "/");
+      const record = JSON.parse(atob(base64));
+      const validBucket = (value) => value === null ||
+        (Number.isInteger(value) && value >= 0 && value <= 90 && value % 10 === 0);
+      if (record?.schema !== "af.bench.v1" || !/^\d+\.\d+\.\d+$/.test(record.scoring_version) ||
+          !Number.isInteger(record.level) || record.level < 1 || record.level > 5 ||
+          !record.habits || !Object.keys(names).every((key) => validBucket(record.habits[key]))) return null;
+      return {
+        schema: record.schema,
+        scoring_version: record.scoring_version,
+        level: record.level,
+        habits: Object.fromEntries(Object.keys(names).map((key) => [key, record.habits[key]]))
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function add(parent, tag, label) {
+    const node = document.createElement(tag);
+    node.textContent = label;
+    parent.append(node);
+    return node;
+  }
+
+  function show(result) {
+    const section = byId("results");
+    const heading = add(section, "h1", "Earlier report comparison");
+    heading.id = "results-title";
+    const story = result.story;
+    if (!story) {
+      add(section, "p", "Your contribution was saved. No monthly results are available for this version.");
+    } else {
+      add(section, "p", `${story.n.toLocaleString("en-US")} contributors · ${story.month} · Rules ${story.scoring_version}`);
+      add(section, "p", "Small group counts are hidden. These counts describe the people who chose to share.");
+      const table = (parent, label, rows) => {
+        const node = add(parent, "table", "");
+        const header = node.createTHead().insertRow();
+        add(header, "th", label).scope = "col";
+        add(header, "th", "Contributors").scope = "col";
+        const body = node.createTBody();
+        for (const [key, value] of rows) {
+          const row = body.insertRow();
+          add(row, "th", key).scope = "row";
+          add(row, "td", value == null ? "Hidden" : String(value));
+        }
+      };
+      table(section, "Earlier report level", [1, 2, 3, 4, 5].map((level) => [
+        level === record.level ? `${level} (your earlier record)` : String(level), story.level?.[level]
+      ]));
+      for (const [key, name] of Object.entries(names)) {
+        const bucket = record.habits[key];
+        const counts = story.habits?.[key];
+        if (bucket === null || !counts) continue;
+        const detail = add(section, "details", "");
+        add(detail, "summary", `${name} · your record ${bucket}–${Math.min(100, bucket + 9 + (bucket === 90))}%`);
+        table(detail, "Reported range", groups.map((group) => [group + "%", counts[group]]));
+      }
+    }
+    add(section, "button", "Sign out").onclick = () => window.AIF_SIGNOUT().finally(() => location.reload());
+    byId("join").hidden = true;
+    section.hidden = false;
+  }
+
+  const record = readRecord();
+  if (!record) return;
+
+  body.replaceChildren();
+  add(body, "p", "This link carries the level and rounded habit counts from an earlier report. Signing in submits that record. Use the current report for private coaching.");
+  const controls = add(body, "div", "");
+  const setBusy = (busy) => controls.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
+  const restore = (error) => {
+    notice.textContent = error?.message || "Sign-in did not finish. Try again.";
+    setBusy(false);
+  };
+  if (!window.AIF_COMPARE.API || !window.AIF_JOIN) {
+    notice.textContent = "The comparison service is unavailable.";
+    return;
+  }
+  for (const [provider, label] of [["google", "Google"], ["github", "GitHub"]]) {
+    add(controls, "button", "Continue with " + label).onclick = () => {
+      setBusy(true);
+      window.AIF_JOIN(record, provider).then(show).catch(restore);
+    };
+  }
+  setBusy(true);
+  window.AIF_RESUME(record).then((result) => {
+    if (result) return show(result);
+    if (window.AIF_SIGNED_IN()) {
+      controls.replaceChildren();
+      add(controls, "button", "Share earlier report").onclick = () => {
+        setBusy(true);
+        window.AIF_SHARE(record).then((saved) => saved ? show(saved) : location.reload()).catch(restore);
+      };
+    }
+    setBusy(false);
+  }).catch(restore);
+})();
 </script>
 </body>
 </html>

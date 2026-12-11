@@ -1,6 +1,6 @@
 {
  "schema": "af.report.v2",
- "scoring_version": "2.0.0",
+ "scoring_version": "2.1.0",
  "generated": "2026-12-10",
  "data": {
   "messages": 2052,
@@ -160,10 +160,10 @@
    "x": 0,
    "n": 1,
    "u": 0,
-   "rate": 0.0,
+   "rate": 0,
    "lo": 0,
    "hi": 0.73,
-   "coverage": 1.0,
+   "coverage": 1,
    "enough": false,
    "goal": null,
    "goal_level": null,
@@ -176,10 +176,10 @@
    "x": 0,
    "n": 4,
    "u": 0,
-   "rate": 0.0,
+   "rate": 0,
    "lo": 0,
    "hi": 0.404,
-   "coverage": 1.0,
+   "coverage": 1,
    "enough": false,
    "goal": null,
    "goal_level": null,
@@ -471,7 +471,7 @@
  ],
  "bench": {
   "schema": "af.bench.v1",
-  "scoring_version": "2.0.0",
+  "scoring_version": "2.1.0",
   "level": 2,
   "habits": {
    "say_what_you_need": 10,
@@ -482,6 +482,113 @@
    "saved_steps": null,
    "check_handoffs": null,
    "check_before_sharing": 50
+  }
+ },
+ "coaching": {
+  "dimensions": {
+   "Delegation": {
+    "title": "Planning before large edits",
+    "unit": "large edits",
+    "gap": "No plan was recorded",
+    "method": "A numbered plan, plan tool or plan-file write before the first edit in a task touching at least three files or recording six edits.",
+    "limits": "This covers how work starts. The logs cannot tell whether the work should have been handed to AI.",
+    "observed": 14,
+    "not_observed": 10,
+    "unclear": 0,
+    "supported_sessions": 24,
+    "examples": [
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "not_observed"
+     },
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "observed"
+     }
+    ],
+    "human_plans": 0
+   },
+   "Description": {
+    "title": "A finish line in the first request",
+    "unit": "opening requests",
+    "gap": "No explicit finish line was detected",
+    "method": "Looked for a stated outcome or check, such as ‘done when the tests pass’, in the first human request for new work.",
+    "limits": "A request can rely on project context or use wording the detector misses.",
+    "observed": 11,
+    "not_observed": 13,
+    "unclear": 0,
+    "supported_sessions": 24,
+    "examples": [
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "not_observed"
+     },
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "observed"
+     }
+    ]
+   },
+   "Discernment": {
+    "title": "Checks after the final edit",
+    "unit": "coding tasks with edits",
+    "gap": "No final check was recorded",
+    "method": "Looked for a recorded test, build, program run, or browser inspection after the last code change.",
+    "limits": "A check can fail or miss a defect. The log can show a request for verification and a tool result, but cannot prove that you reviewed the result.",
+    "observed": 13,
+    "not_observed": 9,
+    "unclear": 2,
+    "supported_sessions": 24,
+    "examples": [
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "not_observed"
+     },
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "observed"
+     }
+    ],
+    "check_results": {
+     "requested": 6,
+     "unattributed": 7,
+     "failed": 2
+    }
+   },
+   "Diligence": {
+    "title": "Passing checks before sharing",
+    "unit": "tasks with edits and a share command",
+    "gap": "No passing check was established before sharing",
+    "method": "Looked for passing results before every push or publish command in the same task. Failed checks remain failures until the same check passes. Pending or browser-only results can be unclear.",
+    "limits": "The logs do not confirm what reached users, what was checked elsewhere, or whether AI involvement was disclosed.",
+    "observed": 9,
+    "not_observed": 1,
+    "unclear": 0,
+    "supported_sessions": 24,
+    "examples": [
+     {
+      "day": "2026-12-01",
+      "tool": "Claude Code",
+      "state": "not_observed"
+     },
+     {
+      "day": "2026-12-08",
+      "tool": "Claude Code",
+      "state": "observed"
+     }
+    ]
+   }
+  },
+  "action": {
+   "dimension": "Discernment",
+   "title": "Ask for a check after the final edit",
+   "prompt": "After the final code edit, run the relevant project checks. Show me the commands and which checks passed or failed. If you edit again, rerun them."
   }
  }
 }

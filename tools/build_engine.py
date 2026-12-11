@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Build the V2 report into the engine.
 
-1. Stitch report/template.html with its includes (styles.css, extra.css, report.js) into
+1. Stitch report/template.html with its includes (styles.css, report.js) into
    one self-contained HTML template.
 2. Put that template inside insight.py, between the REPORT_TEMPLATE_V2 markers, so the
    single-file engine (also run as `curl ... | python3 -`) carries its own report.
 3. Copy insight.py to docs/app/engine/insight.py (the browser runs that copy).
-4. Write docs/example/index.html: the report filled with tests/fixtures/report_v2_sample.json.
+4. Write docs/example/index.html from synthetic transcripts.
 
 `python3 tools/build_engine.py --check` changes nothing and exits 1 if any output is stale.
 """
@@ -14,12 +14,15 @@ import json
 import os
 import re
 import sys
+import tempfile
+from pathlib import Path
+
+from report_example import write_example
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT = os.path.join(ROOT, "report")
 ENGINE = os.path.join(ROOT, "insight.py")
 ENGINE_COPY = os.path.join(ROOT, "docs", "app", "engine", "insight.py")
-SAMPLE = os.path.join(ROOT, "tests", "fixtures", "report_v2_sample.json")
 EXAMPLE = os.path.join(ROOT, "docs", "example", "index.html")
 
 BEGIN = "# >>> REPORT_TEMPLATE_V2"
@@ -65,9 +68,20 @@ def main(argv):
     else:
         outputs[ENGINE] = new_engine
     outputs[ENGINE_COPY] = new_engine
-    with open(SAMPLE, encoding="utf-8") as f:
-        sample = json.load(f)
-    outputs[EXAMPLE] = fill(html, sample)
+    sys.path.insert(0, ROOT)
+    import insight
+
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory) / "example"
+        write_example(folder)
+        corpus = insight.parse(sorted(folder.glob("*.jsonl")), insight.ClaudeCodeAdapter)
+        sample = insight.build_report_data_v2(corpus)
+    first_day = corpus.first_ts.date().isoformat()
+    last_day = corpus.last_ts.date().isoformat()
+    sample["generated"] = last_day
+    sample["data"].update(first_day=first_day, last_day=last_day)
+    sample["example"] = True
+    outputs[EXAMPLE] = fill(html, insight.report_view(sample))
     stale = []
     for path, text in outputs.items():
         old = read(path) if os.path.exists(path) else None

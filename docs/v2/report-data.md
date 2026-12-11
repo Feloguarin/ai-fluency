@@ -4,10 +4,28 @@ The engine (`insight.py`) builds one JSON object. The V2 report template reads i
 `window.AIF_DATA` and draws every screen from it. The CLI, the `/ai-fluency` skill and the
 browser app all use the same engine and the same template, so they always look the same.
 
-`insight.py --json` prints this object. `insight.py` (no flag) writes the HTML report with
-this object inlined. A full sample with the prototype's numbers is in
-`tests/fixtures/report_v2_sample.json`. Field names below are binding: change them only in
-this file, the sample, the engine and the template together.
+`insight.py --json` and `--json-out` produce the full object. The private HTML embeds only
+`schema`, `data` and `coaching`. The public example also has `example: true`. The fixture
+`tests/fixtures/report_v2_sample.json` pins field types. The runnable example comes from
+`tools/report_example.py` through the real parser and report builder.
+
+## Coaching
+
+`coaching.dimensions` contains Delegation, Description, Discernment and Diligence.
+Each entry gives the signal title, counting unit, method and limits. The denominator is
+`observed + not_observed`. `unclear` stays separate. `supported_sessions` counts logs with
+the capabilities needed to observe the signal. Examples carry only day, tool and state.
+Delegation counts planning artifacts and records the subset with a human request or numbered
+steps in `human_plans`. Discernment splits checked tasks by whether a request cue preceded
+the check. Failures are a subset of checked tasks. Description uses the first request alone.
+Diligence considers share commands following material changes within the task.
+
+`coaching.action` is null or an object with `dimension`, `title` and `prompt`. It requires
+20 clear cases, at least 80% clear coverage and gaps in at least 20% of clear cases across
+three or more sessions. The first eligible signal wins in the order Discernment, Diligence,
+Description, Delegation. These are product choices. The versioned level, history, eight
+habits, setup prompts and benchmark below are historical export fields. Their thresholds
+apply only to those exports.
 
 ## Top level
 
@@ -35,7 +53,6 @@ summary per day and source in `<archive>/insight_history_v2.json` (default
 enough examples. No prompts, names or paths. The report gets this source's summaries with the
 same `scoring_version` as today, oldest first, including today's. Summaries made with another
 scoring version stay on disk but are never compared. The file never leaves the computer.
-The "Over time" screen appears once there are summaries from 2 different days.
 
 ## `data`
 
@@ -77,8 +94,7 @@ Each value:
 - `x` of `n` determinate opportunities did the habit; `u` were undecidable (unknown).
 - `rate = x / n` (null when `n == 0`). `lo`/`hi` = 90% likely range (Wilson; block
   bootstrap allowed later). `coverage = n / (n + u)`.
-- `enough` = `n >= 20 and coverage >= 0.8` (the minimum-evidence rule). When false the
-  report shows "not enough yet" with `x of n`.
+- `enough` = `n >= 20 and coverage >= 0.8` (the historical minimum-evidence rule).
 - `goal` = this habit's threshold for the person's next level (null if the next level has
   no threshold on it), `goal_level` = that level.
 - `detail` per habit (all fields optional; the template hides a chart part when missing):
@@ -104,9 +120,8 @@ Each value:
    {"level": 5, "text": "Level 4, plus Check work you hand off 60%+, and both rules and saved steps"}]}
 ```
 
-Level rules are in `docs/PLAN_v2.md` ("The headline"). The level reads the same `habits`
-counts the report shows, so each habit has one number everywhere (since 2.1.0; 2.0.0 used
-coding tasks only). Check after the last change only counts coding tasks by definition.
+Level rules are in `docs/PLAN_v2.md` ("The headline"). The historical level reads the
+exported `habits` counts. Check after the last change only counts coding tasks by definition.
 Shares from different scoring versions must never be pooled. A requirement whose habit is not
 `enough` counts as "insufficient evidence": the level becomes "at least N" (`at_least: true`).
 `more` = how many more of the next `of` opportunities would need the habit to reach `need`.
@@ -175,5 +190,4 @@ person's own messages may appear in `why`; they stay local.
 ```
 
 Habit values are the rate rounded **down** to a multiple of 10 (0 to 90; 100% sends 90),
-or `null` when the habit is not `enough`. Nothing else is sent. The template shows this
-exact object in the consent dialog.
+or `null` when the habit is not `enough`. Earlier reports use this record for opt-in Compare.

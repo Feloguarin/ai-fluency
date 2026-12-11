@@ -1,4 +1,14 @@
-# AI Fluency — reference framework for the analysis stage
+# AI Fluency framework
+
+The default report uses one limited signal per area. Delegation covers planning before
+large edits, Description covers stated completion criteria, Discernment covers checks
+after edits and Diligence covers passing checks before sharing. A tool may act on its
+own. The report distinguishes recorded human cues from the tool activity. No overall
+competency can be inferred from these signals alone.
+
+See the [original framework](https://www-cdn.anthropic.com/b383cf6baddbfc72fdf8b0ed533a518e2872d531.pdf).
+
+## Historical instructions for the optional `--analysis` flow
 
 > This is the knowledge base the **Opus 4.8 analysis stage** is grounded in. It is
 > deliberately self-contained and offline so the assessment is reproducible and does
