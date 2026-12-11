@@ -118,6 +118,9 @@ those ended with a check. `null` when there is too little data (< 10 runs).
 ```
 
 Six families, 15 uses (`docs/PLAN_v2.md`, "What you use AI for"). Sorted by size.
+Each conversation gets up to 14 points from whole English or Spanish phrases in the first
+message (7 each), up to 10 from later messages (5 each), and 1 from a matching tool or file
+type. The highest score wins if it reaches 5.
 `show` = `total >= 20 and classified / total >= 0.6`. Unclassified conversations are not
 in `families`.
 

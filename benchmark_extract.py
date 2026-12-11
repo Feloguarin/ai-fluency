@@ -3,7 +3,7 @@
 
 Reads local coding-agent transcripts across Claude Code, Claude Desktop (Cowork),
 Codex, and Cursor in strictly read-only mode, retaining outcome and causal
-telemetry that insight.py intentionally omits from its heuristic scorer:
+telemetry for offline benchmark analysis:
 
   - Tool results: exit codes, pass/fail outcomes, parsed test counts
   - Edit economics: lines added/removed, re-edits, thrashing, self-reverts
@@ -12,7 +12,7 @@ telemetry that insight.py intentionally omits from its heuristic scorer:
   - Episode segmentation: split sessions on context resets or idle gaps
   - Exogenous git truth: subsequent commits + HEAD patch survival via git blame
 
-Pure Python 3.8+ standard library. Leaves insight.py and its golden tests untouched.
+Pure Python 3.8+ standard library.
 """
 
 import argparse
@@ -31,62 +31,27 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 import insight
+from insight import (
+    DEFAULT_EPISODE_GAP_SECONDS,
+    _CONTEXT_RESET_RE,
+    _result_text,
+    _segment_events_into_episodes,
+    parse_command_outcome,
+)
 
 SCHEMA_VERSION = "ai-fluency-benchmark-extract/1"
 
 # Gap thresholds (seconds)
-DEFAULT_EPISODE_GAP_SECONDS = 15 * 60     # 15 min idle gap starts a new task episode
 AGENT_WORK_CAP_SECONDS = 10 * 60          # cap per-turn agent compute span
 HUMAN_REVIEW_CAP_SECONDS = 30 * 60        # cap per-turn human review span
 RUBBER_STAMP_MAX_SECONDS = 5.0            # <=5s after >=20 lines changed = rubber stamp
 RUBBER_STAMP_MIN_LINES = 20
 DEFAULT_COMMIT_WINDOW_HOURS = 24.0
 
-# Control/context commands detected before de-contamination drops them
-_CONTEXT_RESET_RE = re.compile(r"^\s*/(?:clear|compact|rewind|reset|new)\b", re.I)
-
 # User rejection markers in Claude tool_result payloads
 _TOOL_VETO_RE = re.compile(
     r"(?:user rejected|doesn't want to proceed|permission denied|rejected by user|tool use was cancelled)",
     re.I,
-)
-
-# Exit code patterns across shell runners
-_EXIT_CODE_RE = re.compile(
-    r"(?:exit(?:ed with)?\s*(?:code|status)|return\s*code|status)\s*[:=]?\s*(-?\d+)",
-    re.I,
-)
-
-# Test runner outcome patterns (ONLY run on verify/test commands; strict summary lines)
-_PYTEST_TOKEN_RE = re.compile(
-    r"(?P<count>\d+)\s+(?P<kind>passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected)\b",
-    re.I,
-)
-_PYTEST_SUMMARY_LINE_RE = re.compile(
-    r"^\s*=*\s*\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected)"
-    r"(?:\s*,\s*\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected))*"
-    r"(?:\s+in\s+[\d.]+s(?:\s*\([^)]*\))?)?\s*=*\s*$",
-    re.I,
-)
-_JEST_COUNTS_RE = re.compile(
-    r"Tests:\s*(?:(?P<failed>\d+)\s+failed,\s*)?(?:(?P<skipped>\d+)\s+skipped,\s*)?(?P<passed>\d+)\s+passed",
-    re.I,
-)
-_UNITTEST_RAN_RE = re.compile(r"Ran\s+(?P<ran>\d+)\s+tests?\s+in\s+[\d.]+s", re.I)
-_UNITTEST_FAIL_RE = re.compile(
-    r"FAILED\s*\((?:failures=(?P<failures>\d+))?(?:,\s*)?(?:errors=(?P<errors>\d+))?\)"
-)
-_CARGO_COUNTS_RE = re.compile(
-    r"test result:\s*(?P<status>ok|FAILED)\.\s*(?P<passed>\d+)\s+passed;\s*(?P<failed>\d+)\s+failed",
-    re.I,
-)
-_GO_PASS_RE = re.compile(r"^---\s+PASS:", re.M)
-_GO_FAIL_RE = re.compile(r"^---\s+FAIL:", re.M)
-_GO_SUMMARY_FAIL_RE = re.compile(r"^FAIL\s+\S+", re.M)
-_GO_SUMMARY_OK_RE = re.compile(r"^ok\s+\S+\s+[\d.]+s", re.M)
-_GENERIC_FAIL_RE = re.compile(
-    r"(?:Traceback \(most recent call last\)|AssertionError|FAILURES?:|ERRORS?:|SyntaxError|TypeError|command not found)",
-    re.M,
 )
 
 # Encoded home-directory prefixes in Claude Code project folder names (macOS/Linux/Windows)
@@ -378,152 +343,6 @@ def _parse_codex_patch_stats(patch_text):
         elif line.startswith("-") and not line.startswith("---"):
             cur["removed"] += 1
     return files
-
-
-def _result_text(content):
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, dict):
-                txt = item.get("text") or item.get("content")
-                if isinstance(txt, str):
-                    parts.append(txt)
-            elif isinstance(item, str):
-                parts.append(item)
-        return "\n".join(parts)
-    if isinstance(content, dict):
-        for k in ("stdout", "output", "text", "message", "stderr"):
-            if isinstance(content.get(k), str):
-                return content[k]
-    return ""
-
-
-def _parse_pytest_summary(text):
-    """Parse counts only from genuine pytest-style summary lines (bottom-up)."""
-    passed = failed = errors = skipped = 0
-    matched = False
-    for line in reversed(text.splitlines()):
-        if not _PYTEST_SUMMARY_LINE_RE.match(line):
-            continue
-        saw_outcome = False
-        lp = lf = le = ls = 0
-        for m in _PYTEST_TOKEN_RE.finditer(line):
-            cnt = int(m.group("count"))
-            kind = m.group("kind").lower()
-            if kind == "passed":
-                lp = cnt
-                saw_outcome = True
-            elif kind == "failed":
-                lf = cnt
-                saw_outcome = True
-            elif kind.startswith("error"):
-                le = cnt
-                saw_outcome = True
-            elif kind == "skipped":
-                ls = cnt
-                saw_outcome = True
-        if saw_outcome:
-            passed, failed, errors, skipped = lp, lf, le, ls
-            matched = True
-            break
-    return matched, passed, failed, errors, skipped
-
-
-def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=False):
-    """Extract exit status and (for verify/test commands only) test-runner pass/fail counts."""
-    text = output_text or ""
-    code = exit_code
-    if code is None and text:
-        m = _EXIT_CODE_RE.search(text)
-        if m:
-            try:
-                code = int(m.group(1))
-            except ValueError:
-                code = None
-
-    err = bool(is_error) if is_error is not None else None
-    if code is not None and err is None:
-        err = (code != 0)
-
-    passed = failed = errors = skipped = 0
-    recognized = False
-
-    if is_verify:
-        # 1. Jest / Vitest ("Tests: 1 failed, 8 passed")
-        jm = _JEST_COUNTS_RE.search(text)
-        if jm:
-            recognized = True
-            passed = max(passed, int(jm.group("passed") or 0))
-            failed = max(failed, int(jm.group("failed") or 0))
-            skipped = max(skipped, int(jm.group("skipped") or 0))
-
-        # 2. cargo test ("test result: ok. 5 passed; 0 failed")
-        cm = _CARGO_COUNTS_RE.search(text)
-        if cm:
-            recognized = True
-            passed = max(passed, int(cm.group("passed") or 0))
-            failed = max(failed, int(cm.group("failed") or 0))
-
-        # 3. Python unittest ("Ran 64 tests in 0.4s" + OK / FAILED (failures=1, errors=2))
-        um = _UNITTEST_RAN_RE.search(text)
-        if um:
-            recognized = True
-            ran = int(um.group("ran"))
-            fm = _UNITTEST_FAIL_RE.search(text)
-            if fm:
-                f_cnt = int(fm.group("failures") or 0)
-                e_cnt = int(fm.group("errors") or 0)
-                failed = max(failed, f_cnt)
-                errors = max(errors, e_cnt)
-                passed = max(passed, max(0, ran - f_cnt - e_cnt))
-            elif re.search(r"^\s*OK\b", text, re.M):
-                passed = max(passed, ran)
-
-        # 4. go test ("--- PASS:" / "--- FAIL:")
-        go_p = len(_GO_PASS_RE.findall(text))
-        go_f = len(_GO_FAIL_RE.findall(text))
-        if go_p or go_f:
-            recognized = True
-            passed = max(passed, go_p)
-            failed = max(failed, go_f)
-
-        # 5. pytest strict summary line ("=== 12 passed, 2 failed in 0.4s ===")
-        if not recognized:
-            pm, pp, pf, pe, ps = _parse_pytest_summary(text)
-            if pm:
-                recognized = True
-                passed = max(passed, pp)
-                failed = max(failed, pf)
-                errors = max(errors, pe)
-                skipped = max(skipped, ps)
-
-    # Decide verify outcome
-    verify_status = None
-    if is_verify:
-        if err is True or (code is not None and code != 0) or failed > 0 or errors > 0:
-            verify_status = "fail"
-        elif _GO_SUMMARY_FAIL_RE.search(text) or _GENERIC_FAIL_RE.search(text):
-            verify_status = "fail"
-        elif recognized and passed > 0 and failed == 0 and errors == 0:
-            verify_status = "pass"
-        elif _GO_SUMMARY_OK_RE.search(text) or (code == 0 and err is False):
-            verify_status = "pass"
-        elif err is False and text.strip():
-            # Clean non-error tool_result on a verify command with no error markers
-            verify_status = "pass"
-        else:
-            verify_status = "unknown"
-
-    return {
-        "is_error": bool(err) if err is not None else False,
-        "exit_code": code,
-        "verify_status": verify_status,
-        "tests_passed": passed,
-        "tests_failed": failed + errors,
-        "tests_skipped": skipped,
-    }
 
 
 def _extract_claude_records(path, source_name):
@@ -1305,43 +1124,6 @@ def extract_raw_sessions(source="auto", explicit_path=None):
 # --------------------------------------------------------------------------- #
 # Episode segmentation & outcome metrics
 # --------------------------------------------------------------------------- #
-
-def _segment_events_into_episodes(events, episode_gap_seconds=DEFAULT_EPISODE_GAP_SECONDS):
-    """Split a session event list into discrete task episodes."""
-    episodes = []
-    cur = []
-    cur_has_work = False
-    last_ts = None
-
-    for ev in events:
-        ts = ev.get("ts")
-        kind = ev.get("kind")
-        if kind == "context_reset":
-            if cur and cur_has_work:
-                episodes.append(cur)
-                cur = []
-                cur_has_work = False
-            cur.append(ev)
-            last_ts = ts or last_ts
-            continue
-
-        if ts is not None and last_ts is not None and cur and cur_has_work:
-            gap = (ts - last_ts).total_seconds()
-            if gap > episode_gap_seconds and kind == "prompt":
-                episodes.append(cur)
-                cur = []
-                cur_has_work = False
-
-        cur.append(ev)
-        if kind in ("prompt", "tool_use"):
-            cur_has_work = True
-        if ts is not None:
-            last_ts = ts
-
-    if cur:
-        episodes.append(cur)
-    return [ep for ep in episodes if any(e.get("kind") == "prompt" for e in ep)]
-
 
 def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymizer=None):
     """Compute outcome, churn, review latency, and behavioral metrics for one episode."""
