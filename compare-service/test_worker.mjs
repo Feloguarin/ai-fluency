@@ -434,4 +434,21 @@ function makeEnv(over = {}) {
   ok("join.js end to end: leave, come back, ticket out of the address, saved, remembered, story, export, delete, cancel");
 }
 
+// ---- 4D reference: Anthropic's AI Fluency Index figures, compared without other sharers ---------
+{
+  const { createRequire } = await import("node:module");
+  const R = createRequire(import.meta.url)("../docs/compare/reference.js");
+  assert.strictEqual(R.STUDY.chats, 9830);
+  assert.deepStrictEqual(R.STUDY.rows.map((r) => [r.habit, r.pct]),
+    [["say_what_you_need", 51.1], ["plan_first", 10.1], ["check_last_change", 8.7]], "published figures, unchanged");
+  R.STUDY.rows.forEach((r) => assert.ok(HABITS.includes(r.habit), r.habit));
+  const rows = R.compare({ say_what_you_need: 0, plan_first: 10, check_last_change: 80, exact_fixes: 10 });
+  assert.deepStrictEqual(rows.map((r) => [r.habit, r.lo, r.hi, r.side]),
+    [["say_what_you_need", 0, 10, "less"], ["plan_first", 10, 20, "same"], ["check_last_change", 80, 90, "more"]]);
+  assert.strictEqual(R.compare({ say_what_you_need: 90 })[0].hi, 100);
+  assert.deepStrictEqual(R.compare({ say_what_you_need: null, plan_first: 15, check_last_change: 100 }), [], "missing or malformed values are skipped");
+  assert.deepStrictEqual(R.compare(null), []);
+  ok("4D reference: the three matched habits, published figures, less / about the same / more");
+}
+
 console.log(`compare-service: all checks passed (${passed} groups)`);
