@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 import os
 from pathlib import Path
 import subprocess
@@ -267,6 +268,22 @@ class ReportV2Test(unittest.TestCase):
         self.assertAlmostEqual(rate["rate"], 0.7)
         self.assertAlmostEqual(rate["lo"], 0.550618, places=5)
         self.assertAlmostEqual(rate["hi"], 0.816293, places=5)
+
+    def test_levels_use_evidence_and_carry_habits(self):
+        habits = {key: insight._v2_habit_stats(Counter({True: 20, False: 5}))
+                  for key in insight._V2_HABITS}
+        level, goals = insight._v2_level(habits)
+        self.assertEqual((level["value"], level["next"], goals), (5, None, {}))
+
+        # N=20 and coverage=80% qualify. One extra unknown observation tips it below.
+        habits["rules"] = insight._v2_habit_stats(Counter({True: 1, False: 19, None: 5}))
+        self.assertTrue(habits["rules"]["enough"])
+        self.assertEqual(insight._v2_level(habits)[0]["value"], 5)
+        habits["rules"] = insight._v2_habit_stats(Counter({True: 1, False: 19, None: 6}))
+        level, goals = insight._v2_level(habits)
+        self.assertEqual((level["value"], level["at_least"]), (4, True))
+        self.assertEqual(goals, {"check_handoffs": 60})
+        self.assertEqual(level["next"]["missing"][0]["habit"], "rules")
 
     def test_pinned_report_shape_and_safe_html(self):
         self.session("task", prompt(), edit(), shell(), result("test", "2 passed"), finish())

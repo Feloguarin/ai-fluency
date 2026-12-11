@@ -764,7 +764,7 @@ def parse_command_outcome(output_text, is_error=None, exit_code=None, is_verify=
         elif recognized and passed > 0 and failed == 0 and errors == 0:
             verify_status = "pass"
         elif strict and (recognized or re.search(
-                r"\b(?:no tests? (?:ran|collected|found|to run)|\[no test files\])", text, re.I)):
+                r"(?:\bno tests? (?:ran|collected|found|to run)|\[no test files\])", text, re.I)):
             verify_status = "unknown"
         elif _GO_SUMMARY_OK_RE.search(text) or (code == 0 and err is False):
             verify_status = "pass"
@@ -1215,6 +1215,8 @@ def _codex_is_injected(text):
     low = text.lstrip().lower()
     if _CODEX_AGENTS_MD_RE.match(low):
         return True
+    if low.startswith("[t3 code: the agent in t3 thread ") and "sent this message, not the user.]" in low[:250]:
+        return True
     return any(low.startswith(p) for p in _CODEX_INJECT_PREFIXES)
 
 
@@ -1279,7 +1281,10 @@ def _codex_response_events(payload):
             return [{"role": "tool", "name": "enterplanmode", "file": None, "cmd": None, "meta": {}}]
         if name:
             fpath = _normalize_path(args.get("path")) if isinstance(args, dict) else None
-            return [{"role": "tool", "name": name.lower(), "file": fpath, "cmd": None, "meta": {}}]
+            meta = {}
+            if isinstance(args, dict) and name in ("wait", "wait_agent", "t3_thread_wait"):
+                meta["waiting"] = args.get("ids") or args.get("targets") or args.get("threadId")
+            return [{"role": "tool", "name": name.lower(), "file": fpath, "cmd": None, "meta": meta}]
         return []
     if ptype == "custom_tool_call":
         name = (payload.get("name") or "").strip()
@@ -1688,9 +1693,12 @@ class CursorAdapter:
                 meta["decision"] = decision
             yield {"role": "tool", "name": canon, "file": fpath, "cmd": cmd, "meta": meta,
                    "id": "cursor-inline"}
-            result = tfd.get("result") or tfd.get("output")
+            result = tfd.get("result") or tfd.get("rawResult") or tfd.get("output")
+            status = str(tfd.get("status") or "").lower()
             if result is not None and result != "":
-                yield _result_event("cursor-inline", result)
+                yield _result_event("cursor-inline", result, is_error=True if status in ("error", "failed") else None)
+            elif status in ("error", "failed"):
+                yield _result_event("cursor-inline", None, is_error=True)
             if decision == "rejected":
                 # The user vetoing an agent action — a Discernment signal.
                 yield {"role": "signal", "name": "tool_rejections", "value": 1}
@@ -2593,7 +2601,7 @@ def parse(files, adapter=None, outcomes=True):
 # These patterns match commands that run work or publish it. Read-only commands,
 # including ones that print a test command or look at a file, do not count.
 _V2_TEST_CMD = re.compile(
-    r"(?:^|[/ ])(?:pytest|py\.test|unittest|jest|vitest|mocha|phpunit|rspec|"
+    r"^(?:\S*/)?(?:pytest|py\.test|unittest|jest|vitest|mocha|phpunit|rspec|"
     r"playwright test|go test|cargo test|dotnet test|swift test|"
     r"(?:npm|pnpm|yarn|bun|make) (?:run )?(?:test(?:[:\w-]*)|check))(?=\s|$)", re.I)
 _V2_BUILD_CMD = re.compile(
@@ -2686,7 +2694,7 @@ _V2_HANDOFF_TOOLS = {
     "agent", "task", "workflow", "spawn_agent", "delegate_task", "subagent_spawn",
     "subagent_start", "invoke_subagent", "swarm",
 }
-_V2_WAIT_TOOLS = {"wait_agent", "t3_thread_wait", "subagent_wait", "task_status", "subagent_join"}
+_V2_WAIT_TOOLS = {"wait", "wait_agent", "t3_thread_wait", "subagent_wait", "subagent_join"}
 _V2_TOOL_FAILURE_RE = re.compile(
     r"^\s*(?:Error(?:[:\s]|$)|Failed to\b|Permission denied\b|User rejected\b)", re.I)
 _V2_JOIN_RE = re.compile(r"\b(?:completed|finished|succeeded|done)\b", re.I)
@@ -2719,7 +2727,8 @@ def _record_v2_tool(cur, event, step):
                 background=bool(meta.get("background") or meta.get("async")),
                 rejected=meta.get("decision") == "rejected",
                 task=meta.get("task"), procedure=meta.get("procedure"), id=event.get("id"),
-                process=meta.get("process"), rule_text=meta.get("rule_text"))
+                process=meta.get("process"), rule_text=meta.get("rule_text"),
+                waiting=meta.get("waiting"))
     if cur["v2"] and tool["id"] and cur["v2"][-1].get("id") == tool["id"]:
         # Codex maps one patch to several edited files for v1. It is still one action.
         tool["same_call"] = True
@@ -2781,6 +2790,14 @@ def _record_v2_result(cur, event):
         event_record["brief"] = _v2_brief_parts(output)
     if call["name"] in _V2_HANDOFF_TOOLS or call["name"] in _V2_WAIT_TOOLS:
         event_record["joined"] = _v2_joined_handoff(call, output, meta)
+        child = meta.get("agent_id") or meta.get("childThreadId") or meta.get("task_id")
+        if not child and output.startswith("{"):
+            try:
+                child = json.loads(output).get("agent_id")
+            except (ValueError, AttributeError):
+                pass
+        if isinstance(child, str):
+            event_record["child"] = child
     if event_record["failed"]:
         for item in calls:
             if item["name"] not in _V2_HANDOFF_TOOLS:
@@ -5532,8 +5549,8 @@ def _v2_classify_use(prompts, actions):
     best = None
     best_score = 4
     for _, key, _, _, pattern in _V2_USE_PATTERNS:
-        first_matches = {match.group().lower() for match in pattern.finditer(prompts[0])}
-        later_matches = {match.group().lower() for match in pattern.finditer(later)}
+        first_matches = {" ".join(match.group().lower().split()) for match in pattern.finditer(prompts[0])}
+        later_matches = {" ".join(match.group().lower().split()) for match in pattern.finditer(later)}
         score = 7 * min(2, len(first_matches)) + 5 * min(2, len(later_matches)) + int(signals.get(key, False))
         if score > best_score:
             best_score = score
@@ -5684,15 +5701,16 @@ def _v2_episode(events, sid, project, source, available):
     first_edit = edits[0] if edits else None
     big = bool(first_edit and (len({action["file"] for action in edits if action.get("file")}) >= 3
                               or len(edits) >= 6 or len(set(ARTIFACT_RE.findall(start))) >= 3))
-    closed = events[-1]["kind"] in ("complete", "context_reset", "episode_boundary")
+    tail = next(event for event in reversed(events) if event["kind"] not in ("episode_boundary", "context_reset"))
+    closed = tail["kind"] == "complete"
     parts = _v2_brief_parts(start)
-    saw_work = first_seen = after_action = planned = False
+    saw_work = first_seen = after_action = planned = plan_requested = False
     review = review_resolved = False
     corrections = []
     attempts = {}
     results = []
     release_checks = []
-    handoff_calls = set()
+    handoff_calls = {}
     missing_scopes = set()
     handoff_closed = False
     failed_handoffs = False
@@ -5728,8 +5746,10 @@ def _v2_episode(events, sid, project, source, available):
                                 and _V2_CHANGE_RE.search(text))
                            or bool(_V2_RESET_RE.search(text) and len(corrections) >= 2))
                 corrections.append((text, precise, event.get("ts")))
-            if not saw_work and _V2_PLAN_RE.search(text):
-                planned = True
+            if not saw_work:
+                if plan_requested and after_action and _V2_FOLLOWUP_RE.fullmatch(text):
+                    planned = True
+                plan_requested |= bool(_V2_PLAN_RE.search(text))
             after_action = False
             requested |= bool(_VERIFY_PROMPT_RE.search(text) or _V2_DONE_RE.search(text))
             review |= bool(_V2_REVIEW_RE.search(text))
@@ -5771,7 +5791,7 @@ def _v2_episode(events, sid, project, source, available):
                 observed_classes.append("share")
             if name in _V2_HANDOFF_TOOLS or event.get("background"):
                 task = event.get("task") or start
-                handoff_calls.add(locator)
+                handoff_calls[locator] = None
                 if not (isinstance(task, str) and _v2_brief_parts(task)[0]
                         and (_V2_DONE_RE.search(task) or _VERIFY_PROMPT_RE.search(task)
                              or re.search(r"\b(?:report back|return|stop after|vuelve con)\b", task, re.I))):
@@ -5799,17 +5819,25 @@ def _v2_episode(events, sid, project, source, available):
                 run_checks.append((call, event))
             if locator in handoff_calls:
                 if event.get("joined"):
-                    handoff_calls.remove(locator)
+                    del handoff_calls[locator]
                     # Changes inside the handoff may not be in the parent transcript.
                     if not handoff_calls:
                         handoff_closed = True
                         join_position = position
+                elif event.get("child"):
+                    handoff_calls[locator] = event["child"]
                 failed_handoffs |= event.get("failed", False)
-            elif call["name"] in _V2_WAIT_TOOLS and event.get("joined") and len(handoff_calls) == 1:
-                # Without matching handoff IDs, only an unambiguous single open handoff can join.
-                handoff_calls.clear()
-                handoff_closed = True
-                join_position = position
+            elif call["name"] in _V2_WAIT_TOOLS and event.get("joined"):
+                waiting = call.get("waiting")
+                waiting = [waiting] if isinstance(waiting, str) else waiting
+                if isinstance(waiting, list) and len(waiting) == 1:
+                    for handoff, child in list(handoff_calls.items()):
+                        if child and child == waiting[0]:
+                            del handoff_calls[handoff]
+                    if not handoff_calls:
+                        handoff_closed = True
+                        join_position = position
+                        failed_handoffs |= event.get("failed", False)
 
     if run_steps:
         runs.append((run_steps, unattended, _v2_checked(run_revision, run_checks, closed)))
@@ -6378,7 +6406,8 @@ def _run_all_sources(args, on_report=None):
               "an explicit path. Pass a specific --source together with the path.", file=sys.stderr)
         return 2
     entries = []
-    v2_only = not (args.json_v1 or args.html_v1 or args.evidence or args.analysis or on_report)
+    keep_history = not (args.json or args.no_archive or args.quiet)
+    v2_only = not (args.json_v1 or args.html_v1 or args.evidence or args.analysis or on_report or keep_history)
     archive_info = None
     for adapter in ADAPTERS.values():
         try:
@@ -6413,22 +6442,13 @@ def _run_all_sources(args, on_report=None):
         print("No coding-agent transcripts found for any source on this machine.", file=sys.stderr)
         return 1
 
-    if v2_only and (args.json or args.no_archive or args.quiet):
+    if v2_only:
         corpus = merge_corpora([(entry["source"], entry["corpus"]) for entry in entries])
         if args.json:
             print(json.dumps(build_report_data_v2(corpus), indent=2))
             return 0
         return _write_report(args, corpus, None)
 
-    # Archive history still uses the legacy score, as do the opt-in analysis and share paths.
-    for entry in entries:
-        if "caps" not in entry:
-            adapter = ADAPTERS[entry["source"]]
-            observed = getattr(adapter, "capabilities_observed", None)
-            entry["caps"] = observed(entry["corpus"]) if observed else adapter.capabilities
-            old = analyze(entry["corpus"], entry["caps"])
-            entry.update(overall=old["overall"], band=old["band"],
-                         dims={key: round(old["shrunk"][key]) for key in old["measurable"]})
     merged, result = analyze_combined(entries)
     cards, strength = build_action_plan(merged, result)
     caps_union = {k: any(e["caps"].get(k, True) for e in entries)
