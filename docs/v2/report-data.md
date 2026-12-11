@@ -24,7 +24,7 @@ this file, the sample, the engine and the template together.
 | `setup` | array | Set-up items (prescriptions), best first |
 | `tools` | array | Per-tool coverage |
 | `bench` | object | The exact compare record (`af.bench.v1`) |
-| `history` | array, optional | Earlier reports from this computer, for the "Over time" screen (below). Absent with `--no-archive` |
+| `history` | array, optional | Earlier reports from this computer, for the personal comparison (below). Absent with `--no-archive` |
 
 ## `history`
 
@@ -137,7 +137,15 @@ Each conversation gets up to 14 points from whole English or Spanish phrases in 
 message (7 each), up to 10 from later messages (5 each), and 1 from a matching tool or file
 type. The highest score wins if it reaches 5.
 `show` = `total >= 20 and classified / total >= 0.6`. Unclassified conversations are not
-in `families`.
+in `families`. The chart shows exact counts even for a small sample. Only a clear
+leader with `show` set gets a headline.
+
+`uses.by_tool` and `uses.by_model` each partition these conversations. Each group has
+`key`, `name`, `total`, `classified`, `show` and a flat `uses` list sorted by count.
+Group headlines require 10 conversations, 60% classified and a unique leader.
+`models_recorded` counts conversations by kind (`model`, `mixed`, `other`, `unknown`).
+Model names are normalized locally from Claude Code, Cowork, Codex and Cursor events.
+Missing metadata stays unknown. No tool, model or use data enters `bench`.
 
 ## `setup`
 

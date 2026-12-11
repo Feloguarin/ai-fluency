@@ -1,6 +1,6 @@
 # Compare service
 
-The backend behind "Compare me". After someone agrees to the plain terms in their report,
+The backend behind "Compare with others". After someone agrees to the plain terms in their report,
 they sign in with Google or GitHub, their rounded numbers are saved for the month, and the
 compare page tells their story against everyone who shared. One Cloudflare Worker, one D1
 database, no other services.

@@ -1,9 +1,9 @@
 {
  "schema": "af.report.v2",
- "scoring_version": "2.0.0",
+ "scoring_version": "2.1.0",
  "generated": "2026-12-10",
  "data": {
-  "messages": 2052,
+  "messages": 2093,
   "sessions": 506,
   "episodes": 812,
   "projects": 41,
@@ -229,7 +229,7 @@
  "uses": {
   "show": true,
   "total": 260,
-  "classified": 182,
+  "classified": 180,
   "families": [
    {
     "key": "software",
@@ -333,13 +333,594 @@
      },
      {
       "key": "customer_feedback",
-      "name": "Customer feedback",
+      "name": "Customer feedback review",
       "short": "Feedback",
       "n": 2
      }
     ]
    }
-  ]
+  ],
+  "by_tool": [
+   {
+    "key": "claude-code",
+    "name": "Claude Code",
+    "total": 94,
+    "classified": 69,
+    "show": true,
+    "uses": [
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 27
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 16
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 9
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 5
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 4
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 3
+     },
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 2
+     },
+     {
+      "key": "code_review",
+      "family": "software",
+      "name": "Code review",
+      "short": "Review",
+      "n": 1
+     },
+     {
+      "key": "marketing_copy",
+      "family": "customers",
+      "name": "Marketing copy",
+      "short": "Marketing",
+      "n": 1
+     },
+     {
+      "key": "policy_checks",
+      "family": "operations",
+      "name": "Policy checks",
+      "short": "Policy",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "codex",
+    "name": "Codex",
+    "total": 71,
+    "classified": 52,
+    "show": true,
+    "uses": [
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 34
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 8
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 5
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 2
+     },
+     {
+      "key": "code_review",
+      "family": "software",
+      "name": "Code review",
+      "short": "Review",
+      "n": 1
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 1
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "antigravity",
+    "name": "Google Antigravity",
+    "total": 38,
+    "classified": 24,
+    "show": true,
+    "uses": [
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 15
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 3
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 3
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 2
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "claude-desktop",
+    "name": "Claude desktop (Cowork)",
+    "total": 30,
+    "classified": 17,
+    "show": false,
+    "uses": [
+     {
+      "key": "marketing_copy",
+      "family": "customers",
+      "name": "Marketing copy",
+      "short": "Marketing",
+      "n": 4
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 3
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 3
+     },
+     {
+      "key": "meeting_summaries",
+      "family": "learning",
+      "name": "Meeting summaries",
+      "short": "Meetings",
+      "n": 3
+     },
+     {
+      "key": "customer_feedback",
+      "family": "customers",
+      "name": "Customer feedback review",
+      "short": "Feedback",
+      "n": 2
+     },
+     {
+      "key": "policy_checks",
+      "family": "operations",
+      "name": "Policy checks",
+      "short": "Policy",
+      "n": 1
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "cursor",
+    "name": "Cursor",
+    "total": 27,
+    "classified": 18,
+    "show": true,
+    "uses": [
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 10
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 4
+     },
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 2
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 1
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 1
+     }
+    ]
+   }
+  ],
+  "by_model": [
+   {
+    "key": "claude-opus-4.8",
+    "name": "Claude Opus 4.8",
+    "kind": "model",
+    "total": 94,
+    "classified": 69,
+    "show": true,
+    "uses": [
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 27
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 16
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 9
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 5
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 4
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 3
+     },
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 2
+     },
+     {
+      "key": "code_review",
+      "family": "software",
+      "name": "Code review",
+      "short": "Review",
+      "n": 1
+     },
+     {
+      "key": "marketing_copy",
+      "family": "customers",
+      "name": "Marketing copy",
+      "short": "Marketing",
+      "n": 1
+     },
+     {
+      "key": "policy_checks",
+      "family": "operations",
+      "name": "Policy checks",
+      "short": "Policy",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "gpt-5.5",
+    "name": "GPT-5.5",
+    "kind": "model",
+    "total": 71,
+    "classified": 52,
+    "show": true,
+    "uses": [
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 34
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 8
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 5
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 2
+     },
+     {
+      "key": "code_review",
+      "family": "software",
+      "name": "Code review",
+      "short": "Review",
+      "n": 1
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 1
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "claude-sonnet-4.6",
+    "name": "Claude Sonnet 4.6",
+    "kind": "model",
+    "total": 30,
+    "classified": 17,
+    "show": false,
+    "uses": [
+     {
+      "key": "marketing_copy",
+      "family": "customers",
+      "name": "Marketing copy",
+      "short": "Marketing",
+      "n": 4
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 3
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 3
+     },
+     {
+      "key": "meeting_summaries",
+      "family": "learning",
+      "name": "Meeting summaries",
+      "short": "Meetings",
+      "n": 3
+     },
+     {
+      "key": "customer_feedback",
+      "family": "customers",
+      "name": "Customer feedback review",
+      "short": "Feedback",
+      "n": 2
+     },
+     {
+      "key": "policy_checks",
+      "family": "operations",
+      "name": "Policy checks",
+      "short": "Policy",
+      "n": 1
+     },
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "mixed",
+    "name": "More than one model",
+    "kind": "mixed",
+    "total": 27,
+    "classified": 18,
+    "show": true,
+    "uses": [
+     {
+      "key": "learning",
+      "family": "learning",
+      "name": "Learning & explanation",
+      "short": "Learning",
+      "n": 10
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 4
+     },
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 2
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 1
+     },
+     {
+      "key": "process_automation",
+      "family": "operations",
+      "name": "Process automation",
+      "short": "Automation",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "key": "unknown",
+    "name": "Model not recorded",
+    "kind": "unknown",
+    "total": 38,
+    "classified": 24,
+    "show": true,
+    "uses": [
+     {
+      "key": "interface_design",
+      "family": "ideas_design",
+      "name": "Interface design",
+      "short": "Design",
+      "n": 15
+     },
+     {
+      "key": "ideation",
+      "family": "ideas_design",
+      "name": "Ideation & brainstorming",
+      "short": "Ideas",
+      "n": 3
+     },
+     {
+      "key": "feature_building",
+      "family": "software",
+      "name": "Feature building",
+      "short": "Building",
+      "n": 3
+     },
+     {
+      "key": "market_research",
+      "family": "research",
+      "name": "Market research",
+      "short": "Research",
+      "n": 2
+     },
+     {
+      "key": "bug_fixing",
+      "family": "software",
+      "name": "Bug fixing",
+      "short": "Bugs",
+      "n": 1
+     }
+    ]
+   }
+  ],
+  "models_recorded": {
+   "model": 195,
+   "other": 0,
+   "mixed": 27,
+   "unknown": 38
+  }
  },
  "setup": [
   {
@@ -471,7 +1052,7 @@
  ],
  "bench": {
   "schema": "af.bench.v1",
-  "scoring_version": "2.0.0",
+  "scoring_version": "2.1.0",
   "level": 2,
   "habits": {
    "say_what_you_need": 10,

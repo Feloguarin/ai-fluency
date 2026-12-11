@@ -7,19 +7,11 @@
 <title>Your AI Fluency report</title>
 <style>
 /*@include styles.css*/
-/*@include extra.css*/
+
 </style>
 </head>
 <body>
-<div class="prog" id="prog" aria-hidden="true"></div>
-<main id="app"><section class="ch"><p class="tell">Loading your report…</p></section></main>
-
-<footer id="foot"></footer>
-
-<aside class="star" id="star" role="dialog" aria-label="Star on GitHub" aria-hidden="true">
- <div class="si"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></div><div><b>Useful?</b><span>A GitHub star helps other people find it.</span></div>
- <div class="sr"><button type="button" id="starNo">Not now</button><a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener" id="starYes"><svg viewBox="0 0 24 24" width="15" height="15" style="vertical-align:-2px" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg> Star</a></div>
-</aside>
+<main id="app">Loading your report…</main>
 
 <dialog id="dlg" aria-labelledby="dlgT">
  <form method="dialog" class="dlg">
@@ -36,7 +28,7 @@
    <li>You can delete them at any time. Months already published stay as they are.</li>
    <li>Only group totals are published, for anyone to see and use. A group is only shown once enough people are in it.</li>
   </ul></div>
-  <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
+  <label><input type="checkbox" id="agree"> <span>I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></span></label>
   <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
  </form>
 </dialog>

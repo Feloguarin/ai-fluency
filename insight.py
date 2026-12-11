@@ -454,6 +454,7 @@ class Corpus:
         self.v2_timelines = {}          # session id -> task and outcome events
         self.source = None              # adapter for an unmerged corpus
         self.session_caps = {}          # session_id -> optional capabilities dict (combined runs)
+        self.session_models = {}        # session_id -> {model key: display name}, from an allowlist only
 
 
 # Agent-to-agent transcripts (Claude Code subagents, Workflow runs) live under a
@@ -1031,6 +1032,8 @@ class ClaudeCodeAdapter:
                 content = msg.get("content", e.get("content"))
 
                 if role == "assistant":
+                    if msg.get("model") and e.get("isSidechain") is not True:
+                        yield {"role": "model", "name": msg["model"]}
                     if isinstance(content, list):
                         for b in content:
                             if isinstance(b, dict) and b.get("type") == "tool_use":
@@ -1203,6 +1206,8 @@ class ClaudeDesktopAdapter:
                 content = msg.get("content")
 
                 if role == "assistant":
+                    if msg.get("model"):
+                        yield {"role": "model", "name": msg["model"]}
                     if isinstance(content, list):
                         for b in content:
                             if isinstance(b, dict) and b.get("type") == "tool_use":
@@ -1461,6 +1466,8 @@ class CodexAdapter:
                                     event["meta"]["task"] = arguments.get("message") or arguments.get("task")
                                     event["meta"]["process"] = arguments.get("session_id")
                         evs.append(event)
+                elif typ == "turn_context" and isinstance(payload.get("model"), str):
+                    evs.append({"role": "model", "name": payload["model"]})
                 elif ((typ == "event_msg" and payload.get("type") == "context_compacted")
                       or typ == "compacted"):
                     evs.append({"role": "context_reset"})
@@ -1472,7 +1479,7 @@ class CodexAdapter:
                     # (Other reasons, like a turn replaced by a new one, aren't the person.)
                     evs.append({"role": "signal", "name": "interrupts", "value": 1})
                     evs.append({"role": "interrupt"})
-                # turn_context / other event_msg / compacted contribute only their timestamp
+                # other event_msg / compacted records contribute only their timestamp
                 if header is None:
                     pending.extend(evs)
                 else:
@@ -1735,6 +1742,11 @@ class CursorAdapter:
         ts = bubble.get("createdAt")
         if ts:
             yield {"role": "ts", "ts": ts}
+        info = bubble.get("modelInfo")
+        if isinstance(info, dict) and isinstance(info.get("modelName"), str):
+            # The model that answered this message. The composer's own modelConfig is only the
+            # current pick, which can differ from what earlier messages used, so it is not read.
+            yield {"role": "model", "name": info["modelName"]}
         if bubble.get("type") == 1:   # user message
             text = (bubble.get("text") or "").strip()
             if not text:
@@ -2584,11 +2596,12 @@ def parse(files, adapter=None, outcomes=True):
                 c.session_ts[sid] = ts_in[0]
             if outcomes:
                 c.v2_timelines[sid] = cur["v2"]
+            c.session_models[sid] = dict(cur["models"])
 
     def _new_session(project, sid):
         return {"project": project, "session_id": sid, "timeline": [], "ts": [],
                 "idx": 0, "clock": None, "v2": [], "calls": defaultdict(list),
-                "processes": {}}
+                "processes": {}, "models": {}}
 
     for path in files:
         try:
@@ -2622,6 +2635,12 @@ def parse(files, adapter=None, outcomes=True):
                 continue
             if role == "signal":
                 c.signals[ev.get("name", "signal")] += int(ev.get("value", 1) or 0)
+                continue
+            if role == "model":
+                # Only the allowlisted label is kept; the raw model id never leaves this line.
+                label = _v2_model_label(ev.get("name"))
+                if label:
+                    cur["models"][label[0]] = label[1]
                 continue
             if role == "drop":
                 c.user_records += 1
@@ -3535,6 +3554,8 @@ def merge_corpora(entries):
                 m.session_ts[key] = c.session_ts[sid]
             if sid in getattr(c, "session_caps", {}):
                 m.session_caps[key] = c.session_caps[sid]
+            if sid in getattr(c, "session_models", {}):
+                m.session_models[key] = c.session_models[sid]
         # prompts from sessions whose timeline never made it into c.sessions don't exist:
         # parse() only records prompts through timelines, so the rebuild above is complete.
     return m
@@ -5979,6 +6000,105 @@ def _v2_uses(classifications):
                          for family in ordered]}
 
 
+# Model names keep a family and a version and nothing else. A name outside this list becomes
+# "other": a custom deployment or fine-tune name can carry an account or company name.
+_V2_VERSION = r"(\d{1,2}(?:[.-]\d{1,2})?)"
+_V2_MODEL_FAMILIES = (
+    (re.compile(r"claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:-v\d+(?::\d+)?)?"),
+     lambda m: ("Claude", m[1].title(), m[2] + ("." + m[3] if m[3] else ""))),
+    (re.compile(r"claude-(\d)(?:[.-](\d))?-(opus|sonnet|haiku)(?:-\d{8}|-latest)?(?:-v\d+(?::\d+)?)?"),
+     lambda m: ("Claude", m[3].title(), m[1] + ("." + m[2] if m[2] else ""))),
+    (re.compile(r"gpt-(\d{1,2}(?:\.\d{1,2})?)(?:-(mini|nano|codex|pro))?(?:-[a-z0-9.-]+)?"),
+     lambda m: ("GPT-" + m[1], (m[2] or "").title(), "")),
+    (re.compile(r"(o\d{1,2})(?:-(mini|pro))?(?:-[a-z0-9.-]+)?"),
+     lambda m: (m[1], m[2] or "", "")),
+    (re.compile(r"gemini-" + _V2_VERSION + r"-(pro|flash(?:-lite)?)(?:-[a-z0-9.-]+)?"),
+     lambda m: ("Gemini " + m[1].replace("-", "."), m[2].replace("-", " ").title(), "")),
+    (re.compile(r"grok-" + _V2_VERSION + r"(?:-[a-z0-9.-]+)?"), lambda m: ("Grok", "", m[1])),
+    (re.compile(r"glm-" + _V2_VERSION + r"(?:-[a-z0-9.-]+)?"), lambda m: ("GLM", "", m[1])),
+    (re.compile(r"composer-" + _V2_VERSION + r"(?:-[a-z0-9.-]+)?"), lambda m: ("Cursor Composer", "", m[1])),
+)
+# Names that pick a model for the person (or mark a message no model wrote) say nothing about which.
+_V2_NO_MODEL = {"", "default", "auto", "<synthetic>", "synthetic", "unknown"}
+_V2_MODEL_GROUP_MIN = 10
+
+
+def _v2_model_label(raw):
+    """(key, display name) for a model name from the logs, ("other", ...) when it is not on the
+    allowlist, None when the name does not say which model answered."""
+    if not isinstance(raw, str):
+        return None
+    name = re.sub(r"\[[^\]]*\]$", "", raw.strip().lower())
+    name = name.rsplit("/", 1)[-1]
+    name = re.sub(r"^(?:(?:us|eu|apac|global)\.)?(?:anthropic|openai|google|xai|x-ai|z-ai)[.:]", "", name)
+    if name in _V2_NO_MODEL:
+        return None
+    for pattern, build in _V2_MODEL_FAMILIES:
+        match = pattern.fullmatch(name)
+        if match:
+            # Every part comes from the pattern's own words and digits, never free text.
+            label = re.sub(r"(\d)-(\d)", r"\1.\2", " ".join(part for part in build(match) if part))
+            return (re.sub(r"[^a-z0-9.]+", "-", label.lower()).strip("-"), label)
+    return ("other", "Other model")
+
+
+_V2_MODEL_KINDS = {"other": ("Other model", "other"), "mixed": ("More than one model", "mixed"),
+                   "unknown": ("Model not recorded", "unknown")}
+
+
+def _v2_model_of(models):
+    """Which model answered one conversation: (key, name, kind). One model, or mixed, or unknown."""
+    if not models:
+        return ("unknown",) + _V2_MODEL_KINDS["unknown"]
+    if len(models) > 1:
+        return ("mixed",) + _V2_MODEL_KINDS["mixed"]
+    (key, name), = models.items()
+    return (key, name, "other" if key == "other" else "model")
+
+
+def _v2_use_groups(rows):
+    """Use cases per group. rows: (group key, group name, kind, classification) per conversation.
+    Conversations with no message from the person are left out, as in _v2_uses."""
+    meta = {key: (family, name, short) for family, key, name, short, _ in _V2_USE_CASES}
+    order = {key: index for index, (_, key, _, _, _) in enumerate(_V2_USE_CASES)}
+    groups = {}
+    for key, name, kind, use in rows:
+        if use is False:
+            continue
+        group = groups.setdefault(key, {"key": key, "name": name, "kind": kind, "total": 0, "counts": Counter()})
+        group["total"] += 1
+        if use:
+            group["counts"][use] += 1
+    out = []
+    for group in groups.values():
+        counts = group.pop("counts")
+        classified = sum(counts.values())
+        out.append(dict(group, classified=classified,
+                        show=group["total"] >= _V2_MODEL_GROUP_MIN and classified * 5 >= group["total"] * 3,
+                        uses=[{"key": use, "family": meta[use][0], "name": meta[use][1], "short": meta[use][2],
+                               "n": n}
+                              for use, n in sorted(counts.items(), key=lambda item: (-item[1], order[item[0]]))]))
+    last = {"model": 0, "other": 1, "mixed": 2, "unknown": 3}
+    out.sort(key=lambda group: (last.get(group["kind"], 0), -group["total"], group["key"]))
+    return out
+
+
+def _v2_uses_breakdown(uses, use_rows):
+    """The overall use cases plus the same counts split by tool and by model. Counts only:
+    no prompt text, project, path or raw model id."""
+    out = _v2_uses(uses)
+    out["by_tool"] = [{key: value for key, value in group.items() if key != "kind"}
+                      for group in _v2_use_groups(
+                          (tool, _V2_SOURCE_NAMES.get(tool, tool), "tool", use)
+                          for tool, _, _, _, use in use_rows)]
+    out["by_model"] = _v2_use_groups((key, name, kind, use) for _, key, name, kind, use in use_rows)
+    recorded = Counter({"model": 0, "other": 0, "mixed": 0, "unknown": 0})
+    for group in out["by_model"]:
+        recorded[group["kind"]] += group["total"]
+    out["models_recorded"] = dict(recorded)
+    return out
+
+
 _V2_HABITS = {
     "say_what_you_need": ("Say what you need", "execute", "Description"),
     "plan_first": ("Plan before big changes", "execute", "Delegation"),
@@ -7026,7 +7146,7 @@ def _v2_automatic_items(episodes):
             "automatic_check", "Run the project checks after the last change", "Coding work", missed,
             f"The logs show {len(missed)} coding tasks that ended without a check after the last change.",
             "Add a standing rule to my global instructions and set up an automatic check in this project "
-            "so the existing tests run after the final change. Keep the command in the project instructions. "
+            "so existing lint and test commands run after the final change. Keep them in the project instructions. "
             "Show me what passed, what failed and where you saved the check.",
             evidence=f"{_v2_count(len(missed), 'coding task')} ended without a check"))
     return items
@@ -7137,6 +7257,7 @@ def build_report_data_v2(corpus, source=None):
     tool_messages = Counter()
     episodes = []
     uses = []
+    use_rows = []   # (tool, model key, model name, model kind, use) per conversation
     for sid, timeline in corpus.v2_timelines.items():
         project = corpus.sessions[sid]["project"]
         tool = getattr(corpus, "session_source", {}).get(sid, source or corpus.source or "claude-code")
@@ -7152,7 +7273,9 @@ def build_report_data_v2(corpus, source=None):
         prompts = [event["text"] for event in timeline if event["kind"] == "prompt"]
         if prompts:
             actions = [event for event in timeline if event["kind"] == "tool_use"]
-            uses.append(_v2_classify_use(prompts, actions))
+            use = _v2_classify_use(prompts, actions)
+            uses.append(use)
+            use_rows.append((tool, *_v2_model_of(getattr(corpus, "session_models", {}).get(sid)), use))
 
     counts = defaultdict(Counter)
     brief_parts = Counter({"goal": 0, "limit": 0, "done": 0})
@@ -7223,7 +7346,7 @@ def build_report_data_v2(corpus, source=None):
                  "first_day": corpus.first_ts.astimezone().date().isoformat() if corpus.first_ts else "",
                  "last_day": corpus.last_ts.astimezone().date().isoformat() if corpus.last_ts else "",
                  "active_hours": round(corpus.active_seconds / 3600, 1)},
-        "level": level, "habits": habits, "runs": _v2_runs(episodes), "uses": _v2_uses(uses),
+        "level": level, "habits": habits, "runs": _v2_runs(episodes), "uses": _v2_uses_breakdown(uses, use_rows),
         "setup": filtered_setup[:6],
         "tools": [{"key": key, "name": _V2_SOURCE_NAMES.get(key, key), "messages": tool_messages[key],
                    "habits": [habit for habit in _V2_HABITS if habit in tool_habits[key]]}
@@ -7469,304 +7592,934 @@ REPORT_TEMPLATE_V2 = r"""<!doctype html>
 <meta name="referrer" content="no-referrer">
 <title>Your AI Fluency report</title>
 <style>
-/* VOICE a kind teacher: one plain sentence, one big picture, per screen
-   IDEA a lesson in chapters; every count is squares you can see
-   COLOUR deep green #00463c, lime = you, coral = goal (always labelled) */
-:root{color-scheme:light dark;--g:#00463c;--g3:#003a32;--lime:#d4f57a;--bg:light-dark(#ffffff,#0c1613);--ink:light-dark(#10201b,#e8efe9);--mute:light-dark(#5f716b,#9fb2ab);--line:light-dark(#e3e9e6,#22322d);--soft:light-dark(#f2f6f3,#13221d);--you:light-dark(#00463c,#d4f57a);--youSoft:light-dark(#00463c2e,#d4f57a3a);--goal:light-dark(#d9482b,#ff8a70);--empty:light-dark(#d5dfdb,#2a3b35)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-i{font-style:normal}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.025em;line-height:1.05;margin:0}
-a{color:inherit}
-.prog{position:fixed;top:0;left:0;height:4px;width:0;background:var(--lime);z-index:6}
-.ch{min-height:86vh;display:grid;align-content:center;justify-items:center;text-align:center;padding:clamp(56px,8vw,96px) max(5vw,16px);border-top:1px solid var(--line)}
-.ch>*{max-width:760px;width:100%}
-.n{font:700 13px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.ch h2,.ch h1{font-size:clamp(32px,5vw,56px);font-weight:800;margin-top:12px;max-width:18ch;justify-self:center}
-.tell{margin:16px auto 0;font-size:clamp(17px,1.6vw,20px);color:var(--mute);max-width:46ch}
-.tell b{color:var(--ink)}
-.viz{margin-top:clamp(28px,4vw,44px)}
-.fine{margin-top:14px;font-size:13.5px;color:var(--mute)}
-/* hero */
-.hero{background:var(--g);color:#eef6ef;border-top:0;margin-top:calc(-1*env(safe-area-inset-top,0px))}
-.hero .n{color:#a9c8bc}
-.hero h1{color:#fff}
-.hero h1 em{font-style:normal;color:var(--lime)}
-.hero .tell{color:#cfe3d9}.hero .tell b{color:#fff}
-.hero .fine{color:#a9c8bc}
-.stairs{--dp:clamp(8px,1.5vw,15px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:max(12px,calc(var(--dp) + 6px));padding:var(--dp) var(--dp) 0 0;align-items:end;height:260px}
-.st{--fc:#0f5a4c;--tp:#2b7867;--sd:#083a30;border-radius:2px 0 0 0;background:var(--fc);position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;font:700 14px "Inter Tight",sans-serif;color:#a9c8bc}
-.st::before,.st::after{content:"";position:absolute;pointer-events:none}
-.st::before{left:0;right:0;bottom:100%;height:var(--dp);background:var(--tp);transform:skewX(-45deg);transform-origin:left bottom}
-.st::after{top:0;bottom:0;left:100%;width:var(--dp);background:var(--sd);transform:skewY(-45deg);transform-origin:left bottom}
-.st.done{--fc:#2f7a6b;--tp:#5aa592;--sd:#1b5246;color:#e6f5c8}
-.st.me{--fc:var(--lime);--tp:#f1ffc6;--sd:#97b83f;color:#0f2a24}
-.st .you{position:absolute;top:calc(-1*var(--dp) - 42px);left:50%;transform:translateX(-50%);background:#fff;color:var(--g);font:800 14px "Inter Tight",sans-serif;border-radius:999px;padding:4px 12px;box-shadow:0 6px 16px #0004}
-.st.next{background:transparent;outline:2px dashed var(--lime);outline-offset:-2px;color:var(--lime)}
-.st.next::before,.st.next::after{display:none}
-.anim .hero .st{transform:scaleY(.2);transform-origin:bottom;opacity:0}
-.anim .hero.in .st{transition:transform .7s cubic-bezier(.2,1.2,.4,1),opacity .3s;transform:none;opacity:1}
-.anim .hero.in .st:nth-child(2){transition-delay:.12s}.anim .hero.in .st:nth-child(3){transition-delay:.24s}.anim .hero.in .st:nth-child(4){transition-delay:.36s}.anim .hero.in .st:nth-child(5){transition-delay:.48s}
-.stl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px;font-size:13px;color:#a9c8bc}
-/* squares */
-.sq{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(5px,.9vw,9px);max-width:520px;margin:0 auto}
-.sq i{aspect-ratio:1;border-radius:7px;background:var(--empty);display:grid;place-items:center}
-.sq i.f{background:linear-gradient(145deg,#e2fb93,#c3ea5c);box-shadow:inset 0 -3px 0 #a9d244}
-.sq i.f::after{content:"";width:38%;height:22%;border-left:3px solid #0f3a31;border-bottom:3px solid #0f3a31;transform:translateY(-15%) rotate(-45deg)}
-.sq i.gl{background:transparent;border:2.5px dashed var(--goal)}
-.leg{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:14px;color:var(--mute)}
-.leg span{display:inline-flex;gap:8px;align-items:center}
-.leg i{width:16px;height:16px;border-radius:4px;display:inline-block}
-.leg .a{background:var(--lime);box-shadow:inset 0 -2px 0 #a9d244}.leg .y{background:var(--you);border-radius:50%}.leg .g{border:2px dashed var(--goal)}.leg .e{background:var(--empty)}
-.big{font:800 clamp(64px,10vw,120px)/1 "Inter Tight",sans-serif;color:var(--you);letter-spacing:-.04em}
-.big small{font-size:.35em;color:var(--mute);letter-spacing:0;margin-left:6px}
-/* reveal */
-.anim .ch .viz{opacity:0;transform:translateY(18px);transition:opacity .5s,transform .5s}
-.anim .ch.in .viz{opacity:1;transform:none}
-.anim .ch .sq i.f{transform:scale(.3);opacity:0}
-.anim .ch.in .sq i.f{animation:pop .4s cubic-bezier(.3,1.5,.5,1) forwards;animation-delay:calc(var(--d)*18ms + 250ms)}
-@keyframes pop{to{transform:none;opacity:1}}
-/* bubbles */
-.bub{display:grid;gap:18px;max-width:600px;margin:0 auto}
-.br{display:grid;grid-template-columns:110px minmax(0,1fr) 84px;gap:14px;align-items:center;text-align:left}
-.br>span{font-weight:600}
-.br>b{font:800 22px "Inter Tight",sans-serif;text-align:right;white-space:nowrap}
-.bs{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
-.bs svg{width:100%;height:auto;display:block}
-.bs path{fill:var(--empty)}
-.bs .on path{fill:var(--you)}
-.bs.goal .on path{fill:var(--goal)}
-.bs .part path{fill:var(--you);opacity:.4}
-/* bars */
-.bars{display:grid;gap:22px;max-width:640px;margin:0 auto;text-align:left}
-.bl{display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:8px}
-.bl b{font:800 22px "Inter Tight",sans-serif}
-.bl b small{font:500 14px Inter,sans-serif;color:var(--mute);margin-left:6px}
-.bt{height:36px;border-radius:18px;background:var(--soft);position:relative;overflow:hidden}
-.bt i{position:absolute;left:0;top:0;bottom:0;border-radius:18px;background:var(--you);min-width:8px}
-.bt i.lo{background:var(--goal)}
-/* action */
-.act{background:var(--g);color:#eef6ef;border-radius:24px;padding:clamp(22px,3vw,34px);text-align:left;display:grid;gap:14px}
-.act h3{font-size:clamp(22px,2.6vw,30px);color:#fff}
-.act .why{font-size:15px;color:#cfe3d9}
-.act .why b{color:var(--lime)}
-.ask{background:var(--g3);border-radius:14px;padding:16px;font-size:16px;color:#e6f5c8;display:grid;gap:10px}
-.ask span{font-size:12px;text-transform:uppercase;letter-spacing:.07em;font-weight:700;color:#a9c8bc}
-.cp{justify-self:start;font:600 14px Inter,sans-serif;border:0;border-radius:10px;padding:8px 14px;background:var(--lime);color:#0f2a24;cursor:pointer}
-.more{margin-top:26px;display:grid;gap:8px;text-align:left}
-.more h3{font-size:14px;font-family:Inter,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px}
-/* recap */
-.rc{display:grid;gap:12px;max-width:680px;margin:0 auto;text-align:left}
-.rr{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 64px;gap:14px;align-items:center}
-.rr>span{font-weight:600;font-size:15.5px}
-.rt{height:14px;border-radius:7px;background:var(--soft);position:relative}
-.rt i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--you)}
-.rt u{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--goal)}
-.rt.few{background:transparent;border:1.5px dashed var(--line);display:flex;align-items:center;padding-left:10px;font-size:12.5px;color:var(--mute);height:22px}
-.rr>b{text-align:right;font:800 17px "Inter Tight",sans-serif}
-.rr>b small{display:block;font:500 12px Inter,sans-serif;color:var(--mute)}
-.rg{font:700 12px Inter,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin-top:10px}
-/* cta */
-.cta{background:var(--g);color:#eef6ef;border-top:0}
-.cta h2{color:#fff}.cta .tell{color:#cfe3d9}.cta .n{color:#a9c8bc}
-.btn{display:inline-block;font:600 17px Inter,sans-serif;border-radius:14px;padding:14px 26px;cursor:pointer;border:0;background:var(--lime);color:#0f2a24;text-decoration:none}
-.world{width:min(420px,80vw);margin:0 auto;display:block}
-footer{padding:28px max(5vw,16px);font-size:13.5px;color:var(--mute);text-align:center}
-footer details{max-width:640px;margin:0 auto;text-align:left}
-footer summary{cursor:pointer;font-weight:600;text-align:center}
-footer li{margin:4px 0}
-/* ring */
-.ring{width:min(420px,100%);height:auto;display:block;margin:0 auto}
-.anim .ch .ring .arc{stroke-dashoffset:var(--c)}
-.anim .ch.in .ring .arc{transition:stroke-dashoffset 1.2s cubic-bezier(.3,.9,.3,1) .3s;stroke-dashoffset:var(--o)}
-/* fork */
-.fork{width:min(680px,100%);height:auto;display:block;margin:0 auto}
-.change{width:min(680px,100%);height:auto;display:block;margin:0 auto;overflow:visible}
-.anim .ch .fork .flow{clip-path:inset(0 100% 0 0)}
-.anim .ch.in .fork .flow{transition:clip-path 1.1s ease-out .3s;clip-path:inset(0 0 0 0)}
-/* clusters */
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,40px);max-width:680px;margin:0 auto}
-.pair figure{margin:0;display:grid;justify-items:center;gap:6px}
-.pair svg{width:100%;max-width:300px;height:auto}
-.pair .one{font:800 clamp(34px,5vw,52px)/1 "Inter Tight",sans-serif;color:var(--you)}
-.pair .one.lo{color:var(--goal)}
-.pair figcaption{font-weight:600}
-.pair small{display:block;font-size:13.5px;color:var(--mute);font-weight:500}
-/* rose */
-.rose{position:relative;width:min(640px,100%);aspect-ratio:1;margin:0 auto}
-.rose svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.rose .lab{position:absolute;width:30%;font-size:clamp(12.5px,1.5vw,15px);line-height:1.25;font-weight:600}
-.rose .lab b{display:block;font:800 clamp(16px,2vw,22px) "Inter Tight",sans-serif;color:var(--you)}
-.rose .lab.few b{font:500 12.5px Inter,sans-serif;color:var(--mute)}
-.rose .lab.few{color:var(--mute)}
-.rose.sm{aspect-ratio:1/1.3}.rose.sm .lab{width:30%;font-size:12px}
-.rose .r{text-align:left;transform:translateY(-50%)}.rose .l{text-align:right;transform:translate(-100%,-50%)}
-.anim .ch .rose .pet{transform:scale(0)}
-.anim .ch.in .rose .pet{transition:transform .7s cubic-bezier(.3,1.3,.5,1);transition-delay:calc(var(--d)*90ms + 250ms);transform:none}
-/* what counts as a check */
-.counts{margin:20px auto 0;max-width:600px}
-.counts h3{font:700 12px Inter,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin-bottom:10px}
-.counts ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.counts li{font-size:14.5px;font-weight:600;border-radius:999px;padding:6px 13px 6px 7px;display:inline-flex;gap:8px;align-items:center;background:var(--soft)}
-.counts li::before{content:"\2713";width:21px;height:21px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--lime);color:#0f2a24}
-.counts li.no{color:var(--mute);background:transparent;border:1.5px dashed var(--line)}
-.counts li.no::before{content:"\2715";background:var(--empty);color:var(--mute)}
-/* first-message examples */
-:root{--h1:light-dark(#d4f57a,#d4f57a55);--h2:light-dark(#b9defc,#7cc4ff50);--h3:light-dark(#ffd2a6,#ffad6050)}
-.msgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2.5vw,28px);max-width:780px;margin:0 auto;text-align:left;align-items:stretch}
-.msg{margin:0;border:1px solid var(--line);border-radius:22px;padding:18px;display:grid;gap:14px;align-content:start;background:var(--bg)}
-.msg.good{border:2px solid var(--you)}
-.msg figcaption{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14.5px}
-.msg figcaption span{color:var(--mute);font-size:13px;white-space:nowrap}
-.msg.good figcaption span{color:var(--you);font-weight:700}
-.bubble{background:var(--soft);border-radius:18px 18px 18px 5px;padding:14px 16px;font-size:clamp(17px,1.9vw,20px);line-height:1.75;font-weight:500}
-.bubble mark{color:inherit;padding:1px 2px;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.bubble .m1{background:linear-gradient(transparent 52%,var(--h1) 52%)}.bubble .m2{background:linear-gradient(transparent 52%,var(--h2) 52%)}.bubble .m3{background:linear-gradient(transparent 52%,var(--h3) 52%)}
-.parts{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-.parts li{font-size:13.5px;font-weight:600;border-radius:999px;padding:4px 11px;display:inline-flex;gap:6px;align-items:center}
-.parts li.ok::before{content:"\2713";font-weight:800}
-.parts li.m1{background:var(--h1)}.parts li.m2{background:var(--h2)}.parts li.m3{background:var(--h3)}
-.parts li.no{border:1.5px dashed var(--line);color:var(--mute)}.parts li.no::before{content:"\2715"}
-.anim .ch .bubble mark{background-size:0 100%;background-repeat:no-repeat}
-.anim .ch.in .bubble mark{transition:background-size .6s ease-out;background-size:100% 100%}
-.anim .ch.in .bubble .m2{transition-delay:.5s}.anim .ch.in .bubble .m3{transition-delay:1s}
-/* trail */
-.trail{width:min(740px,100%);height:auto;display:block;margin:0 auto;overflow:visible}
-.anim .ch .trail .run{stroke-dashoffset:var(--L)}
-.anim .ch.in .trail .run{transition:stroke-dashoffset 2.4s cubic-bezier(.5,0,.3,1) .3s;stroke-dashoffset:0}
-.anim .ch .trail .mk{opacity:0}
-.anim .ch.in .trail .mk{transition:opacity .4s;transition-delay:var(--t);opacity:1}
-.tkey{list-style:none;margin:14px auto 0;padding:0;display:grid;gap:6px;max-width:300px;text-align:left;font-size:15px;color:var(--mute)}.tkey b{display:inline-block;min-width:44px;font:800 18px "Inter Tight",sans-serif;color:var(--ink)}.tkey .lo b{color:var(--goal)}
-@media(max-width:600px){.msgs{grid-template-columns:minmax(0,1fr)}}
-/* treemap */
-.tmap{position:relative;width:min(760px,100%);aspect-ratio:16/10;margin:0 auto}
-.tmap .t{position:absolute;border-radius:10px;padding:10px 11px;text-align:left;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;outline:3px solid var(--bg);outline-offset:-1.5px}
-.tmap .t b{font:700 clamp(12.5px,1.45vw,15px)/1.2 Inter,sans-serif}
-.tmap .t span{font:800 clamp(20px,3vw,34px)/1 "Inter Tight",sans-serif;letter-spacing:-.02em}
-.tmap .t.s{padding:7px 8px}.tmap .t.s b{font-size:12px}.tmap .t.s span{font-size:17px}
-.tmap .t.xs{padding:0}.tmap .t.xs>*{display:none}
-.anim .ch .tmap .t{opacity:0;transform:scale(.92)}
-.anim .ch.in .tmap .t{transition:opacity .45s,transform .45s cubic-bezier(.3,1.3,.5,1);transition-delay:calc(var(--d)*70ms + 200ms);opacity:1;transform:none}
-.leg .fm{width:14px;height:14px;border-radius:4px}
-@media(max-width:600px){.tmap{aspect-ratio:1/1.05}}
-/* setup list */
-.scope{display:flex;gap:8px;flex-wrap:wrap}
-.scope span{font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:#0f5a4c;color:#e6f5c8}
-details.mi{display:block;padding:0;border:1px solid var(--line);border-radius:14px}
-details.mi summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto 18px;gap:12px;align-items:center;padding:12px 14px}
-details.mi summary::-webkit-details-marker{display:none}
-details.mi summary::after{content:"+";font:600 20px Inter,sans-serif;color:var(--mute);text-align:center}
-details.mi[open] summary::after{content:"\2212"}
-.mi .ic{width:34px;height:34px;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-size:17px}
-.mi summary b{font-weight:600;display:block}
-.mi summary em{font-style:normal;font-size:13px;color:var(--mute)}
-.mi .ev{font-size:13px;color:var(--mute);background:var(--soft);border-radius:999px;padding:2px 10px;white-space:nowrap}
-.mi .mb{padding:0 14px 14px;display:grid;gap:10px}
-.mi .mb p{margin:0;font-size:14.5px;color:var(--mute)}
-.mi .ask{background:var(--g);color:#e6f5c8}
+:root {
+  --ink: #0c3029;
+  --bg: #fcfcf7;
+  --lime: #d6fa72;
+  --mute: #48635c;
+  --line: #cad7d1;
+  --soft: #e5ede6;
+  --you: #006554;
+  --green: #042f29;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    17px/1.52 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+a,
+button,
+summary,
+select {
+  color: inherit;
+  cursor: pointer;
+}
+a {
+  text-underline-offset: 4px;
+}
+button,
+select,
+.cta {
+  display: inline-block;
+  border: 0;
+  border-radius: 30px;
+  line-height: 1.3;
+  padding: 13px 21px;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  background: var(--ink);
+  color: white;
+  text-decoration: none;
+}
+button:hover,
+.cta:hover,
+summary:hover,
+a:hover {
+  opacity: 0.82;
+}
+:focus-visible {
+  outline: 3px solid #2882f3;
+  outline-offset: 4px;
+}
+.wrap {
+  width: min(1100px, 88%);
+  margin: auto;
+}
+.dark {
+  background: var(--green);
+  color: #f8fff6;
+  --mute: #c1d7ce;
+  --line: #ffffff30;
+}
+.mint {
+  background: #eaf1e8;
+}
+header,
+header b,
+.key,
+.key a,
+.target > div:first-child,
+summary,
+.delta,
+.use,
+.group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  padding: 23px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+header b {
+  font-size: 21px;
+  letter-spacing: -0.05em;
+  gap: 7px;
+}
+header i {
+  color: var(--lime);
+  font: 32px/1 sans-serif;
+}
+header span {
+  color: var(--mute);
+}
+header a,
+header button {
+  font-size: 14px;
+  color: white;
+  background: none;
+  font-weight: 600;
+  padding: 0;
+  text-decoration: none;
+}
+.hero,
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8%;
+}
+.hero {
+  align-items: center;
+  padding: 52px 0;
+  grid-template-columns: 1.14fr 1fr;
+  gap: 4%;
+}
+small,
+.kind {
+  font:
+    bold 12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--you);
+}
+.dark small {
+  color: var(--lime);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(55px, 6.9vw, 96px);
+  margin: 24px 0;
+}
+h2 {
+  font-size: clamp(40px, 4.8vw, 66px);
+  margin: 18px 0 28px;
+}
+h3 {
+  font-size: 27px;
+  margin: 32px 0 16px;
+  letter-spacing: -0.04em;
+}
+em {
+  color: var(--you);
+  font-style: normal;
+}
+p {
+  color: var(--mute);
+  margin: 14px 0;
+  max-width: 52ch;
+}
+.hero p {
+  font-size: clamp(17px, 1.55vw, 21px);
+  max-width: 42ch;
+}
+.dark p b {
+  color: white;
+}
+.cta {
+  background: var(--lime);
+  color: var(--ink);
+  margin: 14px 16px 0 0;
+  padding: 16px 24px;
+}
+.secondary {
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-block;
+  margin-top: 15px;
+}
+.dial {
+  position: relative;
+  width: 100%;
+  max-width: 475px;
+  justify-self: end;
+}
+.dial svg {
+  display: block;
+  width: 100%;
+  transform: rotate(0);
+}
+.dial div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.dial b {
+  font-size: clamp(54px, 6vw, 84px);
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arc {
+    animation: draw 0.9s ease-out;
+  }
+  @keyframes draw {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+}
+.key {
+  padding: 27px 0 34px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 16px 23px;
+}
+.key a {
+  text-decoration: none;
+  font-size: 15px;
+  gap: 8px;
+  color: var(--mute);
+}
+.key b {
+  color: white;
+}
+.dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+section.wrap {
+  padding: 84px 0;
+}
+section + section {
+  border-top: 1px solid var(--line);
+}
+.target {
+  margin-bottom: 25px;
+}
+.target p,
+.fine,
+.group span,
+.delta {
+  font-size: 15px;
+}
+.target p {
+  margin: 7px 0;
+}
+.meter {
+  height: 10px;
+  background: #d8e3dd;
+  position: relative;
+  margin: 14px 0;
+  border-radius: 8px;
+}
+.meter i {
+  background: var(--you);
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+}
+.meter em {
+  position: absolute;
+  top: -5px;
+  height: 20px;
+  border-left: 3px solid #b24a22;
+}
+.prompt {
+  padding: 22px;
+  background: var(--soft);
+  border-radius: 18px;
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.prompt p {
+  margin: 0 0 15px;
+  color: var(--ink);
+}
+.prompt span {
+  margin-left: 10px;
+  font-size: 14px;
+}
+details,
+.group,
+.delta {
+  border-top: 1px solid var(--line);
+}
+details[open] {
+  padding-bottom: 20px;
+}
+summary {
+  list-style: none;
+  font-weight: 600;
+  padding: 19px 0;
+  line-height: 1.3;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "+";
+  font-size: 22px;
+  margin-left: auto;
+}
+details[open] > summary::after {
+  content: "−";
+}
+summary span:not(.kind) {
+  margin-left: auto;
+  color: var(--mute);
+  font-size: 15px;
+}
+summary span + * {
+  margin-left: 0;
+}
+.kind {
+  flex: 0 0 95px;
+  letter-spacing: 0.03em;
+  font-size: 11px;
+}
+details p:first-of-type {
+  margin-top: 0;
+}
+.delta,
+.group {
+  padding: 14px 0;
+}
+.delta span:first-child,
+.group b {
+  flex: 1;
+}
+.flow {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  align-items: stretch;
+  gap: 18px;
+  margin: 32px 0 20px;
+}
+.flow svg {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  position: absolute;
+  inset: 0;
+}
+.ribbons {
+  position: relative;
+}
+.use {
+  height: 40px;
+  border-bottom: 1px solid #103b3021;
+  font-size: 16px;
+  line-height: 1.1;
+}
+#filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+select {
+  max-width: 100%;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 12px;
+}
+@media (max-width: 800px) {
+  .wrap {
+    width: 90%;
+  }
+  .hero,
+  .split {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .hero {
+    padding: 38px 0 24px;
+  }
+  header {
+    flex-wrap: wrap;
+    padding: 16px 0;
+    gap: 8px;
+  }
+  header span {
+    order: 3;
+    width: 100%;
+    font-size: 12px;
+  }
+  h1 {
+    font-size: clamp(43px, 11vw, 70px);
+    margin: 16px 0;
+  }
+  h2 {
+    margin: 14px 0 18px;
+  }
+  .dial {
+    width: min(82%, 350px);
+    justify-self: center;
+  }
+  .dial b {
+    font-size: 48px;
+  }
+  .dial div,
+  .dial small {
+    font-size: 11px;
+  }
+  section.wrap {
+    padding: 52px 0;
+  }
+  .key {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 13px;
+    padding: 20px 0 26px;
+  }
+  .key a,
+  .target > div:first-child,
+  .group span,
+  .delta,
+  .use {
+    font-size: 14px;
+  }
+  .key b {
+    margin-left: auto;
+  }
+  .dot {
+    flex: none;
+  }
+  .flow {
+    grid-template-columns: 1fr 1.45fr;
+    gap: 10px;
+  }
+  .group {
+    align-items: start;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .kind {
+    flex-basis: 75px;
+  }
+  .cta {
+    padding: 14px 16px;
+    margin-right: 10px;
+  }
+  small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 420px) {
+  .key {
+    grid-template-columns: 1fr;
+  }
+  .use {
+    font-size: 13px;
+  }
+  .dial b {
+    font-size: 38px;
+  }
+}
+@media print {
+  * {
+    print-color-adjust: exact;
+  }
+  button,
+  select,
+  .cta,
+  .secondary {
+    display: none;
+  }
+  details,
+  .target,
+  .flow {
+    break-inside: avoid;
+  }
+}
 /* dialog */
-dialog{border:0;border-radius:20px;padding:0;max-width:min(500px,94vw);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.35)}
-dialog::backdrop{background:rgba(5,20,16,.55)}
-.dlg{padding:24px;display:grid;gap:16px}
-.dlg h2{font-size:24px}
-.dlg h3{font:700 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin-bottom:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips span{font-size:14px;border-radius:999px;padding:4px 11px;background:var(--youSoft);font-weight:600}
-.chips.no span{background:var(--soft);color:var(--mute);text-decoration:line-through;font-weight:500}
-.dlg p{margin:0;font-size:14px;color:var(--mute)}
-.dlg label{display:flex;gap:10px;align-items:flex-start;font-size:15px}
-.dlg input{width:18px;height:18px;margin-top:2px}
-.dlg .row{display:flex;gap:10px;justify-content:flex-end}
-.dlg .btn{font-size:15px;padding:11px 18px;background:var(--you);color:var(--bg)}
-.dlg .btn.no{background:var(--soft);color:var(--ink)}
-.dlg .btn:disabled{opacity:.45;cursor:not-allowed}
-/* star */
-.star{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;width:min(330px,calc(100vw - 32px));background:var(--g);color:#eef6ef;border-radius:16px;padding:16px;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;box-shadow:0 18px 50px rgba(0,0,0,.3);transform:translateY(140%);opacity:0;transition:transform .35s cubic-bezier(.2,1.2,.4,1),opacity .2s;text-align:left}
-.star.on{transform:none;opacity:1}
-.star .si{width:40px;height:40px;border-radius:12px;background:var(--g3);display:grid;place-items:center;font-size:22px;color:var(--lime)}
-.star b{display:block;font:700 16px "Inter Tight",sans-serif;color:#fff}
-.star span{font-size:13.5px;color:#cfe3d9}
-.star .sr{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
-.star a,.star button{font:600 14px Inter,sans-serif;border-radius:10px;padding:8px 14px;cursor:pointer;text-decoration:none;border:0}
-.star a{background:var(--lime);color:#0f2a24}.star button{background:transparent;color:#cfe3d9}
-@media(prefers-reduced-motion:reduce){.star{transition:none}}
-@media(max-width:600px){.stairs{height:200px}.br{grid-template-columns:minmax(0,1fr) 56px}.br .bs{grid-column:1/-1;grid-row:2}.rr{grid-template-columns:minmax(0,1fr) 56px;gap:4px 12px}.rr .rt{grid-column:1/-1;grid-row:2}details.mi summary{grid-template-columns:minmax(0,1fr) 18px}.mi .ev{grid-column:1;justify-self:start;grid-row:2}details.mi summary::after{grid-row:1/span 2;grid-column:2}}
-/* shadcn-style controls (from the GPT design pass) */
-:where(a,button,summary,input,textarea):focus-visible{outline:2px solid var(--ring,#d4f57a);outline-offset:3px}
-.ui-btn{min-height:44px;padding:9px 16px;border:1px solid transparent;border-radius:10px;display:inline-flex;justify-content:center;align-items:center;gap:8px;font:600 15px/1.2 Inter,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
-.ui-btn svg{width:17px;height:17px;flex:none}
-.ui-btn.primary{background:var(--you);color:var(--bg)}
-.ui-btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
-.ui-btn.lime{background:var(--lime);color:#0f2a24}
-.ui-btn.glass{background:#ffffff14;color:#fff;border-color:#ffffff3a}
-@media(hover:hover){.ui-btn.secondary:hover,.ui-btn.glass:hover{background:#ffffff22}.ui-btn.primary:hover,.ui-btn.lime:hover{box-shadow:inset 0 0 0 2px #0000002a}}
+dialog {
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  max-width: min(500px, 94vw);
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+dialog::backdrop {
+  background: rgba(5, 20, 16, 0.55);
+}
+.dlg {
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+.dlg h2 {
+  font-size: 24px;
+}
+.dlg h3 {
+  font:
+    700 12px Inter,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--mute);
+  margin-bottom: 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips span {
+  font-size: 14px;
+  border-radius: 999px;
+  padding: 4px 11px;
+  background: var(--youSoft);
+  font-weight: 600;
+}
+.chips.no span {
+  background: var(--soft);
+  color: var(--mute);
+  text-decoration: line-through;
+  font-weight: 500;
+}
+.dlg p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mute);
+}
+.dlg label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 15px;
+}
+.dlg input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.dlg .row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.dlg .btn {
+  font-size: 15px;
+  padding: 11px 18px;
+  background: var(--you);
+  color: var(--bg);
+}
+.dlg .btn.no {
+  background: var(--soft);
+  color: var(--ink);
+}
+.dlg .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ui-btn {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font:
+    600 15px/1.2 Inter,
+    sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ui-btn svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.ui-btn.primary {
+  background: var(--you);
+  color: var(--bg);
+}
+.ui-btn.secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.ui-btn.lime {
+  background: var(--lime);
+  color: #0f2a24;
+}
+.ui-btn.glass {
+  background: #ffffff14;
+  color: #fff;
+  border-color: #ffffff3a;
+}
+@media (hover: hover) {
+  .ui-btn.secondary:hover,
+  .ui-btn.glass:hover {
+    background: #ffffff22;
+  }
+  .ui-btn.primary:hover,
+  .ui-btn.lime:hover {
+    box-shadow: inset 0 0 0 2px #0000002a;
+  }
+}
 /* share dialog */
-dialog.sh{max-width:min(560px,94vw);max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line)}
-.sh .dlg{gap:18px}
-.sh .x{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-size:24px;cursor:pointer}
-.sh .pick{display:flex;flex-wrap:wrap;gap:6px}
-.sh .pick button{font:600 14px Inter,sans-serif;border-radius:999px;padding:7px 13px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
-.sh .pick button[aria-pressed=true]{background:var(--you);color:var(--bg);border-color:transparent}
-.sh textarea{width:100%;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px;font:15px/1.5 Inter,sans-serif;background:var(--soft);color:var(--ink)}
-.sh .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.sh .acts .wide{grid-column:1/-1}
-.sh .note{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:flex-start}
-.sh .st8{font-size:13.5px;color:var(--you);font-weight:600;min-height:1.2em;margin:0}
+dialog.sh {
+  max-width: min(560px, 94vw);
+  max-height: calc(100svh - 32px);
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+.sh .dlg {
+  gap: 18px;
+}
+.sh .x {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 24px;
+  cursor: pointer;
+}
+.sh .pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sh .pick button {
+  font:
+    600 14px Inter,
+    sans-serif;
+  border-radius: 999px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.sh .pick button[aria-pressed="true"] {
+  background: var(--you);
+  color: var(--bg);
+  border-color: transparent;
+}
+.sh textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font:
+    15px/1.5 Inter,
+    sans-serif;
+  background: var(--soft);
+  color: var(--ink);
+}
+.sh .acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sh .acts .wide {
+  grid-column: 1/-1;
+}
+.sh .note {
+  font-size: 13px;
+  color: var(--mute);
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.sh .st8 {
+  font-size: 13.5px;
+  color: var(--you);
+  font-weight: 600;
+  min-height: 1.2em;
+  margin: 0;
+}
 /* the card: raised rim, sheen that follows the pointer, gentle tilt */
-.share-preview{width:min(100%,420px);margin:0 auto;perspective:900px}
-.share-card{position:relative;overflow:hidden;display:grid;gap:16px;padding:22px 22px 18px;border-radius:22px;text-align:left;color:#f2f8f3;
- background:radial-gradient(120% 80% at var(--mx,80%) var(--my,0%),#ffffff26,transparent 55%),linear-gradient(150deg,#00594b,#00463c 45%,#0a2b24);
- border:1px solid #5f9486;box-shadow:inset 0 1px 0 #ffffff40,0 6px 0 #04211b,0 22px 40px #0007;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .14s ease-out;transform-style:preserve-3d}
-.share-card::after{content:"";position:absolute;inset:-40% -10% auto auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#d4f57a55,transparent 68%);pointer-events:none}
-.share-card .ey{font:700 11.5px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#bed9cb;display:flex;justify-content:space-between;gap:8px}
-.share-card .hl{font:800 clamp(23px,5.4vw,29px)/1.08 "Inter Tight",sans-serif;letter-spacing:-.02em;color:#fff;text-wrap:balance}
-.share-card .hl em{font-style:normal;color:#d4f57a}
-.share-card .sts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.share-card .sts div{background:#ffffff12;border:1px solid #ffffff1f;border-radius:12px;padding:10px 10px 9px;transform:translateZ(18px)}
-.share-card .sts b{display:block;font:800 clamp(19px,4.4vw,25px)/1 "Inter Tight",sans-serif;color:#d4f57a;white-space:nowrap}
-.share-card .sts span{display:block;margin-top:5px;font-size:12px;line-height:1.25;color:#cfe3d9}
-.share-card .ft{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;align-items:baseline;border-top:1px solid #ffffff26;padding-top:12px;font-size:12.5px;color:#cfe3d9}
-.share-card .ft b{color:#fff;font-weight:700;white-space:nowrap}.share-card .ft span{white-space:nowrap}
-@media(prefers-reduced-motion:no-preference){.share-preview.idle .share-card{animation:float 6s ease-in-out infinite}}
-@keyframes float{0%,100%{transform:rotateX(4deg) rotateY(-6deg)}50%{transform:rotateX(-3deg) rotateY(6deg)}}
-@media(max-width:600px){dialog.sh{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:92svh;border-radius:22px 22px 0 0}.sh .dlg{padding-bottom:max(20px,env(safe-area-inset-bottom))}}
-dialog.sh{border-radius:22px;padding:0;width:100%;background:var(--bg);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.4)}
-dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
-.sh .dlg{position:relative;padding:24px;display:grid;text-align:left}
-.sh h2:focus{outline:none}.sh h2{font:800 24px/1.1 "Inter Tight",sans-serif;letter-spacing:-.02em;padding-right:40px}
-.sh h3{font:700 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:0 0 8px}
-.shr{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-/* additions for the data-driven report */
-body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.terms{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;text-align:left;font-size:15px;line-height:1.45}
-.crit{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
-.crit li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}
-.crit li b{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--you)}
-.tt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
-.tt th,.tt td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
-.tt th{color:var(--mute);font-weight:600}
-.need{list-style:none;margin:18px auto 0;padding:0;display:grid;gap:8px;max-width:520px;text-align:left}
-.need li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #ffffff2e;border-radius:12px;padding:10px 14px;color:#e6f5c8;font-size:15px}
-.need li b{color:#fff;font-weight:600}
-.need li span{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--lime);white-space:nowrap}
-.one{margin:0 auto;display:grid;gap:10px;max-width:640px}
-.empty{color:var(--mute)}
-.theme{position:fixed;top:12px;right:12px;z-index:7;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff3a;background:#00463ccc;color:#fff;cursor:pointer;display:grid;place-items:center}
-.theme svg{width:18px;height:18px}
-@media print{.prog,.star,.theme,.shr{display:none!important}.ch{min-height:0;break-inside:avoid}}
+.share-preview {
+  width: min(100%, 420px);
+  margin: 0 auto;
+  perspective: 900px;
+}
+.share-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 16px;
+  padding: 22px 22px 18px;
+  border-radius: 22px;
+  text-align: left;
+  color: #f2f8f3;
+  background:
+    radial-gradient(120% 80% at var(--mx, 80%) var(--my, 0%), #ffffff26, transparent 55%),
+    linear-gradient(150deg, #00594b, #00463c 45%, #0a2b24);
+  border: 1px solid #5f9486;
+  box-shadow:
+    inset 0 1px 0 #ffffff40,
+    0 6px 0 #04211b,
+    0 22px 40px #0007;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.14s ease-out;
+  transform-style: preserve-3d;
+}
+.share-card::after {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto auto;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #d4f57a55, transparent 68%);
+  pointer-events: none;
+}
+.share-card .ey {
+  font:
+    700 11.5px Inter,
+    sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #bed9cb;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.share-card .hl {
+  font:
+    800 clamp(23px, 5.4vw, 29px)/1.08 "Inter Tight",
+    sans-serif;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-wrap: balance;
+}
+.share-card .hl em {
+  font-style: normal;
+  color: #d4f57a;
+}
+.share-card .sts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.share-card .sts div {
+  background: #ffffff12;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  padding: 10px 10px 9px;
+  transform: translateZ(18px);
+}
+.share-card .sts b {
+  display: block;
+  font:
+    800 clamp(19px, 4.4vw, 25px)/1 "Inter Tight",
+    sans-serif;
+  color: #d4f57a;
+  white-space: nowrap;
+}
+.share-card .sts span {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: #cfe3d9;
+}
+.share-card .ft {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  align-items: baseline;
+  border-top: 1px solid #ffffff26;
+  padding-top: 12px;
+  font-size: 12.5px;
+  color: #cfe3d9;
+}
+.share-card .ft b {
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.share-card .ft span {
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .share-preview.idle .share-card {
+    animation: float 6s ease-in-out infinite;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: rotateX(4deg) rotateY(-6deg);
+  }
+  50% {
+    transform: rotateX(-3deg) rotateY(6deg);
+  }
+}
+@media (max-width: 600px) {
+  dialog.sh {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92svh;
+    border-radius: 22px 22px 0 0;
+  }
+  .sh .dlg {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+}
+dialog.sh {
+  border-radius: 22px;
+  padding: 0;
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4);
+}
+dialog.sh::backdrop {
+  background: rgba(5, 20, 16, 0.62);
+  backdrop-filter: blur(3px);
+}
+.sh .dlg {
+  position: relative;
+  padding: 24px;
+  display: grid;
+  text-align: left;
+}
+.sh h2:focus {
+  outline: none;
+}
+.sh h2 {
+  font:
+    800 24px/1.1 "Inter Tight",
+    sans-serif;
+  letter-spacing: -0.02em;
+  padding-right: 40px;
+}
+.sh h3 {
+  font:
+    700 12px Inter,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--mute);
+  margin: 0 0 8px;
+}
+.terms {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.group {
+  border-radius: 0;
+  text-align: left;
+  width: 100%;
+  background: none;
+  color: var(--ink);
+  gap: 24px;
+}
+.group .strip {
+  display: flex;
+  background: #ccd9d2;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 14px;
+  width: 32%;
+}
+.group span:last-child {
+  flex: 1.35;
+  text-align: right;
+  font-weight: 400;
+}
+.group:hover {
+  color: var(--you);
+  text-decoration: underline;
+}
+@media (max-width: 800px) {
+  .group {
+    gap: 8px;
+  }
+  .group .strip {
+    width: 100%;
+  }
+  .group span:last-child {
+    text-align: left;
+  }
+}
+
 </style>
 </head>
 <body>
-<div class="prog" id="prog" aria-hidden="true"></div>
-<main id="app"><section class="ch"><p class="tell">Loading your report…</p></section></main>
-
-<footer id="foot"></footer>
-
-<aside class="star" id="star" role="dialog" aria-label="Star on GitHub" aria-hidden="true">
- <div class="si"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></div><div><b>Useful?</b><span>A GitHub star helps other people find it.</span></div>
- <div class="sr"><button type="button" id="starNo">Not now</button><a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener" id="starYes"><svg viewBox="0 0 24 24" width="15" height="15" style="vertical-align:-2px" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg> Star</a></div>
-</aside>
+<main id="app">Loading your report…</main>
 
 <dialog id="dlg" aria-labelledby="dlgT">
  <form method="dialog" class="dlg">
@@ -7783,7 +8536,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
    <li>You can delete them at any time. Months already published stay as they are.</li>
    <li>Only group totals are published, for anyone to see and use. A group is only shown once enough people are in it.</li>
   </ul></div>
-  <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
+  <label><input type="checkbox" id="agree"> <span>I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></span></label>
   <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
  </form>
 </dialog>
@@ -7810,511 +8563,490 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 window.AIF_DATA = /*AIF_DATA*/null;
 </script>
 <script>
-/* AI Fluency report v2. Draws every screen from window.AIF_DATA (af.report.v2, see
-   docs/v2/report-data.md). One plain sentence and one big picture per screen, strengths
-   before gaps, never the same kind of chart twice in a row. No network calls. */
 (function () {
-"use strict";
-const D = window.AIF_DATA;
-const $ = (id) => document.getElementById(id);
-const app = $("app");
-if (!D || D.schema !== "af.report.v2") {
-  app.innerHTML = '<section class="ch"><h2>No report data yet.</h2><p class="tell">Run the AI Fluency engine to fill this page.</p></section>';
-  return;
-}
-const COMPARE_URL = "https://feloguarin.github.io/ai-fluency/compare/";
-const SITE_URL = "https://feloguarin.github.io/ai-fluency/";
-const ORDER = ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"];
-const H = D.habits || {};
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const pct = (r) => Math.round((r || 0) * 100);
-const fmt = (n) => Number(n || 0).toLocaleString("en-US");
-const tens = (r) => Math.max(0, Math.min(10, Math.round((r || 0) * 10)));
-// Rate in words. Under 1 in 10 says "1 in 20", not a rounded-up "1 in 10".
-const inTen = (r) => {
-  r = r || 0;
-  if (r <= 0) return "none";
-  if (r >= 0.095) return r < 1 && tens(r) === 10 ? "over 9 in 10" : `${tens(r)} in 10`;
-  if (r < 0.01) return "under 1 in 100";
-  const n = 1 / r;
-  return `1 in ${n < 12.5 ? Math.round(n) : [15, 20, 25, 30, 40, 50, 100].reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a)}`;
-};
-const plural = (n, one, many) => n === 1 ? one : (many || one + "s");
-const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-if (motion && "IntersectionObserver" in window) document.documentElement.classList.add("anim");
-const range = (h) => h && h.lo != null && h.hi != null ? `Likely range ${pct(h.lo)} to ${pct(h.hi)}%` : "";
-const goalNote = (h) => h && h.goal != null ? `Level ${h.goal_level} goal ${pct(h.goal)}%` : "";
-const joinFine = (...p) => p.filter(Boolean).join(" · ");
-const name = (k) => (H[k] && H[k].name) || k;
-const enough = (k) => H[k] && H[k].enough && H[k].rate != null;
-const moreFor = (h) => h.goal != null && h.rate < h.goal ? Math.max(1, Math.ceil(h.goal * h.n - h.x)) : 0;
-
-/* ---------- words for each habit ---------- */
-const T = {
-  exact_fixes: {
-    good: "You tell the AI exactly what to fix.", grow: "Say exactly what to fix.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> times you named the problem and the fix.` + (h.goal != null && h.rate >= h.goal ? ` That's already past the Level ${h.goal_level} mark.` : ""),
-    growTell: (h) => `In <b>${h.n - h.x} of ${h.n}</b> corrections the AI had to guess what was wrong. Name the thing and the change you want.`,
-    head: (h) => [`Exact fixes`, `How I tell my AI exactly what to fix, ${pct(h.rate)}% of the time.`, `How I tell my AI exactly what to fix, <em>${pct(h.rate)}% of the time.</em>`],
-    stat: (h) => [`${pct(h.rate)}%`, "of my fixes say exactly what to change"],
-  },
-  plan_first: {
-    good: "You plan before big changes.", grow: "Plan before big changes.",
-    goodTell: (h) => `At the fork, you took the plan road <b>${tens(h.rate)} times in 10</b>. Keep doing this.`,
-    growTell: (h) => `Before <b>${h.n - h.x} of ${h.n}</b> big changes, the AI started editing with no plan. Ask for a short plan first when a change touches many files.`,
-    head: (h) => [`Planning`, `I plan before ${tens(h.rate)} in 10 big AI changes. Here's my report.`, `I plan before <em>${tens(h.rate)} in 10</em> big AI changes. Here's my report.`],
-    stat: (h) => [`${tens(h.rate)} in 10`, "big changes planned first"],
-  },
-  check_last_change: {
-    good: "You check the AI's work after its last change.", grow: "Check the work after the AI's last change.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> coding tasks ended with a real check after the last change.`,
-    growTell: (h) => `This is your <b>biggest chance</b>. In ${h.n - h.x} of ${h.n} coding tasks, the AI made its last change and nobody checked it.`,
-    head: (h) => [`Checks`, `I check my AI's work after ${pct(h.rate)}% of its changes.`, `I check my AI's work after <em>${pct(h.rate)}%</em> of its changes.`],
-    stat: (h) => [`${pct(h.rate)}%`, "of tasks checked after the last change"],
-  },
-  say_what_you_need: {
-    good: "You give the AI the whole job up front.", grow: "Give the AI the whole job in your first message.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> of your first messages had the goal, a limit and how to tell it's done.`,
-    growTell: (h) => (h.rate > 0 ? `Only <b>${inTen(h.rate)}</b> of your first messages give the whole job.` : "None of your first messages give the whole job yet.") + (h.goal != null ? ` At Level ${h.goal_level} it's <b>${tens(h.goal)} in 10</b>.` : "") + " Without it, the AI has to guess.",
-    head: (h) => [`Clear asks`, `I give my AI the whole job up front, ${pct(h.rate)}% of the time.`, `I give my AI the whole job up front, <em>${pct(h.rate)}% of the time.</em>`],
-    stat: (h) => [`${pct(h.rate)}%`, "of first messages give the whole job"],
-  },
-  check_before_sharing: {
-    good: "You check before you share or ship.", grow: "Check before you push or publish.",
-    goodTell: (h) => `<b>${tens(h.rate)} times in 10</b>, the work was checked before you pushed, published or shipped it.`,
-    growTell: (h) => `<b>${h.n - h.x} of ${h.n}</b> times, work went out with no check of the final version. Run the tests right before you push.`,
-    head: (h) => [`Shipping`, `I check before I ship, ${tens(h.rate)} times in 10.`, `I check before I ship, <em>${tens(h.rate)} times in 10.</em>`],
-    stat: (h) => [`${tens(h.rate)} in 10`, "releases checked first"],
-  },
-  check_handoffs: {
-    good: "You check the work you hand off.", grow: "Check the work you hand to AI helpers.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> jobs you handed to other AI helpers came back checked.`,
-    growTell: (h) => `<b>${h.n - h.x} of ${h.n}</b> jobs you handed off were never checked when they came back.`,
-    head: (h) => [`Hand-offs`, `I check ${pct(h.rate)}% of the work I hand to AI.`, `I check <em>${pct(h.rate)}%</em> of the work I hand to AI.`],
-    stat: (h) => [`${pct(h.rate)}%`, "of hand-offs checked"],
-  },
-  rules: {
-    good: "You turn repeat fixes into rules.", grow: "Turn repeat fixes into saved rules.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> things you had to correct more than once became a saved rule.`,
-    growTell: (h) => `You corrected the same thing again and again <b>${h.n - h.x} times</b> without saving it as a rule.`,
-    head: (h) => [`Rules`, `I turn repeat fixes into rules for my AI.`, `I turn repeat fixes into <em>rules</em> for my AI.`],
-    stat: (h) => [`${h.x}`, "repeat fixes saved as rules"],
-  },
-  saved_steps: {
-    good: "You reuse saved steps.", grow: "Save jobs you repeat as steps you can rerun.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> jobs you do again and again ran from saved steps.`,
-    growTell: (h) => `You typed the same kind of job by hand <b>${h.n - h.x} times</b>. Save it once and run it by name.`,
-    head: (h) => [`Saved steps`, `I reuse saved steps for the jobs I repeat.`, `I reuse <em>saved steps</em> for the jobs I repeat.`],
-    stat: (h) => [`${h.x}`, "repeat jobs run from saved steps"],
-  },
-};
-
-/* ---------- pick what to show ---------- */
-const nextMissing = ((D.level && D.level.next && D.level.next.missing) || []).filter((m) => enough(m.habit));
-const missingKeys = nextMissing.map((m) => m.habit);
-const isGood = (k) => { const h = H[k]; return h.goal != null ? h.rate >= h.goal : h.rate >= 0.5; };
-const ready = ORDER.filter(enough);
-let strengths = ready.filter((k) => isGood(k) && !missingKeys.includes(k)).sort((a, b) => H[b].rate - H[a].rate).slice(0, 2);
-if (!strengths.length) strengths = ready.filter((k) => !missingKeys.includes(k) && H[k].rate >= 0.3).sort((a, b) => H[b].rate - H[a].rate).slice(0, 1);
-let grows = [];
-missingKeys.concat(ready.filter((k) => !isGood(k)).sort((a, b) => H[a].rate - H[b].rate)).forEach((k) => {
-  if (!grows.includes(k) && !strengths.includes(k)) grows.push(k);
-});
-grows = grows.slice(0, 2);
-
-/* ---------- charts ---------- */
-const post = [];   // drawing that needs the element on the page (sizes)
-const CH = {};
-CH.ring = (h, id) => {
-  const v = h.rate, r = 120, C = 2 * Math.PI * r;
-  let goal = "";
-  if (h.goal != null) {
-    const ga = (h.goal * 360 - 90) * Math.PI / 180, gx = (a) => 150 + a * Math.cos(ga), gy = (a) => 150 + a * Math.sin(ga);
-    goal = `<line x1="${gx(96)}" y1="${gy(96)}" x2="${gx(146)}" y2="${gy(146)}" style="stroke:var(--goal)" stroke-width="5" stroke-linecap="round"/>
- <text x="${gx(160)}" y="${gy(160) + 6}" text-anchor="${h.goal > .5 ? "end" : "start"}" style="fill:var(--goal)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="700" font-size="17">Level ${h.goal_level} · ${pct(h.goal)}%</text>`;
+  "use strict";
+  const D = window.AIF_DATA;
+  const $ = (id) => document.getElementById(id);
+  const app = $("app");
+  if (!D || D.schema !== "af.report.v2") {
+    app.innerHTML =
+      '<section class="ch"><h2>No report data yet.</h2><p class="tell">Run the AI Fluency engine to fill this page.</p></section>';
+    return;
   }
-  return `<svg class="ring" id="${id}" viewBox="-70 -10 440 330" role="img" aria-label="${h.x} of ${h.n}: ${pct(v)} percent.">
- <circle cx="150" cy="150" r="${r}" fill="none" style="stroke:var(--empty)" stroke-width="34"/>
- <circle class="arc" transform="rotate(-90 150 150)" cx="150" cy="150" r="${r}" fill="none" style="stroke:var(--you);--c:${C.toFixed(1)};--o:${(C * (1 - v)).toFixed(1)}" stroke-width="34" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - v)).toFixed(1)}"/>${goal}
- <text x="150" y="162" text-anchor="middle" style="fill:var(--you)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="66">${pct(v)}%</text>
- <text x="150" y="192" text-anchor="middle" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="16">${h.x} of ${h.n}</text></svg>`;
-};
-CH.fork = (h, id) => {
-  const big = (h.detail && h.detail.big) || h.n, planned = (h.detail && h.detail.planned != null) ? h.detail.planned : h.x;
-  const T0 = 40, B = 260, Hh = B - T0, x0 = 24, x1 = 170, x2 = 430, x3 = 460, hp = Math.max(8, Math.min(Hh - 14, Hh * planned / Math.max(1, big))), top2 = 18, bot2 = top2 + hp + 40, hb = Hh - hp - 6;
-  const band = (ya, yb, yc, yd) => `M${x1},${ya} C${(x1 + x2) / 2},${ya} ${(x1 + x2) / 2},${yc} ${x2},${yc} L${x3},${yc} L${x3},${yd} L${x2},${yd} C${(x1 + x2) / 2},${yd} ${(x1 + x2) / 2},${yb} ${x1},${yb}Z`;
-  const ly1 = Math.max(top2 + 34, top2 + hp / 2), ly2 = Math.max(bot2 + hb / 2, ly1 + 70);
-  return `<svg class="fork" id="${id}" viewBox="0 0 680 310" role="img" aria-label="${big} big changes. ${planned} were planned first, ${big - planned} jumped straight in.">
- <rect x="${x0}" y="${T0}" width="${x1 - x0}" height="${Hh}" rx="14" style="fill:var(--ink)"/>
- <text x="${(x0 + x1) / 2}" y="${T0 + Hh / 2}" text-anchor="middle" style="fill:var(--bg)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="48">${big}</text>
- <text x="${(x0 + x1) / 2}" y="${T0 + Hh / 2 + 28}" text-anchor="middle" style="fill:var(--bg)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="16">big changes</text>
- <g class="flow"><path d="${band(T0, T0 + hp, top2, top2 + hp)}" style="fill:var(--you)"/><path d="${band(T0 + hp + 6, B, bot2, bot2 + hb)}" style="fill:var(--empty)"/></g>
- <text x="${x3 + 16}" y="${ly1 - 4}" style="fill:var(--you)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="46">${planned}</text>
- <text x="${x3 + 16}" y="${ly1 + 22}" style="fill:var(--ink)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">planned first</text>
- <text x="${x3 + 16}" y="${ly2 - 2}" style="fill:var(--mute)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="30">${big - planned}</text>
- <text x="${x3 + 16}" y="${ly2 + 20}" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">jumped in</text></svg>`;
-};
-CH.squares = (h) => {
-  let n = h.n, f = h.x, g = moreFor(h), unit = "";
-  if (n > 100) { const k = n / 100; n = 100; f = Math.round(h.rate * 100); g = h.goal != null && h.rate < h.goal ? Math.round(h.goal * 100) - f : 0; unit = ` · each square is about ${Math.round(k)} tasks`; }
-  const cells = Array.from({ length: n }, (_, i) => i < f ? `<i class="f" style="--d:${i}"></i>` : i < f + g ? '<i class="gl"></i>' : "<i></i>").join("");
-  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${moreFor(h)} more = Level ${h.goal_level}</span>` : "") + `<span><i class="e"></i>Not checked</span>`;
-  const d = h.detail || {}, kinds = d.kinds || {};
-  const counts = `<div class="counts"><h3>What counts as a check</h3><ul><li class="ok">Ran the tests</li><li class="ok">Opened the page or app</li><li class="ok">Ran it and read the output</li><li class="no">Only re-read the code</li></ul></div>`;
-  const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear` : "";
-  // Asking for a check is good, but only a check that really ran counts.
-  const asked = d.requested ? `You asked for a check in ${d.requested} ${plural(d.requested, "task")}. Only checks that ran count` : "";
-  return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, asked, unit.replace(/^ · /, "")) };
-};
-CH.msgs = (h) => {
-  const p = (h.detail && h.detail.parts) || null, b = (h.detail && h.detail.briefs) || h.n;
-  const share = p ? ` · in your first messages: the goal ${pct(p.goal / b)}%, a limit ${pct(p.limit / b)}%, done when ${pct(p.done / b)}%` : "";
-  return { html: `<div class="msgs">
-  <figure class="msg"><figcaption><b>What a short ask looks like</b><span>1 of 3 parts</span></figcaption>
-   <div class="bubble"><mark class="m1">Fix the login page.</mark></div>
-   <ul class="parts"><li class="ok m1">The goal</li><li class="no">A limit</li><li class="no">Done when</li></ul></figure>
-  <figure class="msg good"><figcaption><b>What the whole job looks like</b><span>3 of 3 parts</span></figcaption>
-   <div class="bubble"><mark class="m1">Fix the login button on phones.</mark> <mark class="m2">Don't change the design.</mark> <mark class="m3">Done when I can log in on my iPhone.</mark></div>
-   <ul class="parts"><li class="ok m1">The goal</li><li class="ok m2">A limit</li><li class="ok m3">Done when</li></ul></figure>
- </div>`, fine: "Examples are made up" + share };
-};
-const BUBBLE = '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
-// Ten bubbles. A rate under 1 in 10 lights part of the first bubble instead of a whole one.
-const bubbles = (r, cls) => {
-  const on = r >= 0.095 ? tens(r) : 0;
-  const part = !on && r > 0;
-  return `<div class="bs${cls ? " " + cls : ""}" role="img" aria-label="${inTen(r)}">${Array.from({ length: 10 }, (_, i) => `<span class="${i < on ? "on" : part && i === 0 ? "part" : ""}">${BUBBLE}</span>`).join("")}</div>`;
-};
-CH.bubbles = (h) => {
-  let rows = `<div class="br"><span>You</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
-  if (h.goal != null) rows += `<div class="br"><span>Level ${h.goal_level}</span>${bubbles(h.goal, "goal")}<b>${inTen(h.goal)}</b></div>`;
-  return { html: `<div class="bub">${rows}</div>`, fine: "" };
-};
-CH.bars = (h) => {
-  let rows = `<div><div class="bl"><span>You</span><b>${pct(h.rate)}%<small>${h.x} of ${h.n}</small></b></div><div class="bt"><i style="width:${pct(h.rate)}%"></i></div></div>`;
-  if (h.goal != null) rows += `<div><div class="bl"><span>Level ${h.goal_level} goal</span><b>${pct(h.goal)}%</b></div><div class="bt"><i class="lo" style="width:${pct(h.goal)}%"></i></div></div>`;
-  return { html: `<div class="bars">${rows}</div>`, fine: "" };
-};
-const CHART_FOR = { exact_fixes: "ring", plan_first: "fork", check_last_change: "squares", say_what_you_need: "msgs", check_before_sharing: "bubbles", check_handoffs: "bars", rules: "bars", saved_steps: "bars" };
-
-/* ---------- screens ---------- */
-const sec = (o) => `<section class="ch${o.cls ? " " + o.cls : ""}" id="${o.id}">
- <div class="n">${o.n}</div>
- ${o.h1 ? `<h1>${o.h1}</h1>` : `<h2>${o.title}</h2>`}
- ${o.lead ? `<p class="tell">${o.lead}</p>` : ""}
- ${o.viz ? `<div class="viz">${o.viz}</div>` : ""}
- ${o.tell ? `<p class="tell">${o.tell}</p>` : ""}
- ${o.extra || ""}
- ${o.fine ? `<p class="fine">${esc(o.fine)}</p>` : ""}
-</section>`;
-const SHARE_BTN = `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
-
-const S = [];
-// 0. level
-{
-  const L = D.level || { value: 1, names: ["Starting", "Developing", "Proficient", "Advanced", "Expert"] };
-  const names = L.names || ["Starting", "Developing", "Proficient", "Advanced", "Expert"];
-  const v = L.value || 1, nx = L.next;
-  const stairs = names.map((nm, i) => {
-    const lv = i + 1, cls = lv < v ? "done" : lv === v ? "me" : nx && lv === nx.value ? "next" : "";
-    return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? '<span class="you">You</span>' : ""}${lv}</div>`;
-  }).join("");
-  const good = strengths.map((k) => esc(name(k).toLowerCase()));
-  let lead = good.length ? `You're strong at <b>${good.join("</b> and <b>")}</b>.` : "Here is how you work with AI today.";
-  if (nx) lead += nextMissing.length ? ` <b>${nextMissing.length} ${plural(nextMissing.length, "habit")}</b> stand${nextMissing.length === 1 ? "s" : ""} between you and Level ${nx.value}.` : ` Level ${nx.value} needs more examples before we can tell.`;
-  else lead += " You're at the top level.";
-  const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${pct(m.have)}% → ${pct(m.need)}%</span></li>`).join("")}</ul>` : "";
-  S.push(`<section class="ch hero" id="c0">
- <div class="n">Your AI report · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
- <h1>${L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
- <p class="tell">${lead}</p>
- <div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
-  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>
- ${need}
- <p class="fine">Levels are new (beta) and may change. How levels work is at the bottom of this page.</p>
- <p class="shr">${SHARE_BTN}</p>
-</section>`);
-}
-// U. what you use AI for
-const U = D.uses || {};
-const FAM = { software: ["#00463c", "#fff", "to build software"], research: ["#d4f57a", "#142510", "for research"], ideas_design: ["#9fd8c7", "#0f2a24", "to design and find ideas"], learning: ["#f1e3bd", "#2b2410", "to learn"], operations: ["#b9defc", "#0d2333", "to automate work"], customers: ["#ffc2b0", "#3a1408", "for customer work"] };
-if (U.show && U.families && U.families.length) {
-  const fams = U.families.filter((f) => f.uses && f.uses.some((u) => u.n > 0));
-  const top = fams.slice().sort((a, b) => b.uses.reduce((s, u) => s + u.n, 0) - a.uses.reduce((s, u) => s + u.n, 0))[0];
-  const allUses = fams.flatMap((f) => f.uses).filter((u) => u.n > 0).sort((a, b) => b.n - a.n);
-  const top3 = allUses.slice(0, 3).map((u) => `<b>${esc(u.short || u.name)}</b>`);
-  S.push(sec({ id: "cu", n: "What you use AI for", title: `Most of all, you use AI ${(FAM[top.key] || [0, 0, "for " + top.name.toLowerCase()])[2]}.`,
-    viz: `<div class="tmap" id="tmap" role="img" aria-label="Your conversations by use case. ${esc(allUses.map((u) => u.name + " " + u.n).join(", "))}."></div><div class="leg" id="tleg"></div>`,
-    tell: `${top3[0]} is your #1 use${top3.length > 1 ? ", then " + top3.slice(1).join(" and ") : ""}. A bigger box means more conversations.`,
-    fine: `${fmt(U.classified)} of your ${fmt(U.total)} conversations had a clear use · the other ${fmt(U.total - U.classified)} aren't shown · beta` }));
-  post.push(() => drawTreemap(fams));
-}
-// habits: strengths, then where to grow
-const habitScreen = (k, i, kind) => {
-  const h = H[k], t = T[k], chart = CHART_FOR[k], id = "h-" + k;
-  const c = CH[chart](h, id + "-v");
-  const html = typeof c === "string" ? c : c.html, cf = typeof c === "string" ? "" : c.fine;
-  return sec({ id, n: kind === "good" ? `What you do well · ${i + 1}` : `Where you can grow · ${i + 1}`,
-    title: kind === "good" ? t.good : t.grow, viz: html, tell: kind === "good" ? t.goodTell(h) : t.growTell(h),
-    fine: joinFine(cf, kind === "grow" ? `${h.x} of ${h.n}` : "", range(h), kind === "grow" ? goalNote(h) : "") });
-};
-strengths.forEach((k, i) => S.push(habitScreen(k, i, "good")));
-grows.forEach((k, i) => S.push(habitScreen(k, i, "grow")));
-if (!ready.length) {
-  S.push(sec({ id: "few", n: "Not enough yet", title: "We need a few more tasks to judge your habits.",
-    tell: "Each habit needs at least 20 examples before it counts. Keep working with your AI tools and run this again in a week or two." }));
-}
-// runs
-const R = D.runs;
-if (R && R.longest) {
-  const long = R.longest >= 50;
-  const uc = R.unattended_checked || 0, un = R.unattended || 0;
-  let tell = long ? "That's real trust." : "You stay close and step in often.";
-  if (un >= 5) tell += uc / un < 0.5 ? ` But when you weren't watching, only <b>${uc} of ${un}</b> runs ended with a check.${D.setup && D.setup.length ? " The set-up below helps." : ""}` : ` And <b>${uc} of ${un}</b> runs you didn't watch ended with a check. Good.`;
-  S.push(sec({ id: "c5", n: "How you work", title: long ? "You let your AI work on its own for a long time." : "Your AI works in short steps, with you close by.",
-    viz: `<svg class="trail" id="trail" role="img" aria-label="How many steps the AI takes before you step in: usually ${R.usual}. One run in 10 goes past ${R.p90}. Your longest run was ${R.longest} steps."></svg>`,
-    tell, fine: "A step is one action, like running a command or editing a file." }));
-  post.push(drawTrail);
-}
-// do this next
-const KIND = { rule: "A rule your AI always follows", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
-const FALLBACK = {
-  check_last_change: { kind: "automatic_check", title: "Make your AI run your tests after every change.", where: "This project", evidence: "", why: "", prompt: "Set this project up so that after your last change you always run the tests and show me the result. Add it to this project's notes for every AI tool (CLAUDE.md and AGENTS.md) and add a hook that runs the tests when you finish." },
-  say_what_you_need: { kind: "saved_steps", title: "A /brief command that asks for the whole job.", where: "All projects", evidence: "", why: "", prompt: "Create a reusable /brief skill I can run in any project. It asks me three questions before any work starts: what I want, what must not change, and how we'll know it's done. Then it writes those three lines at the top of the task. Save it in my user skills folder and show me how to run it." },
-};
-const setup = (D.setup || []).slice();
-if (!setup.length) { const g = grows.find((k) => FALLBACK[k]); if (g) setup.push(Object.assign({ why: T[g].growTell(H[g]).replace(/<[^>]+>/g, "") }, FALLBACK[g])); }
-if (setup.length) {
-  const lead = setup[0];
-  const more = setup.slice(1).map((m, i) => `<details class="mi"><summary><span><b>${esc(m.title)}</b><em>${esc(m.where)}</em></span><span class="ev">${esc(m.evidence)}</span></summary><div class="mb"><p>${esc(m.why)}</p><div class="ask"><span>Copy this to your AI</span><div>${esc(m.prompt)}</div><button class="cp cpm" type="button" data-i="${i + 1}">Copy</button></div></div></details>`).join("");
-  S.push(`<section class="ch" id="setup">
- <div class="n">Do this next</div>
- <h2>One change makes the biggest difference.</h2>
- <div class="viz">
-  <div class="act">
-   <h3>${esc(lead.title)}</h3>
-   <div class="scope"><span>${esc(KIND[lead.kind] || "Set-up")}</span><span>Saved in: ${esc(lead.where)}</span></div>
-   <div class="why">${esc(lead.why)}${lead.evidence ? ` <b>${esc(lead.evidence)}</b>` : ""}</div>
-   <div class="ask"><span>Copy this to your AI</span><div>${esc(lead.prompt)}</div><button class="cp cpm" type="button" data-i="0">Copy</button></div>
-  </div>
-  ${more ? `<div class="more"><h3>Also worth setting up, once</h3>${more}</div>` : ""}
- </div>
- <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. It shows you every change before saving.</p>
-</section>`);
-}
-// summary flower
-S.push(sec({ id: "c7", n: "Summary", title: "All 8 habits at a glance.",
-  viz: `<div class="rose" id="rose" role="img" aria-label="${esc(ORDER.map((k) => name(k) + (enough(k) ? " " + pct(H[k].rate) + " percent" : " not enough yet")).join(", "))}"></div>
-  <div class="leg"><span><i class="y" style="border-radius:4px"></i>you</span><span><i style="width:16px;height:4px;border-radius:2px;background:var(--goal)"></i>next level goal</span><span><i style="border:1.5px dashed var(--mute);background:transparent"></i>not enough yet</span></div>`,
-  tell: "A longer petal means you do it more often." }));
-post.push(drawRose);
-// change over time (from the dated summaries kept on this computer)
-const HIST = (D.history || []).filter((h) => h && h.date && h.habits);
-if (HIST.length >= 2) {
-  const first = HIST[0], last = HIST[HIST.length - 1];
-  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const day = (d) => { const [y, m, dd] = String(d).split("-").map(Number); return m ? `${MON[m - 1]} ${dd}${y !== +String(last.date).slice(0, 4) ? ", " + y : ""}` : esc(d); };
-  const rate = (e, k) => e.habits[k] && e.habits[k].rate != null ? e.habits[k].rate : null;
-  const rows = ORDER.filter((k) => rate(first, k) != null && rate(last, k) != null)
-    .map((k) => ({ k, a: rate(first, k), b: rate(last, k), d: rate(last, k) - rate(first, k) }));
-  const up = rows.filter((r) => r.d >= 0.05).sort((x, y) => y.d - x.d), down = rows.filter((r) => r.d <= -0.05).sort((x, y) => x.d - y.d);
-  const since = day(first.date);
-  const lv0 = first.level, lv1 = last.level;
-  const title = lv0 && lv1 && lv1 > lv0 ? `You went up from Level ${lv0} to Level ${lv1} since ${since}.`
-    : lv0 && lv1 && lv1 < lv0 ? `You moved from Level ${lv0} to Level ${lv1} since ${since}.`
-    : `Here's how you've changed since ${since}.`;
-  let tell = up.length ? `Your biggest step: <b>${esc(name(up[0].k).toLowerCase())}</b>, from ${pct(up[0].a)}% to ${pct(up[0].b)}%.` : rows.length ? "Your habits look about the same as before." : "";
-  if (down.length) tell += ` Watch <b>${esc(name(down[0].k).toLowerCase())}</b>: it went from ${pct(down[0].a)}% to ${pct(down[0].b)}%.`;
-  const W = 680, L0 = 200, R0 = 640, RH = 44, x = (r) => L0 + (R0 - L0) * r;
-  const svg = rows.length ? `<svg class="change" viewBox="0 0 ${W} ${rows.length * RH + 34}" role="img" aria-label="${esc(rows.map((r) => `${name(r.k)}: ${pct(r.a)}% then, ${pct(r.b)}% now`).join(". "))}.">
- ${rows.map((r, i) => { const y = 24 + i * RH + RH / 2; return `<text x="${L0 - 16}" y="${y + 5}" text-anchor="end" style="fill:var(--ink, currentColor)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">${esc(name(r.k))}</text>
- <line x1="${L0}" y1="${y}" x2="${R0}" y2="${y}" style="stroke:var(--empty)" stroke-width="6" stroke-linecap="round"/>
- <line x1="${x(r.a)}" y1="${y}" x2="${x(r.b)}" y2="${y}" style="stroke:var(--you)" stroke-width="6" stroke-linecap="round" opacity=".45"/>
- <circle cx="${x(r.a)}" cy="${y}" r="7" style="fill:var(--bg, #fff);stroke:var(--mute)" stroke-width="2.5"/>
- <circle cx="${x(r.b)}" cy="${y}" r="9" style="fill:var(--you)"/>`; }).join("\n ")}
- <text x="${L0}" y="14" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">0%</text>
- <text x="${R0}" y="14" text-anchor="end" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">100%</text></svg>
- <div class="leg"><span><i style="background:transparent;border:2.5px solid var(--mute);border-radius:50%"></i>${since}</span><span><i class="y" style="border-radius:50%"></i>now</span></div>` : "";
-  S.push(sec({ id: "hist", n: "Over time", title, viz: svg, tell: tell || "Keep running your report. Habits show up here once each has enough examples on two different days.",
-    fine: `${HIST.length} reports since ${since} · saved only on this computer, never sent` }));
-}
-// compare
-S.push(`<section class="ch cta" id="c8">
- <div class="n">Next</div>
- <h2>See where you stand among other people.</h2>
- <div class="viz"><svg class="world" viewBox="0 0 420 120" aria-hidden="true" id="crowd"></svg></div>
- <p class="tell">A second report compares each habit with everyone who chose to share. Before anything is sent, you see in plain words what's shared and agree to it.</p>
- <p class="shr"><button class="btn" id="cmpBtn" type="button">Compare me</button>${SHARE_BTN}</p>
-</section>`);
-
-app.innerHTML = S.join("\n");
-
-/* ---------- footer: how we counted ---------- */
-{
-  const d = D.data || {}, few = ORDER.filter((k) => H[k] && !H[k].enough);
-  const toolRows = (D.tools || []).map((t) => `<tr><td>${esc(t.name)}</td><td>${fmt(t.messages)}</td><td>${(t.habits || []).length} of 8</td></tr>`).join("");
-  const crit = ((D.level && D.level.criteria) || []).map((c) => `<li><b>${c.level}</b><span>${esc(c.text)}</span></li>`).join("");
-  $("foot").innerHTML = `<details><summary>How we counted</summary><ul>
-  <li>${fmt(d.messages)} messages you typed · ${fmt(d.sessions)} sessions · ${fmt(d.episodes)} tasks · ${(d.tools || []).length} AI ${plural((d.tools || []).length, "tool")}${d.first_day ? ` · ${esc(d.first_day)} to ${esc(d.last_day)}` : ""}.</li>
-  <li>Every habit is counted over tasks, not single messages. "Likely range" means we're 90% sure your usual rate is inside it.</li>
-  <li>A habit counts toward your level once it has 20 examples and we could judge at least 8 in 10 of them.${few.length ? " Not there yet: " + few.map((k) => `${esc(name(k))} (${H[k].x} of ${H[k].n})`).join(", ") + "." : ""}</li>
-  <li>Re-reading code never counts as a check. Running tests, a build, the app or the page does.</li>
-  <li>Nothing in this report left your computer. It was made on ${esc(D.generated)} with scoring version ${esc(D.scoring_version)}.</li>
- </ul>
- ${crit ? `<h3 class="rg">How levels work (beta)</h3><ul class="crit"><li><b>1</b><span>Everyone starts here</span></li>${crit}</ul>` : ""}
- ${toolRows ? `<h3 class="rg">Where this comes from</h3><table class="tt"><thead><tr><th>Tool</th><th>Messages</th><th>Habits its logs can show</th></tr></thead><tbody>${toolRows}</tbody></table>` : ""}
- </details><p>AI Fluency is open source · <a href="${SITE_URL}" target="_blank" rel="noopener">feloguarin.github.io/ai-fluency</a></p>`;
-}
-
-/* ---------- drawings that need sizes ---------- */
-function drawTreemap(F) {
-  const box = $("tmap"); if (!box) return;
-  const W = box.clientWidth, Hh = box.clientHeight;
-  const worst = (row, w) => { const s = row.reduce((a, b) => a + b.a, 0), mx = Math.max(...row.map((r) => r.a)), mn = Math.min(...row.map((r) => r.a)); return Math.max(w * w * mx / (s * s), s * s / (w * w * mn)); };
-  const squarify = (items, x, y, w, h) => {
-    const out = []; let rest = items.slice();
-    while (rest.length) {
-      const side = Math.min(w, h); let row = [rest[0]], i = 1;
-      while (i < rest.length && worst(row.concat(rest[i]), side) <= worst(row, side)) { row.push(rest[i]); i++; }
-      const s = row.reduce((a, b) => a + b.a, 0);
-      if (w >= h) { const cw = s / h; let cy = y; row.forEach((r) => { const rh = r.a / cw; out.push(Object.assign({}, r, { x, y: cy, w: cw, h: rh })); cy += rh; }); x += cw; w -= cw; }
-      else { const rh = s / w; let cx = x; row.forEach((r) => { const cw2 = r.a / rh; out.push(Object.assign({}, r, { x: cx, y, w: cw2, h: rh })); cx += cw2; }); y += rh; h -= rh; }
-      rest = rest.slice(i);
-    }
-    return out;
+  const COMPARE_URL = "https://feloguarin.github.io/ai-fluency/compare/";
+  const SITE_URL = "https://feloguarin.github.io/ai-fluency/";
+  const ORDER = [
+    "say_what_you_need",
+    "plan_first",
+    "check_last_change",
+    "exact_fixes",
+    "rules",
+    "saved_steps",
+    "check_handoffs",
+    "check_before_sharing",
+  ];
+  const H = D.habits || {};
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+  const pct = (r) => Math.round((r || 0) * 100);
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  const sample = !!D.example;
+  const { level, data, runs, uses } = D;
+  if (!data.sessions) {
+    app.innerHTML = `<section class="wrap"><small>AI Fluency · Private report</small>
+      <h1>No sessions found.</h1><p>Check which folders you selected. Run the report again with a folder containing conversations from a supported AI tool.</p></section>`;
+    return;
+  }
+  const ready = ORDER.filter((k) => H[k]?.enough).sort((a, b) => H[b].rate - H[a].rate);
+  // Start with the least frequent measurable habit required by the next level.
+  const gaps = [...(level.next?.missing || [])].sort(
+    (a, b) => (H[a.habit].enough ? H[a.habit].rate : 2) - (H[b.habit].enough ? H[b.habit].rate : 2),
+  );
+  const focus = gaps.find((m) => H[m.habit].enough)?.habit;
+  const strong = ready.find((k) => H[k].rate >= 0.5 && !gaps.some((m) => m.habit === k));
+  const colors = ["#d6fa72", "#68ebbc", "#70c5ff", "#c2a0ff", "#ff937c", "#ffcd71", "#60dbe4", "#ffa8cf"];
+  const habits = {
+    exact_fixes: [
+      "Precise feedback",
+      "You give precise feedback.",
+      "corrections named a specific change",
+      "Point to the exact problem, describe the change and give one example of the result you want.",
+    ],
+    plan_first: [
+      "Planning",
+      "You start with a plan.",
+      "large changes had a plan before editing",
+      "Before editing, list the files involved, the main risk and how you’ll test the change. Wait for my review.",
+    ],
+    check_last_change: [
+      "Final checks",
+      "Final checks are a habit.",
+      "coding tasks had a check after the last edit",
+      "After the last edit, run the project’s existing lint and test commands. If you edit again, rerun them. Show what passed, failed or couldn’t run.",
+    ],
+    say_what_you_need: [
+      "Clear requests",
+      "You set the brief early.",
+      "opening requests included a goal, a limit and a way to tell when the work is done",
+      "My goal is ___. Keep ___ unchanged. We’re done when ___. Show how you verified it.",
+    ],
+    check_before_sharing: [
+      "Pre-release checks",
+      "You check before sharing.",
+      "releases had a recorded check first",
+      "Before publishing, run the project checks on the final version. Stop if any fail and show me the result.",
+    ],
+    check_handoffs: [
+      "Handoff reviews",
+      "You close the loop.",
+      "delegated tasks had a recorded review",
+      "Review the returned changes against my original requirements. Show evidence for each one and flag gaps.",
+    ],
+    rules: [
+      "Saved rules",
+      "You save repeat feedback.",
+      "repeated preferences became rules",
+      "Draft a project rule for this repeated correction. Show a good and bad example before saving it.",
+    ],
+    saved_steps: [
+      "Reusable skills",
+      "You reuse what works.",
+      "repeated tasks used saved steps",
+      "Turn this recurring task into a reusable skill. Include inputs, ordered steps, expected output and one test case. Show me a dry run.",
+    ],
   };
-  const sum = (f) => f.uses.reduce((b, u) => b + u.n, 0);
-  const tot = F.reduce((a, f) => a + sum(f), 0) || 1, k = W * Hh / tot;
-  const fams = squarify(F.map((f) => ({ f, a: sum(f) * k })).filter((x) => x.a > 0).sort((a, b) => b.a - a.a), 0, 0, W, Hh);
-  const fit = (txt, w, px) => txt.length * px * .52 + 16 <= w;
-  const lab = (t) => { const big = t.w > 118 && t.h > 64, px = big ? 14 : 12; if (big && (fit(t.u.name, t.w, px) || t.h > 90)) return `<b>${esc(t.u.name)}</b>`; return fit(t.u.short || t.u.name, t.w, 12) ? `<b>${esc(t.u.short || t.u.name)}</b>` : "<b></b>"; };
-  let html = "", d = 0;
-  fams.forEach((fr) => {
-    const c = FAM[fr.f.key] || ["#9fd8c7", "#0f2a24"];
-    squarify(fr.f.uses.filter((u) => u.n > 0).map((u) => ({ u, a: u.n * k })).sort((a, b) => b.a - a.a), fr.x, fr.y, fr.w, fr.h).forEach((t) => {
-      const big = t.w > 118 && t.h > 64, mid = t.w > 50 && t.h > 40;
-      html += `<div class="t${big ? "" : mid ? " s" : " xs"}" title="${esc(t.u.name)}: ${t.u.n}" style="--d:${d++};left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${c[0]};color:${c[1]}">${lab(t)}<span>${t.u.n}</span></div>`;
+  const label = (k) => habits[k][0];
+  const evidence = (k) => `<b>${fmt(H[k].x)} of ${fmt(H[k].n)}</b> ${habits[k][2]}.`;
+  const day = (d) =>
+    new Date(d + "T00:00:00Z").toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
     });
-  });
-  box.innerHTML = html;
-  $("tleg").innerHTML = F.map((f) => `<span><i class="fm" style="background:${(FAM[f.key] || ["#9fd8c7"])[0]}"></i>${esc(f.name)}</span>`).join("");
-}
-function drawTrail() {
-  const el = $("trail"); if (!el) return;
-  const sm = el.clientWidth < 520, W = sm ? 360 : 720, r = sm ? 20 : 26, xa = sm ? 34 : 60, xb = W - xa, y0 = sm ? 64 : 104, rows = sm ? 3 : 4, Hh = y0 + (rows - 1) * 2 * r + (sm ? 70 : 112);
-  el.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
-  let d = `M${xa},${y0}`;
-  for (let i = 0; i < rows; i++) { const y = y0 + i * 2 * r, ltr = i % 2 === 0; d += ` H${ltr ? xb : xa}`; if (i < rows - 1) d += ` A${r} ${r} 0 0 ${ltr ? 1 : 0} ${ltr ? xb : xa},${y + 2 * r}`; }
-  const sw = sm ? 11 : 14;
-  el.innerHTML = `<path d="${d}" fill="none" style="stroke:var(--empty)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><path class="run" id="run" d="${d}" fill="none" style="stroke:var(--you)" stroke-width="${sw}" stroke-linecap="round"/>`;
-  const run = $("run"), L = run.getTotalLength(), top = Math.max(1, R.longest), at = (n) => run.getPointAtLength(L * Math.min(1, n / top));
-  run.style.setProperty("--L", L.toFixed(0)); run.setAttribute("stroke-dasharray", L.toFixed(0));
-  const fs = sm ? 28 : 40;
-  const mk = (n, t, cap, anchor, dy, big) => { const p = at(n), x = anchor === "end" ? p.x + (sm ? 12 : 20) : anchor === "start" ? p.x - (sm ? 12 : 20) : p.x;
-    return `<g class="mk" style="--t:${t}s"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(big ? 15 : 11) * (sm ? .8 : 1)}" style="fill:var(--bg);stroke:var(${big ? "--goal" : "--ink"})" stroke-width="${sm ? 4 : 5}"/>
-  <text x="${x.toFixed(1)}" y="${(p.y + dy).toFixed(1)}" text-anchor="${anchor}" style="fill:var(${big ? "--goal" : "--ink"})" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="${fs}">${n}</text>` + (sm ? "" : `
-  <text x="${x.toFixed(1)}" y="${(p.y + dy + 26).toFixed(1)}" text-anchor="${anchor}" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="20">${cap}</text>`) + `</g>`; };
-  let marks = "", keys = [];
-  if (R.usual && R.usual < R.longest) { marks += mk(R.usual, .5, "steps on a usual run", "start", sm ? -22 : -60); keys.push(`<li><b>${R.usual}</b> steps on a usual run</li>`); }
-  if (R.p90 && R.p90 > R.usual && R.p90 < R.longest * 0.85) { marks += mk(R.p90, 1, "1 run in 10 goes this far", "end", sm ? -22 : -60); keys.push(`<li><b>${R.p90}</b> 1 run in 10 goes this far</li>`); }
-  marks += mk(R.longest, 2.6, "steps: your longest run", "start", sm ? 46 : 66, true); keys.push(`<li class="lo"><b>${R.longest}</b> your longest run</li>`);
-  el.innerHTML += marks;
-  if (sm) el.insertAdjacentHTML("afterend", `<ul class="tkey">${keys.join("")}</ul>`);
-}
-function drawRose() {
-  const box = $("rose"); if (!box) return;
-  const sm = box.clientWidth < 520; if (sm) box.classList.add("sm");
-  const Rr = sm ? 18 : 29, ri = sm ? 2 : 3, step = Math.PI * 2 / 8, gap = .05, P = (r, a) => `${(r * Math.sin(a)).toFixed(2)},${(-r * Math.cos(a)).toFixed(2)}`;
-  const wedge = (r, a0, a1) => `M${P(ri, a0)} L${P(r, a0)} A${r} ${r} 0 0 1 ${P(r, a1)} L${P(ri, a1)} A${ri} ${ri} 0 0 0 ${P(ri, a0)}Z`;
-  let svg = "", lab = "";
-  ORDER.forEach((k, i) => {
-    const h = H[k] || {}, ok = enough(k), a0 = i * step + gap, a1 = (i + 1) * step - gap, am = (a0 + a1) / 2;
-    svg += `<path d="${wedge(Rr, a0, a1)}" style="fill:${ok ? "var(--soft)" : "none"};stroke:${ok ? "none" : "var(--mute)"}" stroke-width=".35" stroke-dasharray="1.2 1"/>`;
-    if (ok) { const r = ri + (Rr - ri) * Math.sqrt(Math.max(.004, h.rate)); svg += `<path class="pet" style="--d:${i};fill:var(--you)" d="${wedge(r, a0, a1)}"/>`; }
-    if (ok && h.goal != null) { const rg = ri + (Rr - ri) * Math.sqrt(h.goal); svg += `<path d="M${P(rg, a0)} A${rg} ${rg} 0 0 1 ${P(rg, a1)}" fill="none" style="stroke:var(--goal)" stroke-width="1" stroke-linecap="round"/>`; }
-    const lr = Rr + 4, lx = 50 + lr * Math.sin(am), ly = sm ? 50 - lr * 1.5 * Math.cos(am) / 1.3 : 50 - lr * Math.cos(am), side = Math.sin(am) >= 0 ? "r" : "l";
-    lab += `<div class="lab ${side}${ok ? "" : " few"}" style="left:${lx.toFixed(1)}%;top:${ly.toFixed(1)}%">${esc(name(k))}<b>${ok ? pct(h.rate) + "%" : "not enough yet" + (sm ? "" : ` · ${h.x || 0} of ${h.n || 0}`)}</b></div>`;
-  });
-  box.innerHTML = `<svg viewBox="-50 -50 100 100" aria-hidden="true">${svg}</svg>` + lab;
-}
-post.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+  const dates =
+    data.first_day && data.last_day ? [...new Set([data.first_day, data.last_day])].map(day).join(" – ") : "";
+  const goal = (m) => (m.need ? pct(m.need) + "%" : "At least once");
+  const levelText = ready.length
+    ? `${level.at_least ? "At least " : ""}Level ${level.value} of 5`
+    : "Gathering evidence";
+  const dot = (i) => `<i class="dot" style="background:${colors[i]}"></i>`;
+  // prettier-ignore
+  const percent = (r) => r > 0 && r < .01 ? "<1%" : r > .99 && r < 1 ? ">99%" : pct(r) + "%";
+  const rate = (k) => percent(H[k].rate);
+  const copyButton = (text) =>
+    `<div class="prompt"><p>${esc(text)}</p><button class="copy">Copy prompt</button><span role="status"></span></div>`;
 
-/* crowd of dots, you in lime (decoration) */
-{ let c = ""; for (let y = 0; y < 4; y++) for (let x = 0; x < 14; x++) { const me = y === 2 && x === 5; c += `<circle cx="${18 + x * 29.5}" cy="${18 + y * 28}" r="${me ? 11 : 8}" fill="${me ? "#d4f57a" : "#2f7a6b"}"/>`; } $("crowd").innerHTML = c; }
-
-/* copy buttons */
-const copy = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch (_) { b.textContent = "Select the text to copy"; } };
-app.addEventListener("click", (e) => { const b = e.target.closest(".cpm"); if (b) copy(setup[+b.dataset.i].prompt, b); });
-
-/* progress + reveal */
-const P = $("prog");
-addEventListener("scroll", () => { const h = document.documentElement; P.style.width = (100 * h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) + "%"; }, { passive: true });
-if (document.documentElement.classList.contains("anim")) {
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .25 });
-  document.querySelectorAll(".ch").forEach((s) => io.observe(s));
-}
-
-/* star prompt: once per browser, after "Do this next" */
-{
-  const star = $("star"), KEY = "af.star.asked";
-  const asked = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
-  const mark = () => { try { localStorage.setItem(KEY, "1"); } catch (_) {} };
-  const hide = () => { star.classList.remove("on"); star.setAttribute("aria-hidden", "true"); mark(); };
-  const target = document.querySelector("#setup .act") || $("c7");
-  let shown = false;
-  if ("IntersectionObserver" in window && target) {
-    const so = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !shown && !asked()) { shown = true; so.disconnect(); setTimeout(() => { star.classList.add("on"); star.setAttribute("aria-hidden", "false"); }, 1200); } }, { threshold: .6 });
-    so.observe(target);
+  // One ring per measurable habit. The same order and colors appear in the key.
+  function dial() {
+    const rings = ready
+      .map((k, i) => {
+        const r = 202 - i * Math.min(23, 122 / ready.length);
+        return `<circle r="${r}" stroke="#ffffff15"/><circle class="arc" r="${r}" pathLength="100"
+      stroke="${colors[i]}" stroke-dasharray="${100 * H[k].rate} 100" transform="rotate(-90)"/>`;
+      })
+      .join("");
+    return `<div class="dial"><svg viewBox="-230 -230 460 460" aria-hidden="true" fill="none" stroke-width="${ready.length > 6 ? 11 : 16}">
+    <circle r="223" stroke="#ffffff70" stroke-width="6" pathLength="120" stroke-dasharray=".12 .88"/>
+    ${rings}</svg><div>${ready.length ? `<small>${level.at_least ? "At least level" : "Level"}</small><b>${level.value}</b>${esc(level.name)}` : "More data needed"}</div></div>`;
   }
-  $("starNo").addEventListener("click", hide); $("starYes").addEventListener("click", hide);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && star.classList.contains("on")) hide(); });
-}
 
-/* share: pick a headline, edit the post, then share, post or copy */
-{
-  const heads = [], stats = [], bullets = [];
-  strengths.concat(ready.filter((k) => !strengths.includes(k) && isGood(k))).slice(0, 3).forEach((k) => { heads.push(T[k].head(H[k])); stats.push(T[k].stat(H[k])); bullets.push(T[k].head(H[k])[1].replace(/\. Here's my report\.$/, ".")); });
-  if (R && R.longest >= 50) { heads.push(["Solo runs", `My AI ran ${R.longest} steps on its own. Here's how I work with it.`, `My AI ran <em>${R.longest} steps</em> on its own. Here's how I work with it.`]); stats.push([String(R.longest), "steps my AI ran on its own"]); bullets.push(`My AI ran ${R.longest} steps on its own in one go`); }
-  if (!heads.length) heads.push(["My report", "I measured how I actually work with AI. Here's my report.", "I measured how I <em>actually</em> work with AI."]);
-  if (!stats.length) stats.push([fmt(D.data.messages), "messages measured"], [String((D.data.tools || []).length), "AI tools"]);
-  const Sx = { eyebrow: "My AI report", tag: "From my own logs", url: SITE_URL, heads, stats: stats.slice(0, 3),
-    body: "I measured how I actually work with AI, straight from my own logs:\n" + bullets.slice(0, 4).map((b) => "• " + b).join("\n"),
-    cta: "Find your level in 2 minutes. Free, private, runs on your computer:", xTail: "Measured from my own AI logs. Find your level:" };
-  const dlg = $("shDlg"), card = $("shCard"), pick = $("shPick"), txt = $("shText"), st = $("shSt"), prev = $("shPrev"); let cur = 0;
-  const postText = (i) => `${Sx.heads[i][1]}\n\n${Sx.body}\n\n${Sx.cta} ${Sx.url}`;
-  const links = () => { const head = Sx.heads[cur][1]; $("shX1").href = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(head + " " + Sx.xTail) + "&url=" + encodeURIComponent(Sx.url); $("shLi").href = "https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(Sx.url); };
-  const draw = (i) => { cur = i; card.innerHTML = `<div class="ey"><span>${Sx.eyebrow}</span><span>${Sx.tag}</span></div><div class="hl">${Sx.heads[i][2]}</div><div class="sts">${Sx.stats.map((x) => `<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("")}</div><div class="ft"><span>Find your level, free and private →</span><b>${Sx.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</b></div>`;
-    [...pick.children].forEach((b, j) => b.setAttribute("aria-pressed", j === i)); txt.value = postText(i); links(); };
-  pick.innerHTML = Sx.heads.map((h, i) => `<button type="button" data-i="${i}">${esc(h[0])}</button>`).join("");
-  pick.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) draw(+b.dataset.i); });
-  const say = (m) => { st.textContent = m; };
-  const copyTxt = async () => { try { await navigator.clipboard.writeText(txt.value); return true; } catch (_) { txt.select(); return false; } };
-  $("shCopy").addEventListener("click", async () => say(await copyTxt() ? "Copied. Paste it anywhere." : "Press Ctrl+C or Cmd+C to copy the selected text."));
-  $("shLi").addEventListener("click", async () => { await copyTxt(); say("Your post is copied. Paste it into LinkedIn."); });
-  if (navigator.share) { $("shNative").hidden = false; $("shNative").addEventListener("click", async () => { try { await navigator.share({ title: Sx.heads[cur][1], text: txt.value }); } catch (_) {} }); }
-  const open = () => { say(""); draw(cur); dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); };
-  document.querySelectorAll(".sh-open").forEach((b) => b.addEventListener("click", open));
-  $("shX").addEventListener("click", () => dlg.close());
-  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
-  const fine = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-  prev.addEventListener("pointermove", (e) => { if (!fine.matches) return; prev.classList.remove("idle"); const r = prev.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
-    card.style.setProperty("--ry", ((u - .5) * 14).toFixed(2) + "deg"); card.style.setProperty("--rx", ((.5 - v) * 12).toFixed(2) + "deg"); card.style.setProperty("--mx", (u * 100).toFixed(0) + "%"); card.style.setProperty("--my", (v * 100).toFixed(0) + "%"); }, { passive: true });
-  prev.addEventListener("pointerleave", () => { ["--rx", "--ry", "--mx", "--my"].forEach((p) => card.style.removeProperty(p)); prev.classList.add("idle"); });
-  draw(0);
-}
+  function change() {
+    const prior = (D.history || [])
+      .filter((h) => h.date < D.generated && h.scoring_version === D.scoring_version)
+      .pop();
+    const both = ready.filter((k) => prior?.habits[k]?.rate != null);
+    if (!both.length)
+      return `<p class="fine">Run the command again on another day with the same tools and local history enabled to compare reports.</p>`;
+    return `<h3>Since ${day(prior.date)}</h3>${both
+      .map((k) => {
+        const before = pct(prior.habits[k].rate),
+          now = pct(H[k].rate);
+        return `<div class="delta"><span>${label(k)}</span><span>${before}% → ${now}%</span><b>${now > before ? "+" : ""}${now - before} pts</b></div>`;
+      })
+      .join(
+        "",
+      )}<p class="fine">These reports can include some of the same sessions. Changes are in percentage points.</p>`;
+  }
 
-/* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
-{
-  const dlg = $("dlg"), agree = $("agree"), send = $("send");
-  const rec = D.bench || null;
-  $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
-  agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
-  send.addEventListener("click", () => {
-    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(rec)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    dlg.close();
-    window.open(COMPARE_URL + "#r=" + b64, "_blank", "noopener");
+  function comparison() {
+    const checks = H.check_last_change.detail;
+    const targets = gaps
+      .map((m) => {
+        const h = H[m.habit];
+        return `<div class="target"><div><b>${label(m.habit)}</b><span>${h.enough ? rate(m.habit) : "More data needed"} → ${goal(m)}</span></div>
+      ${h.enough && m.need ? `<div class="meter"><i style="width:${h.rate * 100}%"></i><em style="left:${100 * m.need}%"></em></div>` : ""}
+      <p>${h.enough ? evidence(m.habit) : `${h.n} clear cases so far. This habit needs at least 20 clear cases and 80% coverage.`}</p>${m.habit === "check_last_change" && h.x ? `<p>Of those checks, ${checks.passed} passed, ${checks.failed} failed and ${checks.unknown} had no clear result.</p>` : ""}</div>`;
+      })
+      .join("");
+    return `<section id="compare" class="wrap split"><div><small>01 / Personal comparison</small>
+    <h2>${level.next ? `Your path to <em>Level ${level.next.value}.</em>` : "You’ve reached Level 5."}</h2>
+    <p>${focus ? `${focus === "say_what_you_need" ? "Try this opening for your next five tasks. Fill in the three blanks." : esc(H[focus].name) + ". Try it on five tasks."}` : level.next ? "Keep working as usual. Some habits still need more examples." : "Keep the habits that got you here. Review your evidence below."}</p>
+    ${focus ? copyButton(habits[focus][3]) : ""}</div>
+    <div>${targets}
+    ${change()}<details><summary>How the five levels work</summary><p>These experimental levels describe patterns in your logs. An assistant may plan or run checks on its own. Work outside these logs is invisible.</p>
+    <p>Level 1 is the starting point. Each level builds on the last.</p>${level.criteria.map((c) => `<p><b>Level ${c.level}</b> · ${esc(c.text)}</p>`).join("")}</details></div></section>`;
+  }
+
+  function evidenceList() {
+    return ORDER.map((k) => {
+      const h = H[k];
+      return `<details id="habit-${k}"><summary>${label(k)} <span>${h.enough ? rate(k) : "Too few clear cases"}</span></summary>
+      <p><b>${esc(h.d4)}</b> · ${h.n ? evidence(k) : "No clear cases in these logs."} ${h.u} unclear.</p>
+      ${k === "check_last_change" && h.x ? `<p>Last check results · ${h.detail.passed} passed, ${h.detail.failed} failed, ${h.detail.unknown} unknown.</p>` : ""}
+      <p>Try this next time</p>${copyButton(habits[k][3])}</details>`;
+    }).join("");
+  }
+
+  function patterns() {
+    const kinds = {
+      rule: "Rule",
+      saved_steps: "Reusable skill",
+      automatic_check: "Automatic check",
+      project_note: "Project note",
+    };
+    return (
+      (D.setup || [])
+        .map(
+          (
+            s,
+            i,
+          ) => `<details ${i === 0 ? "open" : ""}><summary><span class="kind">${kinds[s.kind] || "Suggestion"}</span>${esc(s.title)}</summary>
+    <p>${esc(s.evidence)} · ${esc(s.where)}</p>${copyButton(s.prompt)}</details>`,
+        )
+        .join("") ||
+      "<p>No repeated requests stand out yet. When you repeat a task, ask your assistant to save the steps and a test case as a skill.</p>"
+    );
+  }
+
+  // Ribbon thickness is proportional to the number of classified conversations.
+  // The labels carry exact counts even when the smallest ribbons are hard to see.
+  const palette = [
+    "#006554",
+    "#5085ef",
+    "#9258df",
+    "#ed765e",
+    "#ebb53a",
+    "#31bfa4",
+    "#c45a91",
+    "#84984c",
+    "#598fa7",
+    "#987058",
+    "#89868d",
+    "#3884a3",
+  ];
+  const allUses = uses.families.flatMap((f) => f.uses).sort((a, b) => b.n - a.n);
+  function mix(items, total) {
+    const classified = items.reduce((n, u) => n + u.n, 0);
+    if (!classified) return "<p>No clear use cases in these conversations.</p>";
+    const scale = Math.min(180 / classified, 90 / items[0].n);
+    const heights = items.map((u) => Math.max(40, u.n * scale + 10));
+    const h = heights.reduce((a, b) => a + b, 0);
+    let offset = 0;
+    let start = (h - classified * scale) / 2;
+    const paths = items.map((u, i) => {
+      const w = u.n * scale,
+        end = offset + (heights[i] - w) / 2,
+        y = start;
+      start += w;
+      offset += heights[i];
+      const color = palette[allUses.findIndex((x) => x.key === u.key) % palette.length];
+      return `<path fill="${color}" d="M0 ${y} H36 C205 ${y} 174 ${end} 340 ${end} H360 v${w} H340 C174 ${end + w} 205 ${y + w} 36 ${y + w} H0Z"/>`;
+    });
+    return `<div class="flow"><div class="ribbons"><svg viewBox="0 0 360 ${h}" preserveAspectRatio="none" aria-hidden="true">${paths.join("")}</svg></div>
+    <div>${items.map((u, i) => `<div class="use" style="height:${heights[i]}px"><span>${esc(u.name)}</span><b>${fmt(u.n)}</b></div>`).join("")}</div></div>
+    <p class="fine">${fmt(classified)} of ${fmt(total)} conversations classified · ${fmt(total - classified)} unclear. Each conversation counts once, by its most likely use.</p>`;
+  }
+
+  function usage() {
+    if (!uses.total) return "<p>No conversations with a clear request yet.</p>";
+    return `<div id="filters"></div><div id="mix" aria-live="polite">${mix(allUses, uses.total)}</div><div id="tools"></div>`;
+  }
+
+  function useTitle(group, items) {
+    const top = group.show && items[0]?.n > (items[1]?.n || 0) && items[0];
+    const subject = group === uses ? "Your top use" : `Top use for ${esc(group.name)}`;
+    return top ? `${subject} <em>· ${esc(top.name)}</em>` : "Your mix of work.";
+  }
+  const headline = strong
+    ? habits[strong][1]
+    : ready.length
+      ? "Your habits are taking shape."
+      : "Your first few sessions.";
+  app.innerHTML = `<div class="dark"><header class="wrap"><b><i aria-hidden="true">✳</i> AI Fluency</b>
+  <span>${sample ? "Example · Synthetic data" : "Private report"}${dates ? " · " + esc(dates) : ""}</span>
+  ${sample ? `<a href="${SITE_URL}#start">Get my report ↗</a>` : '<button class="sh-open">Share recap ↗</button>'}</header>
+  <div class="wrap hero"><div><small>${levelText} · ${fmt(data.sessions)} session${data.sessions===1?"":"s"} · ${data.tools.length} tool${data.tools.length===1?"":"s"}</small>
+    <h1>${headline}</h1>
+    <p>${strong ? evidence(strong) : "Your report looks for eight habits in your AI sessions."}
+    ${focus ? `<br>${strong === "exact_fixes" && focus === "say_what_you_need" ? "Try bringing that detail to your first request." : evidence(focus)}` : ready.length ? "Explore what your logs captured." : "Each habit needs 20 clear examples before it counts."}</p>
+    <a class="cta" href="#compare">${focus ? "See what to try next" : "See how levels work"} ↓</a><a class="secondary" href="#uses">Explore uses</a>
+  </div>${dial()}</div>
+  <div class="wrap key">${ready.map((k, i) => `<a href="#habit-${k}">${dot(i)} ${label(k)} <b>${rate(k)}</b></a>`).join("")}</div></div>
+  ${comparison()}
+  <div class="mint"><section id="uses" class="wrap"><small>02 / Your work with AI</small>
+    <h2 id="useTitle">${useTitle(uses, allUses)}</h2>
+    ${usage()}</section></div>
+  <section class="wrap split"><div><small>03 / Repeated patterns</small><h2>What you can <em>save.</em></h2>
+    <p>Review these suggestions before sharing them with an assistant. They can include details from your work.</p></div><div>${patterns()}</div></section>
+  <section class="wrap split" id="evidence"><div><small>04 / Behind the numbers</small><h2>All eight habits.</h2>
+    <p>These habits draw on the 4D framework. Rates use clear cases only. We leave a habit out of your level if fewer than 20 cases are clear or more than 20% are unclear.</p>
+    ${runs ? `<p>In a typical run, AI took ${fmt(runs.usual)} steps between requests. The longest run took ${fmt(runs.longest)}.</p>` : ""}
+    <p class="fine">${fmt(data.messages)} messages · ${fmt(data.projects)} projects · Scoring rules ${esc(D.scoring_version)}</p></div>
+    <div>${evidenceList()}</div></section>
+  <div class="dark"><section class="wrap split"><div><small>05 / Community comparison</small><h2>Where do you stand?</h2></div>
+    <div><p>Compare your habits with people who chose to share. Small groups stay hidden. Until there’s enough data, you’ll see a personal comparison.</p>
+    ${sample ? `<a class="cta" href="../compare/">Preview Compare ↗</a>` : ready.length ? '<button class="cta" id="cmpBtn">Compare with others ↗</button>' : "Gather more examples to compare."}</div></section></div>`;
+
+  function renderGroups() {
+    const tools = uses.by_tool || [],
+      models = uses.by_model || [];
+    if (!tools.length || !$("filters")) return;
+    const groups = [...tools, ...models];
+    const options = (list, offset) =>
+      list.map((g, i) => `<option value="${offset + i}">${esc(g.name)} (${g.total})</option>`).join("");
+    $("filters").innerHTML =
+      `<select id="view" aria-label="Filter conversations by tool or model"><option value="">All conversations (${uses.total})</option>
+      <optgroup label="Tools">${options(tools, 0)}</optgroup><optgroup label="Models">${options(models, tools.length)}</optgroup></select>`;
+    $("view").onchange = () => {
+      const g = groups[$("view").value];
+      $("useTitle").innerHTML = useTitle(g || uses, g?.uses || allUses);
+      $("mix").innerHTML = g ? mix(g.uses, g.total) : mix(allUses, uses.total);
+    };
+    const summary = (g) => {
+      const leaders = g.uses.filter((u) => u.n === g.uses[0].n);
+      const text =
+        g.show && leaders.length === 1
+          ? `${esc(leaders[0].name)} · ${leaders[0].n} of ${g.classified} classified`
+          : g.show
+            ? "Tied for first"
+            : "Too little evidence for a top use";
+      const strip = g.uses
+        .map(
+          (u) =>
+            `<i style="background:${palette[allUses.findIndex((x) => x.key === u.key) % palette.length]};width:${(u.n / g.total) * 100}%"></i>`,
+        )
+        .join("");
+      return `<button class="group" data-group="${groups.indexOf(g)}"><b>${esc(g.name)}</b><span class="strip" aria-hidden="true">${strip}</span><span>${text} ↗</span></button>`;
+    };
+    $("tools").onclick = (e) => {
+      const button = e.target.closest("[data-group]");
+      if (!button) return;
+      $("view").value = button.dataset.group;
+      $("view").onchange();
+      $("view").focus({ preventScroll: true });
+      $("useTitle").scrollIntoView();
+    };
+    const named = models.filter((g) => g.kind === "model");
+    $("tools").innerHTML = `<h3>What you use each tool for</h3>${tools.map(summary).join("")}
+    ${named.length ? `<h3>By model</h3>${named.map(summary).join("")}` : ""}
+    <p class="fine">The gray portion is unclassified. A tool or model needs 10 conversations with at least 60% classified to show a top use. ${uses.models_recorded?.model || 0} of ${uses.total} conversations identified a single known model. The rest are grouped separately in the filter.</p>`;
+  }
+  renderGroups();
+
+  app.addEventListener("click", async (e) => {
+    const link = e.target.closest(".key a");
+    if (link) $(link.hash.slice(1)).open = true;
+    const b = e.target.closest(".copy");
+    if (!b) return;
+    const p = b.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(p.textContent);
+      b.nextElementSibling.textContent = "Copied";
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(p);
+      b.nextElementSibling.textContent = "Text selected. Press Ctrl+C or ⌘C.";
+    }
   });
-}
+
+  if (!sample) {
+    const heads = [],
+      stats = [],
+      bullets = [];
+    ready.slice(0, 3).forEach((k) => {
+      const line = `${H[k].x} of ${H[k].n} ${habits[k][2]}.`;
+      heads.push([label(k), line, line]);
+      stats.push([rate(k), label(k)]);
+      bullets.push(line);
+    });
+    if (!heads.length) heads.push(["My report", "I reviewed my AI sessions.", "I reviewed my AI sessions."]);
+    if (!stats.length)
+      stats.push(
+        [fmt(D.data.messages), "messages measured"],
+        [String((D.data.tools || []).length), "AI tools"],
+      );
+    const Sx = {
+      eyebrow: "My AI report",
+      tag: "From my own logs",
+      url: SITE_URL,
+      heads,
+      stats: stats.slice(0, 3),
+      body: () =>
+        bullets
+          .filter((_, i) => i !== cur)
+          .map((b) => "• " + b)
+          .join("\n"),
+      cta: "Find your level in 2 minutes. Free, private, runs on your computer:",
+      xTail: "Measured from my own AI logs. Find your level:",
+    };
+    const dlg = $("shDlg"),
+      card = $("shCard"),
+      pick = $("shPick"),
+      txt = $("shText"),
+      st = $("shSt"),
+      prev = $("shPrev");
+    let cur = 0;
+    const postText = (i) => `${Sx.heads[i][1]}\n\n${Sx.body()}\n\n${Sx.cta} ${Sx.url}`;
+    const links = () => {
+      const head = Sx.heads[cur][1];
+      $("shX1").href =
+        "https://twitter.com/intent/tweet?text=" +
+        encodeURIComponent(head + " " + Sx.xTail) +
+        "&url=" +
+        encodeURIComponent(Sx.url);
+      $("shLi").href = "https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(Sx.url);
+    };
+    const draw = (i) => {
+      cur = i;
+      card.innerHTML = `<div class="ey"><span>${Sx.eyebrow}</span><span>${Sx.tag}</span></div><div class="hl">${Sx.heads[i][2]}</div><div class="sts">${Sx.stats.map((x) => `<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("")}</div><div class="ft"><span>Find your level, free and private →</span><b>${Sx.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</b></div>`;
+      [...pick.children].forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+      txt.value = postText(i);
+      links();
+    };
+    pick.innerHTML = Sx.heads
+      .map((h, i) => `<button type="button" data-i="${i}">${esc(h[0])}</button>`)
+      .join("");
+    pick.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b) draw(+b.dataset.i);
+    });
+    const say = (m) => {
+      st.textContent = m;
+    };
+    const copyTxt = async () => {
+      try {
+        await navigator.clipboard.writeText(txt.value);
+        return true;
+      } catch (_) {
+        txt.select();
+        return false;
+      }
+    };
+    $("shCopy").addEventListener("click", async () =>
+      say(
+        (await copyTxt()) ? "Copied. Paste it anywhere." : "Press Ctrl+C or Cmd+C to copy the selected text.",
+      ),
+    );
+    $("shLi").addEventListener("click", async () => {
+      await copyTxt();
+      say("Your post is copied. Paste it into LinkedIn.");
+    });
+    if (navigator.share) {
+      $("shNative").hidden = false;
+      $("shNative").addEventListener("click", async () => {
+        try {
+          await navigator.share({ title: Sx.heads[cur][1], text: txt.value });
+        } catch (_) {}
+      });
+    }
+    const open = () => {
+      say("");
+      draw(cur);
+      dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", "");
+    };
+    document.querySelectorAll(".sh-open").forEach((b) => b.addEventListener("click", open));
+    $("shX").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    const fine = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    prev.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!fine.matches) return;
+        prev.classList.remove("idle");
+        const r = prev.getBoundingClientRect(),
+          u = (e.clientX - r.left) / r.width,
+          v = (e.clientY - r.top) / r.height;
+        card.style.setProperty("--ry", ((u - 0.5) * 14).toFixed(2) + "deg");
+        card.style.setProperty("--rx", ((0.5 - v) * 12).toFixed(2) + "deg");
+        card.style.setProperty("--mx", (u * 100).toFixed(0) + "%");
+        card.style.setProperty("--my", (v * 100).toFixed(0) + "%");
+      },
+      { passive: true },
+    );
+    prev.addEventListener("pointerleave", () => {
+      ["--rx", "--ry", "--mx", "--my"].forEach((p) => card.style.removeProperty(p));
+      prev.classList.add("idle");
+    });
+    draw(0);
+  }
+
+  /* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
+  if ($("cmpBtn")) {
+    const dlg = $("dlg"),
+      agree = $("agree"),
+      send = $("send");
+    const rec = D.bench || null;
+    $("cmpBtn").addEventListener("click", () => {
+      dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", "");
+    });
+    agree.addEventListener("change", () => {
+      send.disabled = !agree.checked || !rec;
+    });
+    send.addEventListener("click", () => {
+      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(rec))))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+      dlg.close();
+      window.open(COMPARE_URL + "#r=" + b64, "_blank", "noopener");
+    });
+  }
 })();
 </script>
 </body>
