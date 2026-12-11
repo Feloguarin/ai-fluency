@@ -29,7 +29,7 @@ browser. It takes about a minute. Needs Python 3.8+ (already on most Macs and Li
 <summary>On Windows (PowerShell)</summary>
 
 ```powershell
-curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html
+curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; if ($LASTEXITCODE -eq 0) { python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html }
 ```
 
 Needs Python 3 from python.org or the Microsoft Store.

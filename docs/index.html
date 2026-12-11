@@ -1,278 +1,1143 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Fluency: see how you work with AI</title>
-<meta name="description" content="A free, private report on how you work with AI coding tools. Reads the logs already on your computer. Your level, 8 habits, and the one change that helps most.">
-<meta property="og:title" content="AI Fluency: see how you work with AI">
-<meta property="og:description" content="A free, private report from the AI logs already on your computer. Your level, 8 habits, and the one change that helps most.">
+<meta name="description" content="Get a free, private report from the AI history on your computer. See your level, 8 habits, what you use AI for, and what to do next.">
+<link rel="canonical" href="https://feloguarin.github.io/ai-fluency/">
+<meta name="theme-color" content="#003a32">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI Fluency">
 <meta property="og:url" content="https://feloguarin.github.io/ai-fluency/">
-<meta name="twitter:card" content="summary">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<meta property="og:title" content="AI Fluency: see how you work with AI">
+<meta property="og:description" content="A free, private report from the AI logs on your computer. Your level, your 8 habits, and the one change that helps most.">
+<meta property="og:image" content="https://feloguarin.github.io/ai-fluency/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AI Fluency. You use AI every day. How well? The example highlights Level 2 of 5.">
+<meta name="twitter:image:alt" content="AI Fluency. You use AI every day. How well? The example highlights Level 2 of 5.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI Fluency: see how you work with AI">
+<meta name="twitter:description" content="A free, private report from the AI logs on your computer. Your level, your 8 habits, and the one change that helps most.">
+<meta name="twitter:image" content="https://feloguarin.github.io/ai-fluency/assets/og.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23003a32'/%3E%3Crect x='7' y='19' width='4' height='6' rx='1' fill='%23d4f57a' opacity='.45'/%3E%3Crect x='14' y='14' width='4' height='11' rx='1' fill='%23d4f57a' opacity='.7'/%3E%3Crect x='21' y='8' width='4' height='17' rx='1' fill='%23d4f57a'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light dark;--g:#00463c;--g3:#003a32;--lime:#d4f57a;--bg:light-dark(#ffffff,#0c1613);--ink:light-dark(#10201b,#e8efe9);--mute:light-dark(#5f716b,#9fb2ab);--line:light-dark(#e3e9e6,#22322d);--soft:light-dark(#f2f6f3,#13221d);--you:light-dark(#00463c,#d4f57a);--youSoft:light-dark(#00463c2e,#d4f57a3a);--grid:light-dark(#e3eae7,#1f2e29);--goal:light-dark(#d9482b,#ff8a70)}
-*{box-sizing:border-box;min-width:0}
-i{font-style:normal}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
-a{color:inherit}
-.band{padding-block:clamp(36px,5.5vw,80px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1100px;margin:0 auto}
-.hero{background:var(--g);color:#eef6ef;padding-top:1.4rem}
-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14.5px}
-nav b{font:800 18px "Inter Tight",sans-serif;color:#fff;display:flex;gap:8px;align-items:center}
-nav b::before{content:"";width:16px;height:16px;border-radius:5px;background:var(--lime);box-shadow:inset 0 -3px 0 #a9d244}
-nav a{color:#cfe3d9;text-decoration:none;margin-left:16px}
-.hgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center;margin-top:clamp(30px,6vw,64px)}
-h1{font-size:clamp(44px,6.8vw,80px);font-weight:800;color:#fff}
-h1 em{font-style:normal;color:var(--lime)}
-.lede{font-size:clamp(18px,1.8vw,21px);color:#cfe3d9;margin:18px 0 0;max-width:34ch}
-.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
-.tags span{font-size:14px;border:1px solid #2f7a6b;border-radius:999px;padding:4px 12px;color:#d3e6dc;display:inline-flex;gap:6px;align-items:center}
-.tags svg{width:14px;height:14px;stroke:var(--lime);fill:none;stroke-width:3}
-.ctas{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
-.btn{display:inline-flex;align-items:center;gap:8px;font:600 16px Inter,sans-serif;border-radius:12px;padding:12px 20px;text-decoration:none;border:0;cursor:pointer;min-height:46px}
+/* AI Fluency landing page. One file, no web fonts, no trackers, no network requests. */
+:root{
+  --g950:#03211c; --g900:#003a32; --g800:#00463c; --g700:#0c594d; --g600:#1e6e61;
+  --card-dark:#0b1b17; --lime:#d4f57a; --lime-2:#e6fbb0; --coral:#f27c63; --coral-d:#d9583b;
+  --paper:#ffffff; --warm:#f5f6f2; --line:#e1e6e0; --ink:#0d1d19; --ink-2:#4b5e58;
+  --on-dark:#f4f7f5; --on-dark-2:#a9c2b9; --on-dark-line:rgba(255,255,255,.12);
+  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+  --max:1120px; --r-sm:10px; --r:16px; --r-lg:24px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--g900);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;scroll-behavior:smooth;scroll-padding-top:84px}
+body{background:var(--paper);font-size:clamp(1rem,.96rem + .2vw,1.1rem);line-height:1.55;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+img,svg{display:block}
+:focus-visible{outline:2px solid var(--lime);outline-offset:3px;border-radius:6px}
+.light :focus-visible,.warm :focus-visible{outline-color:var(--g800)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--lime);color:var(--ink);padding:.6rem 1rem;border-radius:10px;font-weight:700}
+.skip:focus{top:12px}
+.wrap{width:100%;max-width:var(--max);margin-inline:auto;padding-inline:clamp(1.15rem,4vw,2.5rem)}
+section{position:relative}
+.screen{padding-block:clamp(4.5rem,10vw,7.5rem);overflow:clip}
+.dark{background:var(--g800);color:var(--on-dark)}
+.deep{background:var(--g950);color:var(--on-dark)}
+.light{background:var(--paper)}
+.warm{background:var(--warm)}
+.eyebrow{display:inline-flex;align-items:center;gap:.55rem;font-family:var(--mono);font-size:.74rem;font-weight:600;letter-spacing:.11em;text-transform:uppercase;margin-bottom:1rem}
+.eyebrow::before{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;opacity:.55}
+.dark .eyebrow,.deep .eyebrow{color:var(--on-dark-2)}
+.light .eyebrow,.warm .eyebrow{color:var(--ink-2)}
+h1,h2,h3{font-weight:800;letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(2.6rem,1.4rem + 5.2vw,5rem);letter-spacing:-.045em}
+h2{font-size:clamp(2rem,1.3rem + 2.8vw,3.15rem)}
+h3{font-size:1.3rem;letter-spacing:-.02em}
+.lead{font-size:clamp(1.05rem,1rem + .35vw,1.25rem);line-height:1.5;max-width:52ch;margin-top:1.1rem;text-wrap:pretty}
+.dark .lead,.deep .lead{color:var(--on-dark-2)}
+.light .lead,.warm .lead{color:var(--ink-2)}
+.hl{color:var(--lime)}
+.center{text-align:center;display:flex;flex-direction:column;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:48px;padding:.75rem 1.35rem;border-radius:999px;font-weight:750;font-size:1rem;letter-spacing:-.01em;transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .18s ease;white-space:nowrap;position:relative;overflow:hidden}
 .btn svg{width:18px;height:18px;flex:none}
-.b1{background:var(--lime);color:#0f2a24}
-.b2{border:1.5px solid #4f8a7c;color:#e6f5c8;background:transparent}
-.card{background:var(--g3);border-radius:20px;padding:clamp(16px,2.4vw,24px);transform:rotate(1.2deg);box-shadow:0 30px 60px rgba(0,0,0,.25);margin:0;text-decoration:none;display:block;color:inherit}
-.tg{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:#ffd1c6;color:#5c1a0b}
-.card .n{font:800 52px/1 "Inter Tight",sans-serif;color:var(--lime);margin-top:12px}
-.card .t{color:#fff;font:700 17px "Inter Tight",sans-serif;margin-top:4px}
-.card .go{margin-top:14px;font-size:14px;color:#cfe3d9}
-.sq{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin-top:16px}
-.sq i{aspect-ratio:1;border-radius:6px;border:2px solid #2f7a6b}
-.sq i.f{background:linear-gradient(145deg,#e2fb93,#c3ea5c);border-color:transparent;box-shadow:inset 0 -3px 0 #a9d244}
-@media(prefers-reduced-motion:no-preference){.sq i.f{animation:pop .4s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(var(--d)*40ms + 200ms)}}
-@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
-.sec{border-top:1px solid var(--line)}
-.sec h2{font-size:clamp(28px,3.6vw,44px)}
-.sub{color:var(--mute);margin:10px 0 0;max-width:60ch;font-size:17px}
-/* start */
-.start{background:var(--soft)}
-.ways{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-top:28px;align-items:stretch}
-.way{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;gap:14px;align-content:start}
-.way.main{border:2px solid var(--you)}
-.way .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.way .ic{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center}
-.way .ic svg{width:22px;height:22px;fill:none;stroke:var(--you);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.badge{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--you);color:var(--bg)}
-.way h3{font-size:22px}
-.way p{margin:0;color:var(--mute);font-size:15px}
-.cmd{background:var(--g3);color:#e6f5c8;border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
-.os{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;width:max-content}
-.os button{font:600 13px Inter,sans-serif;border:0;border-radius:8px;padding:6px 12px;background:transparent;color:var(--mute);cursor:pointer}
-.os button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px #0002}
-.primary{background:var(--you);color:var(--bg)}
-.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-.steps{margin:0;padding-left:20px;color:var(--mute);font-size:14.5px;display:grid;gap:4px}
-.steps b{color:var(--ink)}
-.done{font-size:13.5px;font-weight:600;color:var(--you);min-height:1.2em;margin:0}
-.why{margin-top:18px;font-size:14px;color:var(--mute);max-width:80ch}
-/* flow */
-.flow{display:grid;grid-template-columns:minmax(0,2.1fr) 56px minmax(0,1fr);gap:0;align-items:stretch;margin-top:26px}
-.pc{border:2px dashed var(--you);border-radius:20px;padding:30px 18px 18px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);align-items:center}
-.pc>.lb,.out>.lb{position:absolute;top:-12px;left:18px;background:var(--bg);padding:0 8px;font-size:13px;font-weight:700}
-.pc>.lb{color:var(--you)}.out>.lb{color:var(--mute)}
-.node{display:grid;justify-items:center;gap:8px;text-align:center}
-.node .ic{width:64px;height:64px;border-radius:18px;background:var(--soft);display:grid;place-items:center}
-.node svg{width:30px;height:30px;fill:none;stroke:var(--you);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.node b{font:700 17px "Inter Tight",sans-serif}
-.node span{font-size:13px;color:var(--mute)}
-.arr{display:grid;place-items:center;color:var(--mute);font-size:22px}
-.out{border:1px solid var(--line);border-radius:20px;padding:30px 18px 18px;position:relative;display:grid;place-items:center}
-.lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--you);background:var(--youSoft);border-radius:999px;padding:2px 10px}
-/* habits */
-.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
-.gp{border-radius:18px;padding:18px;background:var(--soft)}
-.gp h3{font-size:13px;font-family:Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:700}
-.gp ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
-.gp li{display:flex;gap:10px;align-items:center;font-weight:600}
-.gp li::before{content:"";flex:none;width:16px;height:16px;border-radius:5px;background:var(--you)}
-.ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:18px;align-items:end}
-.ladder div{border-radius:10px 10px 0 0;background:var(--youSoft);padding:10px;font-size:12.5px;color:var(--mute)}
-.ladder div:nth-child(1){min-height:70px}.ladder div:nth-child(2){min-height:95px}.ladder div:nth-child(3){min-height:120px}.ladder div:nth-child(4){min-height:145px}.ladder div:nth-child(5){min-height:170px}
-.ladder b{display:block;color:var(--ink);font:700 14px "Inter Tight",sans-serif;margin-bottom:4px}
-.src{margin-top:14px;font-size:13px;color:var(--mute)}
-/* gets */
-.gets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:24px}
-.get{display:grid;gap:8px;align-content:start;border-top:3px solid var(--you);padding-top:14px}
-.get .ic{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center}
-.get svg{width:24px;height:24px;fill:none;stroke:var(--you);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.get h3{font-size:18px}
-.get p{margin:0;color:var(--mute);font-size:14px}
-/* tools */
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-.tools span{font-weight:600;border:1px solid var(--line);border-radius:999px;padding:6px 14px}
-/* privacy */
-.priv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);margin-top:24px}
-.priv h3{font-size:12.5px;font-family:Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:10px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips span{font-size:14px;border-radius:999px;padding:5px 12px;background:var(--youSoft);font-weight:600}
-.chips.no span{background:var(--soft);color:var(--mute);text-decoration:line-through;font-weight:500}
-.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:24px}
-.rules div{background:var(--soft);border-radius:14px;padding:14px}
-.rules b{display:block;font:800 24px "Inter Tight",sans-serif;color:var(--you)}
-.rules span{font-size:13px;color:var(--mute)}
-details{border-top:1px solid var(--line);padding:12px 0;margin-top:20px}
-summary{cursor:pointer;font-weight:600;font-size:15px}
-details li{color:var(--mute);font-size:14.5px;margin:4px 0}
-pre{margin:10px 0 0;overflow-x:auto;background:var(--soft);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace}
-.final{background:var(--g);color:#eef6ef}
-.final h2{color:#fff}
-.final p{color:#cfe3d9}
-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--mute);font-size:13px}
-:where(a,button,summary):focus-visible{outline:2px solid var(--lime);outline-offset:3px}
-@media(max-width:960px){.ways{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:900px){.hgrid,.priv{grid-template-columns:minmax(0,1fr)}.groups{grid-template-columns:minmax(0,1fr)}.gets,.rules{grid-template-columns:repeat(2,minmax(0,1fr))}.card{transform:none}.flow{grid-template-columns:minmax(0,1fr)}.flow>.arr{transform:rotate(90deg);height:44px}.ladder{grid-template-columns:minmax(0,1fr)}.ladder div{min-height:0!important;border-radius:10px}}
-@media(max-width:560px){nav span a:nth-child(n+2){display:none}.pc{grid-template-columns:minmax(0,1fr)}.pc .arr{transform:rotate(90deg);height:36px}}
+.btn-lime{background:var(--lime);color:#10231d;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 28px -10px rgba(212,245,122,.75)}
+.btn-lime::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 66%);transform:translateX(-120%);transition:transform .7s var(--ease)}
+.btn-lime:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 16px 34px -12px rgba(212,245,122,.9)}
+.btn-lime:hover::after{transform:translateX(120%)}
+.btn-lime.is-done{background:#f4ffd6}
+.btn-ghost{border:1px solid var(--on-dark-line);color:var(--on-dark);background:rgba(255,255,255,.04)}
+.btn-ghost:hover{background:rgba(255,255,255,.09);border-color:rgba(212,245,122,.45)}
+.btn-ink{background:var(--g800);color:var(--on-dark)}
+.btn-ink:hover{background:var(--g700);transform:translateY(-1px)}
+.arrow-link{display:inline-flex;align-items:center;gap:.4rem;font-weight:700;border-bottom:1.5px solid currentColor;padding-bottom:1px}
+.arrow-link svg{width:16px;height:16px;transition:transform .18s var(--ease)}
+.arrow-link:hover svg{transform:translateX(3px)}
+
+/* Header */
+.top{position:sticky;top:0;z-index:50;background:rgba(0,58,50,.92);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--on-dark-line);color:var(--on-dark)}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:68px}
+.brand{display:inline-flex;align-items:center;gap:.6rem;font-weight:800;letter-spacing:-.02em;font-size:1.08rem}
+.brand-mark{width:28px;height:28px;flex:none}
+.nav{display:flex;align-items:center;gap:clamp(.4rem,2vw,1.5rem)}
+.nav a.nl{font-size:.93rem;color:var(--on-dark-2);padding:.4rem .3rem;transition:color .15s}
+.nav a.nl:hover{color:var(--on-dark)}
+.star{display:inline-flex;align-items:center;gap:.5rem;padding:.5rem .95rem;border-radius:999px;border:1px solid rgba(212,245,122,.42);background:rgba(255,255,255,.06);font-weight:700;font-size:.9rem;transition:background .18s,border-color .18s,transform .18s}
+.star:hover{background:rgba(212,245,122,.14);border-color:var(--lime);transform:translateY(-1px)}
+.star svg{width:17px;height:17px}
+.star .st{color:var(--lime);width:14px;height:14px}
+
+/* Hero */
+.hero{background:var(--g800);color:var(--on-dark);overflow:clip;padding-top:clamp(3.75rem,8vw,6.5rem);padding-bottom:clamp(3.5rem,7vw,5.5rem);isolation:isolate}
+.hero::before{content:"";position:absolute;inset:-20% -10% auto;height:120%;z-index:-2;
+  background:radial-gradient(48% 40% at 50% 6%,rgba(212,245,122,.20),transparent 70%),
+             radial-gradient(30% 34% at 14% 30%,rgba(157,212,193,.16),transparent 70%),
+             radial-gradient(30% 30% at 88% 38%,rgba(242,124,99,.12),transparent 72%);
+  animation:drift 18s ease-in-out infinite alternate}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:56px 56px;-webkit-mask-image:radial-gradient(70% 60% at 50% 25%,#000 20%,transparent 75%);mask-image:radial-gradient(70% 60% at 50% 25%,#000 20%,transparent 75%)}
+@keyframes drift{from{transform:translate3d(-2%,0,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+.trust{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 1.1rem;margin-top:1.5rem;color:var(--on-dark-2);font-size:.92rem}
+.trust span{display:inline-flex;align-items:center;gap:.4rem}
+.trust svg{width:16px;height:16px;color:var(--lime)}
+
+/* Run panel */
+.run{width:100%;max-width:720px;margin-top:2.25rem;text-align:left;border-radius:var(--r-lg);padding:1px;
+  background:linear-gradient(160deg,rgba(212,245,122,.55),rgba(255,255,255,.10) 32%,rgba(255,255,255,.06) 70%,rgba(242,124,99,.35));
+  box-shadow:0 40px 80px -30px rgba(0,10,8,.65),0 0 0 1px rgba(0,0,0,.08)}
+.run-in{background:linear-gradient(180deg,#0f211c,#0a1814);border-radius:calc(var(--r-lg) - 1px);padding:.5rem;position:relative;overflow:hidden}
+.run-in::before{content:"";position:absolute;left:10%;right:10%;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(212,245,122,.7),transparent)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:.35rem;padding:.25rem;background:rgba(255,255,255,.04);border-radius:14px}
+.tab{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;padding:.5rem .6rem;border-radius:11px;font-size:.92rem;font-weight:650;color:var(--on-dark-2);transition:background .18s,color .18s}
+.tab svg{width:17px;height:17px;flex:none}
+.tab:hover{color:var(--on-dark)}
+.tab[aria-selected="true"]{background:rgba(212,245,122,.12);color:var(--lime);box-shadow:inset 0 0 0 1px rgba(212,245,122,.28)}
+.panel{padding:1.15rem 1rem 1rem}
+.panel[hidden]{display:none}
+.panel-top{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.8rem}
+.panel-note{color:var(--on-dark-2);font-size:.9rem}
+.os{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--on-dark-line)}
+.os button{padding:.3rem .8rem;border-radius:999px;font-size:.8rem;font-weight:650;color:var(--on-dark-2);min-height:30px}
+.os button[aria-pressed="true"]{background:var(--on-dark);color:var(--ink)}
+.code{display:block;font-family:var(--mono);font-size:.84rem;line-height:1.7;color:#e8f2ee;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:.9rem 1rem;white-space:pre-wrap;word-break:break-all;max-height:9.5em;overflow:auto}
+.code .pr{color:var(--lime);user-select:none}
+.code.prose{font-family:var(--sans);font-size:.95rem;word-break:normal}
+.panel-act{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1rem}
+.hint{font-size:.9rem;color:var(--on-dark-2);min-height:1.4em}
+.hint strong{color:var(--on-dark)}
+.hint.ok{color:var(--lime)}
+.browser-row{display:flex;gap:1rem;align-items:flex-start}
+.browser-row p{color:#dbe7e2;font-size:.98rem}
+.browser-ic{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;background:rgba(212,245,122,.12);color:var(--lime)}
+.browser-ic svg{width:22px;height:22px}
+.alt-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem 1.4rem;margin-top:1.4rem;font-size:.95rem;color:var(--on-dark-2)}
+.alt-links a{display:inline-flex;align-items:center;gap:.35rem;border-bottom:1px solid rgba(169,194,185,.45);padding-bottom:1px;transition:color .15s,border-color .15s}
+.alt-links a:hover{color:var(--on-dark);border-color:var(--lime)}
+.alt-links svg{width:15px;height:15px}
+
+/* Tools strip */
+.tools{margin-top:clamp(2.5rem,5vw,3.5rem);width:100%;max-width:1040px}
+.tools-label{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--on-dark-2)}
+.tool-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem;margin-top:.9rem}
+.tool{display:inline-flex;align-items:center;gap:.5rem;padding:.5rem .9rem;border-radius:999px;border:1px solid var(--on-dark-line);background:rgba(255,255,255,.04);font-size:.9rem;font-weight:600;color:#e3ece8}
+.tool-marks{position:absolute;pointer-events:none}
+.tool-mark{width:16px;height:16px;flex:none}
+.tool-mark-blossom{width:23px;height:23px}
+
+/* Section heads */
+.head{max-width:760px}
+.head.center{margin-inline:auto}
+.split{display:grid;grid-template-columns:1fr 1.15fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
+
+/* Flow diagram */
+.flow{background:var(--warm);border:1px solid var(--line);border-radius:var(--r-lg);padding:clamp(1.25rem,3vw,2rem);position:relative}
+.flow-grid{display:grid;grid-template-columns:1.1fr auto 1fr auto 1fr;align-items:center;gap:.65rem}
+.srcs{display:flex;flex-direction:column;gap:.4rem}
+.src{display:flex;align-items:center;gap:.5rem;padding:.42rem .7rem;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:.83rem;font-weight:650;white-space:nowrap}
+.flow-arrow{color:var(--g600);position:relative;width:34px;height:2px;background:repeating-linear-gradient(90deg,var(--g600) 0 5px,transparent 5px 9px);background-size:18px 2px}
+.flow-arrow::after{content:"";position:absolute;right:-2px;top:-4px;border:5px solid transparent;border-left:7px solid var(--g600);border-right:0}
+@keyframes dash{to{background-position:18px 0}}
+.node{border-radius:14px;padding:1rem .9rem;text-align:center;background:#fff;border:1px solid var(--line);box-shadow:0 10px 30px -18px rgba(0,40,30,.35)}
+.node b{display:block;font-family:var(--mono);font-size:.86rem}
+.node span{display:block;font-size:.78rem;color:var(--ink-2);margin-top:.25rem;line-height:1.35}
+.node.engine{background:var(--g800);color:var(--on-dark);border-color:var(--g800);box-shadow:0 18px 40px -16px rgba(0,70,60,.7)}
+.node.engine span{color:var(--on-dark-2)}
+.node.report b{color:var(--g800)}
+.local-pill{display:flex;justify-content:center;margin-top:1.25rem}
+.local-pill span{display:inline-flex;align-items:center;gap:.45rem;font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--g800);background:#fff;border:1px solid var(--line);border-radius:999px;padding:.45rem .85rem}
+.local-pill svg{width:14px;height:14px}
+.fence{position:absolute;inset:.6rem;border:1.5px dashed rgba(0,70,60,.22);border-radius:calc(var(--r-lg) - 8px);pointer-events:none}
+.fence-label{position:absolute;top:-.62rem;left:1.25rem;background:var(--warm);padding:0 .5rem;font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--g600);font-weight:700}
+
+/* Level staircase */
+.stairs-card{width:100%;max-width:860px;margin-top:clamp(2.25rem,5vw,3.25rem)}
+.stairs{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(.4rem,1.4vw,1rem);align-items:end;height:clamp(220px,30vw,300px);padding-top:2.75rem}
+.step{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.bar{position:relative;border-radius:12px 12px 6px 6px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.08);display:flex;align-items:flex-end;justify-content:center;padding-bottom:.7rem;font-weight:800;font-size:1.3rem;color:var(--on-dark-2);transform-origin:bottom;transition:transform 1s var(--ease)}
+.step:nth-child(1) .bar{height:22%}.step:nth-child(2) .bar{height:40%}.step:nth-child(3) .bar{height:58%}.step:nth-child(4) .bar{height:78%}.step:nth-child(5) .bar{height:100%}
+.step.you .bar{background:linear-gradient(180deg,var(--lime-2),var(--lime));color:#173026;border-color:transparent;box-shadow:0 0 0 1px rgba(212,245,122,.5),0 20px 50px -12px rgba(212,245,122,.55)}
+.step.next .bar{background:rgba(212,245,122,.05);border:1.5px dashed rgba(212,245,122,.55);color:var(--lime)}
+.step-name{text-align:center;margin-top:.7rem;font-size:.88rem;color:var(--on-dark-2);font-weight:600}
+.step.you .step-name{color:var(--on-dark);font-weight:800}
+.tag{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + .6rem);white-space:nowrap;font-size:.75rem;font-weight:800;padding:.3rem .65rem;border-radius:999px}
+.tag-you{background:var(--on-dark);color:var(--ink);box-shadow:0 6px 18px -6px rgba(0,0,0,.5)}
+.tag-you::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:var(--on-dark)}
+.tag-next{color:var(--lime);border:1px solid rgba(212,245,122,.5)}
+.anim .stairs:not(.in) .bar{transform:scaleY(.08)}
+.gaps{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:2.25rem;text-align:left}
+.gap{background:rgba(0,0,0,.18);border:1px solid var(--on-dark-line);border-radius:var(--r);padding:1.1rem 1.2rem}
+.gap-top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.gap-top b{font-size:1rem}
+.gap-top span{font-family:var(--mono);font-size:.85rem;color:var(--lime);white-space:nowrap}
+.meter{position:relative;height:10px;border-radius:99px;background:rgba(255,255,255,.08);margin:.9rem 0 .6rem;overflow:visible}
+.meter-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#a7cf4a,var(--lime));transition:width 1.2s var(--ease)}
+.meter-goal{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--coral);box-shadow:0 0 0 3px rgba(242,124,99,.2)}
+.anim .gaps:not(.in) .meter-fill{width:0!important}
+.gap p{font-size:.88rem;color:var(--on-dark-2)}
+.gap p strong{color:var(--on-dark)}
+.fine{margin-top:1.4rem;font-size:.85rem;color:var(--on-dark-2);max-width:60ch;margin-inline:auto}
+
+/* Understand */
+.show{display:grid;grid-template-columns:1.05fr 1fr;gap:1.25rem;margin-top:clamp(2.25rem,5vw,3.25rem)}
+.card{border-radius:var(--r-lg);padding:clamp(1.2rem,2.6vw,1.75rem);background:#fff;border:1px solid var(--line);box-shadow:0 24px 60px -36px rgba(0,40,30,.35)}
+.card.darkc{background:radial-gradient(120% 80% at 50% 0%,#14302a,var(--card-dark) 60%);color:var(--on-dark);border-color:#16302a}
+.kicker{font-family:var(--mono);font-size:.7rem;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:var(--ink-2)}
+.darkc .kicker{color:var(--on-dark-2)}
+.card h3{margin-top:.35rem}
+.petal-wrap{margin:.5rem auto 0;max-width:520px}
+.petal-svg{width:100%;height:auto;overflow:visible}
+.petal{cursor:pointer;outline:none;transition:opacity .25s}
+.petal .pf{transform-box:view-box;transform-origin:0 0;transition:transform .9s var(--ease),filter .2s}
+.anim .petal-svg:not(.in) .pf{transform:scale(.15)}
+.petal:hover .pf,.petal:focus-visible .pf,.petal.on .pf{filter:brightness(1.12) drop-shadow(0 0 8px rgba(212,245,122,.55))}
+.petal:focus-visible .trk{stroke:var(--lime);stroke-width:2}
+.petal-svg.dim .petal:not(.match) .pf{opacity:.16}
+.readout{margin-top:.75rem;min-height:3.2em;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);padding:.75rem .9rem;font-size:.9rem;color:#dbe7e2}
+.readout strong{color:var(--lime)}
+.legend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin-top:.8rem;font-size:.8rem;color:var(--on-dark-2)}
+.legend span{display:inline-flex;align-items:center;gap:.4rem}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.tm{position:relative;height:clamp(260px,30vw,320px);margin-top:1rem;border-radius:14px;overflow:hidden}
+.tile{position:absolute;border-radius:9px;padding:.55rem .6rem;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;border:2px solid #fff;transition:transform .2s var(--ease),filter .2s}
+.tile:hover{filter:brightness(1.05);z-index:2}
+.tile b{font-size:.8rem;line-height:1.15;font-weight:700}
+.tile span{font-size:1.35rem;font-weight:800;letter-spacing:-.02em;line-height:1}
+.tile.sm b{display:none}.tile.sm span{font-size:.95rem}
+.tile.xs span{font-size:.75rem}
+.tm-cap{margin-top:.9rem;font-size:.9rem;color:var(--ink-2)}
+.tm-cap strong{color:var(--ink)}
+.groups{margin-top:1.25rem;display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+.group{text-align:left;border-radius:var(--r);border:1px solid var(--line);background:#fff;padding:1rem 1.1rem}
+.group small{display:block;font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--g600);font-weight:700}
+.group b{display:block;margin-top:.3rem;font-size:1.02rem}
+.group ul{list-style:none;margin-top:.5rem;display:grid;gap:.2rem}
+.group li{font-size:.88rem;color:var(--ink-2);padding-left:.9rem;position:relative}
+.group li::before{content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--g600)}
+.ev{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-top:1.25rem}
+.ev-card{display:flex;gap:.9rem;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.05rem}
+.ring{width:66px;height:66px;flex:none}
+.ring .rv{transition:stroke-dashoffset 1.2s var(--ease)}
+.ev-card small{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--g600)}
+.ev-card.grow small{color:#a63c22}
+.ev-card b{display:block;font-size:.98rem;line-height:1.25;margin-top:.15rem}
+.ev-card p{font-size:.84rem;color:var(--ink-2);margin-top:.2rem}
+
+/* Act */
+.act-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(2rem,5vw,4rem);align-items:center}
+.kinds{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.6rem}
+.kind{display:inline-flex;align-items:center;gap:.45rem;padding:.42rem .8rem;border-radius:999px;border:1px solid var(--on-dark-line);font-size:.86rem;font-weight:650;color:#dfe9e5;background:rgba(255,255,255,.04)}
+.kind svg{width:15px;height:15px;color:var(--lime)}
+.pay{border-radius:var(--r-lg);padding:1px;background:linear-gradient(150deg,rgba(212,245,122,.7),rgba(255,255,255,.08) 40%,rgba(242,124,99,.35));box-shadow:0 40px 90px -40px rgba(0,0,0,.7)}
+.pay-in{border-radius:calc(var(--r-lg) - 1px);background:linear-gradient(180deg,#10241f,#0b1a16);padding:clamp(1.25rem,3vw,1.9rem)}
+.badge{display:inline-flex;align-items:center;gap:.45rem;background:var(--lime);color:#173026;font-weight:800;font-size:.78rem;letter-spacing:.02em;padding:.32rem .7rem;border-radius:999px}
+.badge svg{width:14px;height:14px}
+.pay h3{font-size:clamp(1.35rem,1.1rem + 1vw,1.75rem);margin-top:.9rem}
+.pay-why{color:var(--on-dark-2);margin-top:.5rem;font-size:.98rem}
+.pay-meta{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.pay-meta span{font-size:.8rem;font-weight:650;padding:.3rem .65rem;border-radius:8px;background:rgba(255,255,255,.06);color:#dbe7e2;border:1px solid rgba(255,255,255,.08)}
+.prompt{margin-top:1.1rem;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);padding:.9rem 1rem}
+.prompt small{display:block;font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--on-dark-2);font-weight:700;margin-bottom:.45rem}
+.prompt p{font-size:.92rem;line-height:1.55;color:#e8f2ee}
+.pay-act{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1.1rem}
+
+/* Privacy */
+.priv-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,5vw,4rem);align-items:start}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-top:1.75rem}
+.fact{border:1px solid var(--line);border-radius:var(--r);padding:1rem;background:var(--warm)}
+.fact b{display:block;font-size:1.65rem;letter-spacing:-.03em;color:var(--g800);line-height:1.1}
+.fact span{font-size:.84rem;color:var(--ink-2);display:block;margin-top:.25rem;line-height:1.35}
+.ledger{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:#fff;box-shadow:0 24px 60px -40px rgba(0,40,30,.4)}
+.ledger-row{padding:1.15rem 1.3rem;border-top:1px solid var(--line)}
+.ledger-row:first-child{border-top:0}
+.ledger-row h3{font-size:1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
+.ledger-row h3 svg{width:18px;height:18px;flex:none}
+.ledger-row p{font-size:.9rem;color:var(--ink-2);margin-top:.35rem}
+.chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.65rem}
+.chip{font-size:.8rem;font-weight:650;padding:.25rem .6rem;border-radius:7px;background:#eef3ea;color:var(--g800)}
+.chip.no{background:#fdeeea;color:#a63c22;text-decoration:line-through;text-decoration-thickness:1.5px}
+.soon{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:.15rem .45rem;border-radius:6px;background:#fff4d6;color:#7a5a00;margin-left:.25rem}
+
+/* Close */
+.close{background:var(--g950);color:var(--on-dark);isolation:isolate}
+.close::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(50% 60% at 50% 100%,rgba(212,245,122,.16),transparent 70%)}
+.close-cta{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center;margin-top:2rem}
+
+.score-note{margin:1.1rem auto 0;max-width:68ch;text-align:center;font-size:.88rem;color:var(--ink-2)}
+.run-close{margin-top:2rem}
+.small-print{display:block;margin-top:.3rem;font-size:.8rem;opacity:.8}
+.hlist{display:none;list-style:none;grid-template-columns:1fr 1fr;gap:.35rem .9rem;margin-top:.9rem}
+.hlist b{color:var(--lime);font-weight:800;white-space:nowrap}
+.hlist li.no b{color:#93aba2;font-weight:600}
+html:not(.js) .tabs,html:not(.js) .os,html:not(.js) [data-copy-src],html:not(.js) .petal-wrap,html:not(.js) .tm,html:not(.js) .readout,html:not(.js) .legend{display:none}
+html:not(.js) .hlist{display:grid}
+.nojs-note{display:block;margin:.9rem 0 .5rem}
+.tm-list{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:.2rem 1.2rem;margin-top:.9rem}
+.tm-list li{display:flex;align-items:center;gap:.5rem;font-size:.85rem;color:var(--ink);padding:.28rem 0;border-bottom:1px solid var(--line)}
+.tm-list i{width:11px;height:11px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.tm-list b{margin-left:auto;font-variant-numeric:tabular-nums}
+.hlist .hr{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;text-align:left;font-size:.82rem;color:#dbe7e2;padding:.45rem .1rem;border-bottom:1px solid rgba(255,255,255,.08);border-left:3px solid transparent;padding-left:.55rem;min-height:44px}
+.hlist button.hr:hover span{color:#fff}
+.link-btn{font:inherit;color:inherit;border-bottom:1px solid rgba(169,194,185,.45);padding-bottom:1px}
+.link-btn:hover{color:var(--on-dark);border-color:var(--lime)}
+.close-hint{text-align:center;margin-top:.6rem}
+.gsel{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.9rem}
+.gsel button{font-size:.8rem;font-weight:650;padding:.4rem .75rem;min-height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.14);color:#cfe0d9;background:rgba(255,255,255,.03);transition:background .15s,color .15s,border-color .15s}
+.gsel button:hover:not(:disabled){border-color:rgba(212,245,122,.5);color:#fff}
+.gsel button[aria-pressed="true"]{background:var(--lime);color:#173026;border-color:var(--lime)}
+.gsel button:disabled{cursor:default}
+html:not(.js) .gsel{display:none}
+.hlist button[aria-pressed="true"]{background:rgba(212,245,122,.12)}
+.hlist button[aria-pressed="true"] span{color:#fff}
+.hlist.filtered li.match .hr{border-left-color:var(--lime)}
+.warm .darkc :focus-visible{outline-color:var(--lime)}
+.close-prompt[hidden]{display:none}
+.close-prompt{margin-top:.8rem;max-width:720px;text-align:left}
+/* Footer */
+.foot{background:var(--g950);color:var(--on-dark-2);border-top:1px solid var(--on-dark-line);font-size:.9rem}
+.foot-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding-block:1.6rem}
+.foot nav{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem}
+.foot a:hover{color:var(--on-dark)}
+
+/* Reveal */
+.anim [data-reveal]{opacity:0;transform:translateY(18px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+.anim [data-reveal].in{opacity:1;transform:none}
+
+@media (max-width:960px){
+  .split,.act-grid,.priv-grid,.show{grid-template-columns:1fr}
+  .ev{grid-template-columns:1fr}
+  .groups{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  .nav a.nl{display:none}
+  .gaps{grid-template-columns:1fr}
+  .facts{grid-template-columns:1fr 1fr 1fr}
+  .flow-grid{grid-template-columns:1fr;justify-items:center}
+  .srcs{flex-direction:row;flex-wrap:wrap;justify-content:center}
+  .flow-arrow{transform:rotate(90deg);margin:.6rem 0}
+  .node{width:100%;max-width:260px}
+  .tab span.long{display:none}
+  .step-name{font-size:.74rem}
+  .tag{font-size:.68rem}
+}
+@media (max-width:560px){
+  .petal-svg text{display:none}
+  .hlist{display:grid}
+  .tm{height:380px}
+  .tile b{font-size:.72rem}
+}
+@media (max-width:420px){
+  .tab svg{display:none}
+  .facts{grid-template-columns:1fr}
+  .star .label{display:none}
+  .tab{font-size:.84rem;gap:.3rem}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .anim [data-reveal]{opacity:1;transform:none}
+}
 </style>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<header class="band hero"><div class="wrap">
- <nav><b>AI Fluency</b><span><a href="#start">Get my report</a><a href="example/">Example</a><a href="#privacy">Privacy</a><a href="https://github.com/Feloguarin/ai-fluency">GitHub</a></span></nav>
- <div class="hgrid">
-  <div>
-   <h1>See how you work <em>with AI.</em></h1>
-   <p class="lede">A free report from the AI logs already on your computer. Your level, your 8 habits, and the one change that helps most.</p>
-   <div class="tags"><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Private</span><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Runs on your computer</span><span><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg>Open source</span></div>
-   <div class="ctas"><a class="btn b1" href="#start">Get my report</a><a class="btn b2" href="example/">See an example</a></div>
-  </div>
-  <a class="card" href="example/" aria-label="Example report with made-up data: 22 of 58 coding tasks ended with a check">
-   <span class="tg">Example · made-up data</span>
-   <div class="n">22 of 58</div>
-   <div class="t">coding tasks ended with a check</div>
-   <div class="sq" id="sq"></div>
-   <div class="go">Open the example report →</div>
-  </a>
- </div>
-</div></header>
+<a class="skip" href="#main">Skip to content</a>
+<!-- Brand marks from the Anthropic press kit, OpenAI design guidelines, Cursor brand guidelines,
+     Google Antigravity press kit and Vercel brand guidelines. -->
+<svg class="tool-marks" width="0" height="0" aria-hidden="true">
+  <symbol id="mark-anthropic-dark" viewBox="0 0 92 64" fill="none">
+    <path d="M66.4915 0H52.5029L78.0115 64H92.0001L66.4915 0Z" fill="#141413" />
+    <path d="M26.08 0L0.571472 64H14.8343L20.0512 50.56H46.7374L51.9543 64H66.2172L40.7086 0H26.08ZM24.6647 38.6743L33.3943 16.1829L42.1239 38.6743H24.6647Z" fill="#141413" />
+  </symbol>
+  <symbol id="mark-anthropic-light" viewBox="0 0 92 64" fill="none">
+    <path d="M65.92 0H51.9314L77.44 64H91.4286L65.92 0Z" fill="#FAF9F5" />
+    <path d="M25.5086 0L0 64H14.2629L19.4798 50.56H46.166L51.3829 64H65.6457L40.1371 0H25.5086ZM24.0933 38.6743L32.8229 16.1829L41.5525 38.6743H24.0933Z" fill="#FAF9F5" />
+  </symbol>
+  <symbol id="mark-openai-black" viewBox="0 0 716 716" fill="none">
+    <path d="M508.749 317.399C516.777 287.314 508.991 253.884 485.389 230.282C461.788 206.681 428.36 198.895 398.273 206.923C376.231 184.928 343.39 174.956 311.148 183.596C278.906 192.234 255.45 217.292 247.36 247.361C217.291 255.451 192.233 278.91 183.595 311.149C174.957 343.391 184.927 376.232 206.924 398.274C198.896 428.359 206.683 461.789 230.284 485.391C253.885 508.992 287.313 516.779 317.401 508.75C339.442 530.745 372.286 540.717 404.525 532.079C436.767 523.441 460.223 498.384 468.313 468.315C498.383 460.224 523.44 436.766 532.078 404.526C540.716 372.285 530.747 339.443 508.749 317.402V317.399ZM470.899 244.776C486.892 260.77 493.488 282.601 490.687 303.412L415.577 260.046C412.411 258.218 408.509 258.218 405.345 260.046L317.401 310.82V277.526C317.401 275.191 318.652 273.005 320.676 271.837L387.644 233.174C414.178 218.353 448.346 222.223 470.901 244.776H470.899ZM357.837 311.144L398.275 334.491V381.185L357.837 404.532L317.398 381.185V334.491L357.837 311.144ZM264.776 269.693C265.207 239.305 285.644 211.649 316.453 203.393C338.3 197.54 360.505 202.744 377.127 215.573L302.014 258.937C298.848 260.764 296.898 264.144 296.898 267.798V369.346L268.065 352.699C266.043 351.531 264.776 349.353 264.776 347.017V269.691V269.693ZM203.391 316.454C209.244 294.608 224.854 277.978 244.276 269.999V356.73C244.276 360.384 246.226 363.763 249.392 365.591L337.337 416.365L308.503 433.013C306.481 434.181 303.961 434.188 301.939 433.02L234.971 394.357C208.868 378.789 195.138 347.261 203.391 316.454ZM244.775 470.9C228.781 454.906 222.186 433.075 224.986 412.264L300.096 455.63C303.263 457.457 307.164 457.457 310.328 455.63L398.273 404.856V438.149C398.273 440.485 397.022 442.671 394.997 443.839L328.029 482.502C301.495 497.322 267.327 493.452 244.772 470.9H244.775ZM450.897 445.982C450.466 476.371 430.029 504.027 399.22 512.283C377.373 518.136 355.168 512.932 338.547 500.102L413.659 456.738C416.826 454.911 418.775 451.532 418.775 447.877V346.329L447.609 362.977C449.631 364.145 450.897 366.323 450.897 368.659V445.985V445.982ZM512.282 399.221C506.429 421.068 490.819 437.697 471.397 445.676V358.946C471.397 355.292 469.448 351.912 466.281 350.085L378.336 299.311L407.17 282.663C409.192 281.495 411.712 281.487 413.734 282.655L480.702 321.318C506.805 336.887 520.536 368.415 512.282 399.221Z" fill="black" />
+  </symbol>
+  <symbol id="mark-openai-white" viewBox="0 0 716 716" fill="none">
+    <path d="M508.749 317.399C516.777 287.314 508.991 253.884 485.389 230.282C461.788 206.681 428.36 198.895 398.273 206.923C376.231 184.928 343.39 174.956 311.148 183.596C278.906 192.234 255.45 217.292 247.36 247.361C217.291 255.451 192.233 278.91 183.595 311.149C174.957 343.391 184.927 376.232 206.924 398.274C198.896 428.359 206.683 461.789 230.284 485.391C253.885 508.992 287.313 516.779 317.401 508.75C339.442 530.745 372.286 540.717 404.525 532.079C436.767 523.441 460.223 498.384 468.313 468.315C498.383 460.224 523.44 436.766 532.078 404.526C540.716 372.285 530.747 339.443 508.749 317.402V317.399ZM470.899 244.776C486.892 260.77 493.488 282.601 490.687 303.412L415.577 260.046C412.411 258.218 408.509 258.218 405.345 260.046L317.401 310.82V277.526C317.401 275.191 318.652 273.005 320.676 271.837L387.644 233.174C414.178 218.353 448.346 222.223 470.901 244.776H470.899ZM357.837 311.144L398.275 334.491V381.185L357.837 404.532L317.398 381.185V334.491L357.837 311.144ZM264.776 269.693C265.207 239.305 285.644 211.649 316.453 203.393C338.3 197.54 360.505 202.744 377.127 215.573L302.014 258.937C298.848 260.764 296.898 264.144 296.898 267.798V369.346L268.065 352.699C266.043 351.531 264.776 349.353 264.776 347.017V269.691V269.693ZM203.391 316.454C209.244 294.608 224.854 277.978 244.276 269.999V356.73C244.276 360.384 246.226 363.763 249.392 365.591L337.337 416.365L308.503 433.013C306.481 434.181 303.961 434.188 301.939 433.02L234.971 394.357C208.868 378.789 195.138 347.261 203.391 316.454ZM244.775 470.9C228.781 454.906 222.186 433.075 224.986 412.264L300.096 455.63C303.263 457.457 307.164 457.457 310.328 455.63L398.273 404.856V438.149C398.273 440.485 397.022 442.671 394.997 443.839L328.029 482.502C301.495 497.322 267.327 493.452 244.772 470.9H244.775ZM450.897 445.982C450.466 476.371 430.029 504.027 399.22 512.283C377.373 518.136 355.168 512.932 338.547 500.102L413.659 456.738C416.826 454.911 418.775 451.532 418.775 447.877V346.329L447.609 362.977C449.631 364.145 450.897 366.323 450.897 368.659V445.985V445.982ZM512.282 399.221C506.429 421.068 490.819 437.697 471.397 445.676V358.946C471.397 355.292 469.448 351.912 466.281 350.085L378.336 299.311L407.17 282.663C409.192 281.495 411.712 281.487 413.734 282.655L480.702 321.318C506.805 336.887 520.536 368.415 512.282 399.221Z" fill="white" />
+  </symbol>
+  <symbol id="mark-cursor-on-dark" viewBox="0 0 466.73 532.09">
+    <path d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z" fill="#edecec" />
+  </symbol>
+  <symbol id="mark-cursor-on-light" viewBox="0 0 466.73 532.09">
+    <path d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z" fill="#26251e" />
+  </symbol>
+  <symbol id="mark-antigravity" viewBox="0 0 180 180" fill="none">
+    <path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" fill="#3186FF" />
+    <mask id="mask0_6001_409" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="22" y="28" width="136" height="125">
+      <path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" fill="white" />
+    </mask>
+    <g mask="url(#mask0_6001_409)">
+      <g filter="url(#filter0_f_6001_409)">
+        <ellipse cx="36.6225" cy="43.0872" rx="36.6225" ry="43.0872" transform="matrix(-0.112784 0.99362 -0.99362 -0.112781 106.557 -26.4847)" fill="#FFE432" />
+      </g>
+      <g filter="url(#filter1_f_6001_409)">
+        <ellipse cx="155.163" cy="54.9292" rx="47.4118" ry="48.4541" transform="rotate(76.9243 155.163 54.9292)" fill="#FC413D" />
+      </g>
+      <g filter="url(#filter2_f_6001_409)">
+        <ellipse cx="14.6006" cy="65.4425" rx="49.5515" ry="64.192" transform="rotate(74.1257 14.6006 65.4425)" fill="#00B95C" />
+      </g>
+      <g filter="url(#filter3_f_6001_409)">
+        <ellipse cx="14.6006" cy="65.4425" rx="49.5515" ry="64.192" transform="rotate(74.1257 14.6006 65.4425)" fill="#00B95C" />
+      </g>
+      <g filter="url(#filter4_f_6001_409)">
+        <ellipse cx="18.1226" cy="67.414" rx="48.5679" ry="53.4688" transform="rotate(45.6065 18.1226 67.414)" fill="#00B95C" />
+      </g>
+      <g filter="url(#filter5_f_6001_409)">
+        <ellipse cx="121.837" cy="166.945" rx="46.6356" ry="44.9084" transform="rotate(76.9243 121.837 166.945)" fill="#3186FF" />
+      </g>
+      <g filter="url(#filter6_f_6001_409)">
+        <ellipse cx="53.9456" cy="56.8997" rx="53.9456" ry="56.8997" transform="matrix(-0.409539 0.912293 -0.912294 -0.409537 162.811 -25.895)" fill="#FBBC04" />
+      </g>
+      <g filter="url(#filter7_f_6001_409)">
+        <path d="M4.21557 239.063C-25.3231 227.467 25.1577 132.061 37.7105 100.085C50.2634 68.1097 84.3853 51.5888 113.924 63.1848C143.463 74.7809 178.474 138.65 165.921 170.626C153.368 202.601 33.7543 250.659 4.21557 239.063Z" fill="#3186FF" />
+      </g>
+      <g filter="url(#filter8_f_6001_409)">
+        <path d="M183.197 120.315C175.289 129.545 154.652 124.839 137.102 109.803C119.553 94.7668 111.738 75.0955 119.646 65.8656C127.554 56.6357 148.191 61.3423 165.74 76.3782C183.289 91.414 191.105 111.085 183.197 120.315Z" fill="#749BFF" />
+      </g>
+      <g filter="url(#filter9_f_6001_409)">
+        <ellipse cx="148.928" cy="36.7252" rx="71.1018" ry="44.199" transform="rotate(34.0763 148.928 36.7252)" fill="#FC413D" />
+      </g>
+      <g filter="url(#filter10_f_6001_409)">
+        <ellipse cx="37.848" cy="46.0346" rx="38.1008" ry="22.1575" transform="rotate(112.516 37.848 46.0346)" fill="#FFEE48" />
+      </g>
+    </g>
+    <defs>
+      <filter id="filter0_f_6001_409" x="4.09591" y="-44.1761" width="111.037" height="98.4416" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="6.25234" />
+      </filter>
+      <filter id="filter1_f_6001_409" x="46.2974" y="-53.0009" width="217.731" height="215.86" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="30.2268" />
+      </filter>
+      <filter id="filter2_f_6001_409" x="-100.018" y="-36.7558" width="229.238" height="204.397" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="25.6957" />
+      </filter>
+      <filter id="filter3_f_6001_409" x="-100.018" y="-36.7558" width="229.238" height="204.397" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="25.6957" />
+      </filter>
+      <filter id="filter4_f_6001_409" x="-84.3985" y="-35.003" width="205.042" height="204.834" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="25.6957" />
+      </filter>
+      <filter id="filter5_f_6001_409" x="27.9915" y="71.5493" width="187.691" height="190.791" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="24.4184" />
+      </filter>
+      <filter id="filter6_f_6001_409" x="-11.8808" y="-98.7085" width="201.38" height="197.45" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="22.1301" />
+      </filter>
+      <filter id="filter7_f_6001_409" x="-44.4432" y="19.9522" width="252.513" height="260.404" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="19.7631" />
+      </filter>
+      <filter id="filter8_f_6001_409" x="81.1915" y="25.7722" width="140.46" height="134.637" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="17.6843" />
+      </filter>
+      <filter id="filter9_f_6001_409" x="55.1499" y="-47.2531" width="187.555" height="167.957" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="14.9365" />
+      </filter>
+      <filter id="filter10_f_6001_409" x="-24.2633" y="-27.1515" width="124.223" height="146.372" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="18.4865" />
+      </filter>
+    </defs>
+  </symbol>
+  <symbol id="mark-vercel-white" viewBox="0 0 1155 1000" fill="none">
+    <path d="M577.344 0L1154.69 1000H0L577.344 0Z" fill="white" />
+  </symbol>
+  <symbol id="mark-vercel-black" viewBox="0 0 1155 1000" fill="none">
+    <path d="M577.344 0L1154.69 1000H0L577.344 0Z" fill="black" />
+  </symbol>
+</svg>
 
-<section class="band sec start" id="start"><div class="wrap">
- <h2>Get your report in about a minute.</h2>
- <p class="sub">Pick one way. All three make the same report, and none of them upload your logs.</p>
- <div class="ways">
-  <div class="way main">
-   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></div><span class="badge">Easiest</span></div>
-   <h3>Paste one line in your terminal</h3>
-   <p>It finds the logs of every AI tool you use by itself, builds your report and opens it.</p>
-   <div class="os" role="group" aria-label="Your computer"><button type="button" data-os="mac" aria-pressed="true">Mac or Linux</button><button type="button" data-os="win" aria-pressed="false">Windows</button></div>
-   <div class="cmd" id="cmd"></div>
-   <button class="btn primary" type="button" id="copyCmd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy the command</button>
-   <ol class="steps" id="howTo"></ol>
-   <p class="done" id="cmdDone" aria-live="polite"></p>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#top" aria-label="AI Fluency, back to top">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0b1b17"/><rect x="7" y="19" width="4" height="6" rx="1" fill="#d4f57a" opacity=".45"/><rect x="14" y="14" width="4" height="11" rx="1" fill="#d4f57a" opacity=".7"/><rect x="21" y="8" width="4" height="17" rx="1" fill="#d4f57a"/></svg>
+      AI Fluency
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a class="nl" href="#how">How it works</a>
+      <a class="nl" href="example/">Example report</a>
+      <a class="nl" href="#privacy">Privacy</a>
+      <a class="star" href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener" aria-label="Star AI Fluency on GitHub (opens in a new tab)">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12.02c0 4.42 2.87 8.17 6.84 9.5.5.09.68-.22.68-.48l-.01-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.56 9.56 0 0 1 12 6.84c.85 0 1.71.12 2.5.34 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.86l-.01 2.75c0 .27.18.58.69.48A10.02 10.02 0 0 0 22 12.02C22 6.48 17.52 2 12 2z"/></svg>
+        <span class="label">Star on GitHub</span>
+        <svg class="st" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.45l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95z"/></svg>
+      </a>
+    </nav>
   </div>
-  <div class="way">
-   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 10h8"/></svg></div></div>
-   <h3>Ask your AI to do it</h3>
-   <p>Paste this into Claude Code, Codex, Cursor or any AI that can run commands. It runs the line for you.</p>
-   <button class="btn primary" type="button" id="copyAsk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy for my AI</button>
-   <p class="done" id="askDone" aria-live="polite"></p>
-   <p style="font-size:14px">In Claude Code you can also install it for good: <code>/ai-fluency</code> then writes your set-up changes for you. <a href="https://github.com/Feloguarin/ai-fluency#get-your-report">How</a></p>
+</header>
+
+<main id="main">
+<span id="top"></span>
+
+<!-- 1. HERO -->
+<section class="hero" aria-labelledby="hero-h">
+  <div class="wrap center">
+    <span class="eyebrow" data-copy="hero.eyebrow">Free, private, open source</span>
+    <h1 id="hero-h" data-copy="hero.h1">You use AI every day.<br><span class="hl">How well?</span></h1>
+    <p class="lead" data-copy="hero.lead">See how you work with AI. Get a private report from the AI history already on your computer: your level, 8 habits, and what to do next.</p>
+
+    <div class="run" id="start">
+      <div class="run-in">
+        <div class="tabs" role="tablist" aria-label="Ways to get your report">
+          <button class="tab" role="tab" id="tab-term" aria-controls="p-term" aria-selected="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span>Terminal</span>
+          </button>
+          <button class="tab" role="tab" id="tab-ai" aria-controls="p-ai" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Ask your AI</span>
+          </button>
+          <button class="tab" role="tab" id="tab-web" aria-controls="p-web" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+            <span>Browser</span>
+          </button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-term" aria-labelledby="tab-term">
+          <div class="panel-top">
+            <span class="panel-note" data-copy="run.term.note">One line finds your AI history by itself. Needs Python 3.8 or later.</span>
+            <div class="os" role="group" aria-label="Your computer">
+              <button type="button" data-os="unix" aria-pressed="true">Mac or Linux</button>
+              <button type="button" data-os="win" aria-pressed="false">Windows</button>
+            </div>
+          </div>
+          <code class="code" data-cmd><span class="pr" aria-hidden="true">$ </span>curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html</code>
+          <noscript><p class="panel-note nojs-note">On Windows, paste this into PowerShell:</p><code class="code">curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; if ($LASTEXITCODE -eq 0) { python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html }</code></noscript>
+          <div class="panel-act">
+            <button type="button" class="btn btn-lime" data-copy-src="cmd" data-label="Copy command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy command</span>
+            </button>
+            <p class="hint" role="status" aria-live="polite" data-hint data-idle="Open Terminal, paste the command, and press Enter. About a minute." data-done="Command copied. Paste it into Terminal and press Enter.">Open Terminal, paste the command, and press Enter. About a minute.</p>
+          </div>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-ai" aria-labelledby="tab-ai">
+          <div class="panel-top">
+            <span class="panel-note" data-copy="run.ai.note">Paste this into an AI tool that can run commands on this computer, like Claude Code, Codex or Cursor.</span>
+          </div>
+          <code class="code prose" data-ai-prompt>Please make my AI Fluency report. Run this command in my terminal, wait until it finishes, then tell me the level it printed and open the report file it wrote:
+curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html</code>
+          <noscript><p class="panel-note nojs-note">On Windows:</p><code class="code prose">Please make my AI Fluency report. Run this command in my PowerShell, wait until it finishes, then tell me the level it printed and open the report file it wrote:
+curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o $env:TEMP\insight.py; if ($LASTEXITCODE -eq 0) { python $env:TEMP\insight.py --source all -o $HOME\ai_fluency_report.html }</code></noscript>
+          <div class="panel-act">
+            <button type="button" class="btn btn-lime" data-copy-src="ai" data-label="Copy for my AI">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy for my AI</span>
+            </button>
+            <p class="hint" role="status" aria-live="polite" data-hint data-idle="" data-done="Prompt copied. Paste it into your AI tool."></p>
+          </div>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-web" aria-labelledby="tab-web">
+          <div class="browser-row">
+            <span class="browser-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+            <p data-copy="run.web.body">No terminal needed. You pick your AI log folders and the page builds the report inside the tab. Your logs stay in the tab.</p>
+          </div>
+          <div class="panel-act">
+            <a class="btn btn-lime" href="app/">
+              <span>Open the browser version</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+            <p class="hint">You pick the folders yourself, because web pages can't search your computer.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="alt-links">
+      <a href="example/">See an example report
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
+    </div>
+
+    <div class="trust" aria-label="Promises">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Runs on your computer</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Free, no account</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Open source (MIT)</span>
+    </div>
+
+    <div class="tools">
+      <span class="tools-label">Works with</span>
+      <div class="tool-row">
+        <span class="tool"><svg class="tool-mark" aria-hidden="true"><use href="#mark-anthropic-light"></use></svg>Claude Code</span>
+        <span class="tool"><svg class="tool-mark" aria-hidden="true"><use href="#mark-anthropic-light"></use></svg>Claude desktop (Cowork)</span>
+        <span class="tool"><svg class="tool-mark tool-mark-blossom" aria-hidden="true"><use href="#mark-openai-white"></use></svg>Codex (also in the ChatGPT desktop app)</span>
+        <span class="tool"><svg class="tool-mark" aria-hidden="true"><use href="#mark-cursor-on-dark"></use></svg>Cursor</span>
+        <span class="tool"><svg class="tool-mark" aria-hidden="true"><use href="#mark-antigravity"></use></svg>Google Antigravity</span>
+        <span class="tool"><svg class="tool-mark" aria-hidden="true"><use href="#mark-vercel-white"></use></svg>Vercel fx</span>
+      </div>
+    </div>
   </div>
-  <div class="way">
-   <div class="hd"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div></div>
-   <h3>No terminal? Use the browser</h3>
-   <p>Choose your AI log folders and the page builds the report inside the tab. You pick the folders yourself, because web pages aren't allowed to search your computer.</p>
-   <a class="btn ghost" href="app/">Open the browser version</a>
+</section>
+
+<!-- 2. HOW IT WORKS -->
+<section class="screen light" id="how" aria-labelledby="how-h">
+  <div class="wrap split">
+    <div class="head" data-reveal>
+      <span class="eyebrow">How it works</span>
+      <h2 id="how-h" data-copy="how.h2">Your AI history becomes one report.</h2>
+      <p class="lead" data-copy="how.lead">Your AI tools already save a history of your work. AI Fluency reads it on your computer and makes one private report. No setup, no account.</p>
+    </div>
+    <div class="flow" data-reveal role="img" aria-label="Diagram: your AI tools' history goes into insight.py on your computer, which writes report.html. Everything stays inside your computer.">
+      <div class="fence" aria-hidden="true"><span class="fence-label">Your computer</span></div>
+      <div class="flow-grid" aria-hidden="true">
+        <div class="srcs">
+          <span class="src"><svg class="tool-mark" aria-hidden="true"><use href="#mark-anthropic-dark"></use></svg>Claude Code</span>
+          <span class="src"><svg class="tool-mark" aria-hidden="true"><use href="#mark-anthropic-dark"></use></svg>Cowork</span>
+          <span class="src"><svg class="tool-mark tool-mark-blossom" aria-hidden="true"><use href="#mark-openai-black"></use></svg>Codex</span>
+          <span class="src"><svg class="tool-mark" aria-hidden="true"><use href="#mark-cursor-on-light"></use></svg>Cursor</span>
+          <span class="src"><svg class="tool-mark" aria-hidden="true"><use href="#mark-antigravity"></use></svg>Antigravity</span>
+          <span class="src"><svg class="tool-mark" aria-hidden="true"><use href="#mark-vercel-black"></use></svg>Vercel fx</span>
+        </div>
+        <span class="flow-arrow"></span>
+        <div class="node engine"><b>insight.py</b><span>reads your history</span></div>
+        <span class="flow-arrow"></span>
+        <div class="node report"><b>report.html</b><span>opens in your browser</span></div>
+      </div>
+      <div class="local-pill" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Nothing is uploaded</span></div>
+    </div>
   </div>
- </div>
- <p class="why">Why not one button that does everything? Browsers can't open your terminal or read your files on their own, for your safety. So the fastest safe way is: one click to copy, one paste.</p>
-</div></section>
+</section>
 
-<section class="band sec" id="how"><div class="wrap">
- <h2>Only you decide what leaves.</h2>
- <div class="flow">
-  <div class="pc"><span class="lb">Your computer</span>
-   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg></div><b>Your AI logs</b><span>6 tools</span></div>
-   <div class="arr">→</div>
-   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg></div><b>Your report</b><span>level · 8 habits · next steps</span></div>
+<!-- 3. SEE YOUR LEVEL -->
+<section class="screen dark" aria-labelledby="level-h">
+  <div class="wrap center">
+    <span class="eyebrow">What your report shows. Example, made-up data</span>
+    <h2 id="level-h" data-copy="level.h2">You're at <span class="hl">Level 2</span> of 5.</h2>
+    <p class="lead" data-copy="level.lead">Two strengths stand out: saying exactly what to fix, and planning before big changes. Two habits stand between you and Level 3.</p>
+
+    <div class="stairs-card">
+      <div class="stairs" data-grow role="img" aria-label="Five levels. The example is at Level 2, Developing. Level 3, Proficient, is next. Level 1 is Starting, 4 Advanced, 5 Expert.">
+        <div class="step"><div class="bar">1</div><div class="step-name">Starting</div></div>
+        <div class="step you"><div class="bar"><span class="tag tag-you">You</span>2</div><div class="step-name">Developing</div></div>
+        <div class="step next"><div class="bar"><span class="tag tag-next">Next</span>3</div><div class="step-name">Proficient</div></div>
+        <div class="step"><div class="bar">4</div><div class="step-name">Advanced</div></div>
+        <div class="step"><div class="bar">5</div><div class="step-name">Expert</div></div>
+      </div>
+
+      <div class="gaps" data-grow>
+        <div class="gap">
+          <div class="gap-top"><b>Check after the last change</b><span>38% / goal 55%</span></div>
+          <div class="meter" role="img" aria-label="38 percent now, Level 3 goal 55 percent"><div class="meter-fill" style="width:38%"></div><div class="meter-goal" style="left:55%"></div></div>
+          <p><strong>22 of 58</strong> coding tasks ended with a real check. Checking 10 more of those 58 would reach 55%.</p>
+        </div>
+        <div class="gap">
+          <div class="gap-top"><b>Say what you need</b><span>11% / goal 30%</span></div>
+          <div class="meter" role="img" aria-label="11 percent now, Level 3 goal 30 percent"><div class="meter-fill" style="width:11%"></div><div class="meter-goal" style="left:30%"></div></div>
+          <p><strong>25 of 228</strong> requests said the goal, the limits and what done looks like.</p>
+        </div>
+      </div>
+      <p class="fine" data-copy="level.fine">506 sessions across 5 tools. Levels are in beta.</p>
+    </div>
   </div>
-  <div class="arr">→</div>
-  <div class="out"><span class="lb">Optional</span>
-   <div class="node"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><b>Compare</b><span class="lock">only if you agree</span></div>
+</section>
+
+<!-- 4. UNDERSTAND -->
+<section class="screen warm" aria-labelledby="und-h">
+  <div class="wrap">
+    <div class="head center" data-reveal style="text-align:center">
+      <span class="eyebrow">Your 8 habits, example data</span>
+      <h2 id="und-h" data-copy="und.h2">See what to keep and what to practice.</h2>
+      <p class="lead" data-copy="und.lead" style="margin-inline:auto">The report counts how often you use each habit, across whole tasks. A habit counts toward your level once the report can judge at least 20 cases, and at least 8 in 10 of the cases it found.</p>
+    </div>
+
+    <div class="show">
+      <article class="card darkc" data-reveal aria-labelledby="petal-h">
+        <span class="kicker">All 8 habits</span>
+        <h3 id="petal-h">Longer petal, stronger habit.</h3>
+        <div class="gsel" role="group" aria-label="Show one group of habits">
+          <button type="button" data-group="" aria-pressed="true" disabled>All 8</button>
+          <button type="button" data-group="execute" aria-pressed="false" disabled>While you work</button>
+          <button type="button" data-group="carry" aria-pressed="false" disabled>Carry over</button>
+          <button type="button" data-group="share" aria-pressed="false" disabled>Handing off</button>
+        </div>
+        <div class="petal-wrap">
+          <svg class="petal-svg" id="petals" viewBox="-250 -200 500 400" data-grow role="group" aria-label="Flower chart of 8 habits. Use Tab to move between petals."></svg>
+        </div>
+        <ul class="hlist" id="hlist" aria-label="The 8 habits in the example"><li><div class="hr" data-h="0" data-g="execute"><span>Say what you need</span><b>11%</b></div></li><li><div class="hr" data-h="1" data-g="execute"><span>Plan before big changes</span><b>70%</b></div></li><li><div class="hr" data-h="2" data-g="execute"><span>Check after the last change</span><b>38%</b></div></li><li><div class="hr" data-h="3" data-g="execute"><span>Say exactly what to fix</span><b>81%</b></div></li><li class="no"><div class="hr" data-h="4" data-g="carry"><span>Turn repeat fixes into rules</span><b>0 of 1</b></div></li><li class="no"><div class="hr" data-h="5" data-g="carry"><span>Reuse saved steps</span><b>0 of 4</b></div></li><li class="no"><div class="hr" data-h="6" data-g="share"><span>Check work you hand off</span><b>9 of 18</b></div></li><li><div class="hr" data-h="7" data-g="share"><span>Check before you share it</span><b>58%</b></div></li></ul>
+        <p class="readout" id="readout" aria-live="polite">Pick a habit to see its count and any Level 3 goal.</p>
+        <div class="legend" aria-hidden="true">
+          <span><i class="sw" style="background:var(--lime)"></i>you</span>
+          <span><i class="sw" style="background:var(--coral);height:3px;width:14px;border-radius:2px"></i>Level 3 goal</span>
+          <span><i class="sw" style="border:1.5px dashed #8aa39a"></i>not enough examples yet</span>
+        </div>
+      </article>
+
+      <article class="card" data-reveal aria-labelledby="tm-h">
+        <span class="kicker">What you use AI for</span>
+        <h3 id="tm-h">Bigger box, more conversations.</h3>
+        <div class="tm" id="treemap" aria-hidden="true"></div>
+        <ol class="tm-list" aria-label="Conversations by use in the example">
+          <li><i style="background:#00463c"></i>Feature building<b>57</b></li>
+          <li><i style="background:#d4f57a"></i>Market research<b>33</b></li>
+          <li><i style="background:#efe0bb"></i>Learning<b>22</b></li>
+          <li><i style="background:#9dd4c1"></i>Interface design<b>19</b></li>
+          <li><i style="background:#00463c"></i>Bug fixing<b>14</b></li>
+          <li><i style="background:#9dd4c1"></i>Ideas<b>12</b></li>
+          <li><i style="background:#b6dafb"></i>Automation<b>9</b></li>
+          <li><i style="background:#e3e8e4"></i>Other uses<b>9</b></li>
+          <li><i style="background:#ffbfb0"></i>Marketing<b>5</b></li>
+        </ol>
+        <p class="tm-cap">Other uses adds up 4 smaller ones: meetings, code review, policy checks and feedback.</p>
+      </article>
+    </div>
+
+    <div class="groups" data-reveal>
+      <div class="group"><small>Group 1</small><b>While you work</b>
+        <ul><li>Say what you need</li><li>Plan before big changes</li><li>Check after the last change</li><li>Say exactly what to fix</li></ul></div>
+      <div class="group"><small>Group 2</small><b>Habits that carry over</b>
+        <ul><li>Turn repeat fixes into rules</li><li>Reuse saved steps</li></ul></div>
+      <div class="group"><small>Group 3</small><b>Handing off and sharing</b>
+        <ul><li>Check work you hand off</li><li>Check before you share it</li></ul></div>
+    </div>
+
+    <div class="ev" data-reveal>
+      <div class="ev-card">
+        <svg class="ring" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="27" fill="none" stroke="#e6ece8" stroke-width="7"/><circle class="rv" cx="34" cy="34" r="27" fill="none" stroke="#00463c" stroke-width="7" stroke-linecap="round" data-pct="81" stroke-dasharray="169.65" stroke-dashoffset="32.23" transform="rotate(-90 34 34)"/><text x="34" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="#00463c">81%</text></svg>
+        <div><small>Strength</small><b>Say exactly what to fix</b><p>39 of 48 fixes. Past the Level 3 mark of 60%.</p></div>
+      </div>
+      <div class="ev-card">
+        <svg class="ring" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="27" fill="none" stroke="#e6ece8" stroke-width="7"/><circle class="rv" cx="34" cy="34" r="27" fill="none" stroke="#00463c" stroke-width="7" stroke-linecap="round" data-pct="70" stroke-dasharray="169.65" stroke-dashoffset="50.89" transform="rotate(-90 34 34)"/><text x="34" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="#00463c">70%</text></svg>
+        <div><small>Strength</small><b>Plan before big changes</b><p>37 of 53 big changes started with a plan.</p></div>
+      </div>
+      <div class="ev-card grow">
+        <svg class="ring" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="27" fill="none" stroke="#f6e4de" stroke-width="7"/><circle class="rv" cx="34" cy="34" r="27" fill="none" stroke="#e86544" stroke-width="7" stroke-linecap="round" data-pct="38" stroke-dasharray="169.65" stroke-dashoffset="105.18" transform="rotate(-90 34 34)"/><text x="34" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="#0d1d19">38%</text></svg>
+        <div><small>Try next</small><b>Check after the last change</b><p>22 of 58 coding tasks ended with a check. Level 3 needs 55%.</p></div>
+      </div>
+    </div>
+    <p class="score-note">Tests, builds, running the app and browser checks count. Re-reading code doesn't. How much you use AI, your hours and your number of agents are never scored.</p>
   </div>
- </div>
- <div class="tools"><span>Claude Code</span><span>Claude desktop (Cowork)</span><span>Codex and the ChatGPT app</span><span>Cursor</span><span>Google Antigravity</span><span>Vercel fx</span></div>
-</div></section>
+</section>
 
-<section class="band sec" id="habits"><div class="wrap">
- <h2>8 habits that top AI builders share.</h2>
- <div class="groups">
-  <div class="gp"><h3>While you work</h3><ul><li>Say what you need</li><li>Plan before big changes</li><li>Check after the last change</li><li>Say exactly what to fix</li></ul></div>
-  <div class="gp"><h3>Habits that carry over</h3><ul><li>Turn repeat fixes into rules</li><li>Reuse saved steps</li></ul></div>
-  <div class="gp"><h3>Handing off and sharing</h3><ul><li>Check work you hand off</li><li>Check before you share it</li></ul></div>
- </div>
- <div class="ladder" aria-label="Levels">
-  <div><b>1 Starting</b>everyone starts here</div>
-  <div><b>2 Developing</b>any 2 habits at 25%+</div>
-  <div><b>3 Proficient</b>checks 55%+, clear asks 30%+, exact fixes 60%+</div>
-  <div><b>4 Advanced</b>+ checks 70%+, check before sharing 60%+, rules or saved steps</div>
-  <div><b>5 Expert</b>+ check hand-offs 60%+, rules and saved steps</div>
- </div>
- <p class="src">Built on Anthropic's 4D AI Fluency framework and on what Anthropic, OpenAI, Boris Cherny, Andrej Karpathy, Lauren Tan, Simon Willison and Mitchell Hashimoto say works. Never scored: how much you use AI, hours, or number of agents. Levels are new (beta).</p>
-</div></section>
+<!-- 5. ACT -->
+<section class="screen dark" aria-labelledby="act-h">
+  <div class="wrap act-grid">
+    <div data-reveal>
+      <span class="eyebrow">Do this next</span>
+      <h2 id="act-h" data-copy="act.h2">Make one change that sticks.</h2>
+      <p class="lead" data-copy="act.lead">Your report suggests changes and writes a prompt for each one. Paste a prompt into your AI to try the change.</p>
+      <div class="kinds" aria-label="Kinds of changes">
+        <span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>Rules</span>
+        <span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Automatic checks</span>
+        <span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>Saved steps</span>
+        <span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Project notes</span>
+      </div>
+    </div>
 
-<section class="band sec"><div class="wrap">
- <h2>What you get.</h2>
- <div class="gets">
-  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 18l5-5 4 4 7-9"/><path d="M15 8h5v5"/></svg></div><h3>Your level</h3><p>And exactly what's missing for the next one</p></div>
-  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg></div><h3>Rules</h3><p>For the things you keep repeating to your AI</p></div>
-  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6"/></svg></div><h3>Automatic checks</h3><p>So mistakes get caught without asking</p></div>
-  <div class="get"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="19" cy="18" r="2"/></svg></div><h3>Saved steps</h3><p>Jobs you repeat, run by one name</p></div>
- </div>
- <p class="src">Each one comes as text you paste into your own AI. It makes the change and shows it to you first.</p>
-</div></section>
+    <article class="pay" data-reveal aria-labelledby="pay-h">
+      <div class="pay-in">
+        <span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>Example from the report</span>
+        <h3 id="pay-h">Make plain English your default</h3>
+        <p class="pay-why">You asked for simple English 19 times. Save it once and stop asking.</p>
+        <div class="pay-meta"><span>Rule</span><span>Asked 19 times in 4 tools</span></div>
+        <div class="prompt">
+          <small>This prompt asks your AI to edit your global instructions.</small>
+          <p id="pay-prompt">Make plain English my default in every project and every AI tool I use. Add this rule to my global instructions (for Claude Code: ~/.claude/CLAUDE.md; for Codex and other tools: their AGENTS.md or rules file): "Start every answer with one plain sentence. Use simple words. No jargon unless I ask." Show me each file you changed.</p>
+        </div>
+        <div class="pay-act">
+          <button type="button" class="btn btn-lime" data-copy-src="pay" data-label="Copy this prompt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Copy this prompt</span>
+          </button>
+          <p class="hint" role="status" aria-live="polite" data-hint data-idle="From the example report. Yours is written from your own logs." data-done="Prompt copied. Paste it into your AI.">From the example report. Yours is written from your own logs.</p>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
 
-<section class="band sec" id="privacy"><div class="wrap">
- <h2>Compare sends this. Nothing else.</h2>
- <p class="sub">Comparing with other people is a separate, optional step. You see the exact record before anything is sent.</p>
- <div class="priv">
-  <div><h3>Sent, only if you agree</h3><div class="chips"><span>Your level</span><span>Each habit, rounded down to 10s</span><span>Scoring version</span></div></div>
-  <div><h3>Never sent</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
- </div>
- <div class="rules">
-  <div><b>0</b><span>scores stored with your name: each share is added to the totals, then thrown away</span></div>
-  <div><b>200+</b><span>accounts must share before any group is shown</span></div>
-  <div><b>1</b><span>share per GitHub account, so totals stay honest</span></div>
-  <div><b>MIT</b><span>open-source code you can read</span></div>
- </div>
- <details><summary>The exact record, and the terms</summary><pre id="pl"></pre><ul>
-  <li>Nothing is sent unless you click and agree. Once a share is added to the totals, it can't be taken back.</li>
-  <li>Sign-in with GitHub only makes sure each account shares once. Your scores are never stored with your name.</li>
-  <li>Not for judging people for hiring, pay or performance.</li>
-  <li>Only share your own logs. No automated sharing.</li>
-  <li>Provided as is, without warranty.</li>
- </ul></details>
-</div></section>
+<!-- 6. PRIVACY -->
+<section class="screen light" id="privacy" aria-labelledby="priv-h">
+  <div class="wrap priv-grid">
+    <div data-reveal>
+      <span class="eyebrow">Privacy</span>
+      <h2 id="priv-h" data-copy="priv.h2">Your AI history stays on your computer.</h2>
+      <p class="lead" data-copy="priv.lead">All three ways keep your logs on your computer. The report is one HTML file that makes no network calls. Every line of code is on GitHub.</p>
+      <div class="facts">
+        <div class="fact"><b>0</b><span>logs uploaded</span></div>
+        <div class="fact"><b>0</b><span>accounts or API keys</span></div>
+        <div class="fact"><b>MIT</b><span>open-source license</span></div>
+      </div>
+    </div>
+    <div class="ledger" data-reveal>
+      <div class="ledger-row">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="#00463c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Stays on your computer</h3>
+        <div class="chips"><span class="chip">messages</span><span class="chip">code</span><span class="chip">names</span><span class="chip">folders</span><span class="chip">dates</span><span class="chip">your report</span></div>
+      </div>
+      <div class="ledger-row">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="#00463c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Compare with others <span class="soon">Preview</span></h3>
+        <p>Compare is in preview, with made-up data. Sharing isn't open yet. When it opens, it will be a separate step, only if you agree, and you'll see the exact record before anything is sent.</p>
+        <p>Messages, code, names, folders, dates, tool names and IDs stay out of the shared record.</p>
+        <p><a class="arrow-link" href="compare/">Preview Compare<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a></p>
+      </div>
+    </div>
+  </div>
+</section>
 
-<section class="band final"><div class="wrap">
- <h2>Ready? It takes about a minute.</h2>
- <p>Free, private, open source.</p>
- <div class="ctas"><a class="btn b1" href="#start">Get my report</a><a class="btn b2" href="https://github.com/Feloguarin/ai-fluency"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>Star on GitHub</a></div>
-</div></section>
-<footer class="band"><span>AI Fluency · MIT · open source</span><span><a href="example/">Example report</a> · <a href="app/">Browser version</a> · <a href="https://github.com/Feloguarin/ai-fluency">GitHub</a></span></footer>
+<!-- 7. CLOSE -->
+<section class="screen close" aria-labelledby="close-h">
+  <div class="wrap center">
+    <span class="eyebrow">Get started</span>
+    <h2 id="close-h" data-copy="close.h2">Get your private report.</h2>
+    <p class="lead" data-copy="close.lead">Run one command, ask your AI to run it, or choose your log folders in the browser.</p>
+    <div class="run run-close">
+      <div class="run-in">
+        <div class="panel">
+          <div class="panel-top">
+            <span class="panel-note">Paste into your terminal.</span>
+            <div class="os" role="group" aria-label="Your computer">
+              <button type="button" data-os="unix" aria-pressed="true">Mac or Linux</button>
+              <button type="button" data-os="win" aria-pressed="false">Windows</button>
+            </div>
+          </div>
+          <code class="code" data-cmd><span class="pr" aria-hidden="true">$ </span>curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html</code>
+          <div class="panel-act">
+            <button type="button" class="btn btn-lime" data-copy-src="cmd" data-label="Copy command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy command</span>
+            </button>
+            <p class="hint" role="status" aria-live="polite" data-hint data-idle="Open Terminal, paste the command, and press Enter." data-done="Command copied. Paste it into Terminal and press Enter.">Open Terminal, paste the command, and press Enter.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="alt-links close-alts">
+      <button type="button" class="link-btn" data-copy-src="ai" data-label="Copy a prompt for your AI" data-show="close-prompt" data-fail="Select and copy this prompt."><span>Copy a prompt for your AI</span></button>
+      <a href="app/">Use the browser</a>
+      <a href="example/">View the example report</a>
+    </div>
+    <p class="hint close-hint" role="status" aria-live="polite" data-hint data-idle="" data-done="Prompt copied. Paste it into an AI tool that can run commands on this computer."></p>
+    <code class="code prose close-prompt" id="close-prompt" data-ai-prompt hidden></code>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span>AI Fluency. Free and open source under the MIT license.<br><small class="small-print">Based on Anthropic's 4D AI Fluency framework and public advice from Boris Cherny, Andrej Karpathy and Simon Willison.</small></span>
+    <nav aria-label="Footer">
+      <a href="example/">Example report</a>
+      <a href="app/">Browser version</a>
+      <a href="compare/">Compare preview</a>
+      <a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Feloguarin/ai-fluency/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What's new</a>
+      <a href="#privacy">Privacy</a>
+      <a href="https://github.com/Feloguarin/ai-fluency/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a>
+    </nav>
+  </div>
+</footer>
+
 <script>
-{
-const $=id=>document.getElementById(id);
-$("sq").innerHTML=Array.from({length:58},(_,i)=>i<22?`<i class="f" style="--d:${i}"></i>`:"<i></i>").join("");
-const URL_PY="https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py";
-const CMD={
- mac:`curl -fsSL ${URL_PY} | python3 - --source all -o ~/ai_fluency_report.html`,
- win:`curl.exe -fsSL ${URL_PY} -o $env:TEMP\\insight.py; python $env:TEMP\\insight.py --source all -o $HOME\\ai_fluency_report.html`};
-const HOW={
- mac:["Open <b>Terminal</b> (Mac: press Cmd + Space, type Terminal, press Enter)","Paste with <b>Cmd + V</b> and press <b>Enter</b>","Your report opens in your browser. It's saved as ai_fluency_report.html in your home folder"],
- win:["Open <b>PowerShell</b> (press the Windows key, type PowerShell, press Enter)","Paste with <b>Ctrl + V</b> and press <b>Enter</b>","Needs Python 3 (free from python.org or the Microsoft Store). Your report opens in your browser"]};
-let os=/Win/i.test(navigator.platform||navigator.userAgent)?"win":"mac";
-const show=()=>{$("cmd").textContent=CMD[os];$("howTo").innerHTML=HOW[os].map(s=>`<li>${s}</li>`).join("");document.querySelectorAll(".os button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===os));$("cmdDone").textContent=""};
-document.querySelectorAll(".os button").forEach(b=>b.addEventListener("click",()=>{os=b.dataset.os;show()}));
-show();
-const copy=async(text,out,msg)=>{try{await navigator.clipboard.writeText(text);out.textContent=msg}catch(_){out.textContent="Your browser blocked copying. Select the text and copy it by hand."}};
-$("copyCmd").addEventListener("click",()=>copy(CMD[os],$("cmdDone"),os==="win"?"Copied. Now open PowerShell and paste it.":"Copied. Now open Terminal and paste it."));
-$("copyAsk").addEventListener("click",()=>copy(`Please make my AI Fluency report. Run this command in my terminal, wait until it finishes, then tell me the level it printed and open the report file it wrote:\n\n${CMD.mac}\n\n(On Windows use: ${CMD.win})\n\nIt only reads the AI logs on this computer and uploads nothing. The code is at https://github.com/Feloguarin/ai-fluency`,$("askDone"),"Copied. Paste it into your AI."));
-$("pl").textContent=JSON.stringify({schema:"af.bench.v1",scoring_version:"2.0.0",level:2,habits:{say_what_you_need:10,plan_first:60,check_last_change:30,exact_fixes:80,rules:null,saved_steps:null,check_handoffs:null,check_before_sharing:50}},null,2);
+try { (function () {
+  'use strict';
+  var REL = 'https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py';
+  var CMD = {
+    unix: 'curl -fsSL ' + REL + ' | python3 - --source all -o ~/ai_fluency_report.html',
+    win: 'curl.exe -fsSL ' + REL + ' -o $env:TEMP\\insight.py; if ($LASTEXITCODE -eq 0) { python $env:TEMP\\insight.py --source all -o $HOME\\ai_fluency_report.html }'
+  };
+  function aiPrompt(os) {
+    return 'Please make my AI Fluency report. Run this command in my ' + (os === 'win' ? 'PowerShell' : 'terminal') +
+      ', wait until it finishes, then tell me the level it printed and open the report file it wrote:\n' + CMD[os];
+  }
+  var os = /win/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent) ? 'win' : 'unix';
+
+  function renderOS() {
+    document.querySelectorAll('[data-cmd]').forEach(function (el) {
+      el.innerHTML = '<span class="pr" aria-hidden="true">' + (os === 'win' ? '&gt; ' : '$ ') + '</span>';
+      el.appendChild(document.createTextNode(CMD[os]));
+    });
+    document.querySelectorAll('[data-ai-prompt]').forEach(function (el) { el.textContent = aiPrompt(os); });
+    document.querySelectorAll('[data-os]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-os') === os)); });
+    var app = os === 'win' ? 'PowerShell' : 'Terminal';
+    document.querySelectorAll('[data-copy-src="cmd"]').forEach(function (btn) {
+      var h = btn.parentNode.querySelector('[data-hint]'); if (!h) return;
+      h.setAttribute('data-idle', h.getAttribute('data-idle').replace(/Terminal|PowerShell/, app));
+      h.setAttribute('data-done', h.getAttribute('data-done').replace(/Terminal|PowerShell/, app));
+      if (!h.classList.contains('ok')) h.textContent = h.getAttribute('data-idle');
+    });
+    document.querySelectorAll('.run-close .panel-note').forEach(function (n) { n.textContent = 'Paste into ' + app + '.'; });
+  }
+  document.querySelectorAll('[data-os]').forEach(function (b) {
+    b.addEventListener('click', function () { os = b.getAttribute('data-os'); renderOS(); });
+  });
+  renderOS();
+
+  /* Copy */
+  var copySeq = 0;
+  /* Resolves 'ok', or 'manual' when the text must be copied by hand. Late answers are ignored. */
+  function copy(text) {
+    var me = ++copySeq;
+    if (!(navigator.clipboard && window.isSecureContext)) return Promise.resolve(legacy(text) ? 'ok' : 'manual');
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(r) { if (!done) { done = true; clearTimeout(t); resolve(r); } }
+      var t = setTimeout(function () { finish('manual'); }, 1500);
+      navigator.clipboard.writeText(text).then(function () { finish('ok'); }, function () {
+        if (done || me !== copySeq) return finish('manual');
+        finish(legacy(text) ? 'ok' : 'manual');
+      });
+    });
+  }
+  function legacy(text) {
+    var prev = document.activeElement, ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); if (prev && prev.focus) prev.focus({ preventScroll: true }); return ok;
+  }
+  var SRC = {
+    cmd: function () { return CMD[os]; },
+    ai: function () { return aiPrompt(os); },
+    pay: function () { return document.getElementById('pay-prompt').textContent.trim(); }
+  };
+  var copyReq = 0;
+  document.querySelectorAll('[data-copy-src]').forEach(function (btn) {
+    var t;
+    btn.addEventListener('click', function () {
+      var mine = ++copyReq, box = btn.parentNode, nx = box.nextElementSibling;
+      var hint = box.querySelector('[data-hint]') || (nx && nx.matches('[data-hint]') ? nx : null), label = btn.querySelector('span');
+      copy(SRC[btn.getAttribute('data-copy-src')]()).then(function (r) {
+        if (mine !== copyReq) return;
+        clearTimeout(t);
+        if (r === 'ok') {
+          btn.classList.add('is-done'); label.textContent = 'Copied';
+          if (hint) { hint.textContent = hint.getAttribute('data-done'); hint.classList.add('ok'); }
+        } else {
+          btn.classList.remove('is-done'); label.textContent = btn.getAttribute('data-label');
+          if (hint) hint.classList.remove('ok');
+          var show = btn.getAttribute('data-show');
+          if (show) document.getElementById(show).hidden = false;
+          if (hint) hint.textContent = btn.getAttribute('data-fail') || 'Copy did not work here. Select the text above and copy it by hand.';
+        }
+        t = setTimeout(function () {
+          btn.classList.remove('is-done'); label.textContent = btn.getAttribute('data-label');
+          if (hint && r === 'ok') { hint.textContent = hint.getAttribute('data-idle'); hint.classList.remove('ok'); }
+        }, 4000);
+      });
+    });
+  });
+
+  /* Tabs */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab, focus) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t); });
+    t.addEventListener('keydown', function (e) {
+      var k = e.key, n = tabs.length, j = null;
+      if (k === 'ArrowRight') j = (i + 1) % n; else if (k === 'ArrowLeft') j = (i - 1 + n) % n;
+      else if (k === 'Home') j = 0; else if (k === 'End') j = n - 1;
+      if (j !== null) { e.preventDefault(); select(tabs[j], true); }
+    });
+  });
+  if (tabs.length) select(tabs[0]);
+  /* Flower chart (example report data) */
+  var HABITS = [
+    { name: 'Say what you need', g: 'execute', x: 25, n: 228, ok: true, goal: 30, l: ['Say what', 'you need'] },
+    { name: 'Plan before big changes', g: 'execute', x: 37, n: 53, ok: true, l: ['Plan before', 'big changes'] },
+    { name: 'Check after the last change', g: 'execute', x: 22, n: 58, ok: true, goal: 55, l: ['Check after the', 'last change'] },
+    { name: 'Say exactly what to fix', g: 'execute', x: 39, n: 48, ok: true, goal: 60, l: ['Say exactly', 'what to fix'] },
+    { name: 'Turn repeat fixes into rules', g: 'carry', x: 0, n: 1, ok: false, l: ['Turn repeat fixes', 'into rules'] },
+    { name: 'Reuse saved steps', g: 'carry', x: 0, n: 4, ok: false, l: ['Reuse', 'saved steps'] },
+    { name: 'Check work you hand off', g: 'share', x: 9, n: 18, ok: false, l: ['Check work', 'you hand off'] },
+    { name: 'Check before you share it', g: 'share', x: 22, n: 38, ok: true, l: ['Check before', 'you share it'] }
+  ];
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function pol(r, deg) { var a = (deg - 90) * Math.PI / 180; return [+(r * Math.cos(a)).toFixed(2), +(r * Math.sin(a)).toFixed(2)]; }
+  function wedge(r0, r1, a0, a1) {
+    var p1 = pol(r1, a0), p2 = pol(r1, a1), p3 = pol(r0, a1), p4 = pol(r0, a0);
+    return 'M' + p1 + 'A' + r1 + ',' + r1 + ' 0 0 1 ' + p2 + 'L' + p3 + 'A' + r0 + ',' + r0 + ' 0 0 0 ' + p4 + 'Z';
+  }
+  function arc(r, a0, a1) { var p1 = pol(r, a0), p2 = pol(r, a1); return 'M' + p1 + 'A' + r + ',' + r + ' 0 0 1 ' + p2; }
+  var svg = document.getElementById('petals'), readout = document.getElementById('readout');
+  var R0 = 14, R1 = 128, GAP = 5;
+  function rad(p) { return R0 + 10 + (R1 - R0 - 10) * p / 100; }
+  function describe(h) {
+    var pct = Math.round(100 * h.x / h.n);
+    if (!h.ok) return '<strong>' + h.name + '</strong>: ' + h.x + ' of ' + h.n + '. Not enough examples yet. A habit needs at least 20 before it counts.';
+    var s = '<strong>' + h.name + '</strong>: ' + h.x + ' of ' + h.n + ' (' + pct + '%).';
+    if (h.goal) s += pct >= h.goal ? ' Already past the Level 3 mark of ' + h.goal + '%.' : ' Level 3 needs ' + h.goal + '%.';
+    return s;
+  }
+  if (svg) {
+    HABITS.forEach(function (h, i) {
+      var a0 = i * 45 + GAP / 2, a1 = a0 + 45 - GAP, mid = (a0 + a1) / 2, pct = 100 * h.x / h.n;
+      var g = el('g', { 'class': 'petal', 'data-g': h.g, tabindex: '0', role: 'button' });
+      g.setAttribute('aria-label', describe(h).replace(/<[^>]+>/g, ''));
+      g.appendChild(el('path', h.ok ? { 'class': 'trk', d: wedge(R0, R1, a0, a1), fill: 'rgba(255,255,255,.05)' }
+        : { 'class': 'trk', d: wedge(R0, R1, a0, a1), fill: 'rgba(255,255,255,.02)', stroke: 'rgba(200,220,212,.45)', 'stroke-width': '1.3', 'stroke-dasharray': '4 4' }));
+      if (h.ok) {
+        var f = el('path', { 'class': 'pf', d: wedge(R0, rad(pct), a0, a1), fill: 'url(#pg)' });
+        f.style.transitionDelay = (i * 70) + 'ms';
+        g.appendChild(f);
+      }
+      if (h.goal) g.appendChild(el('path', { d: arc(rad(h.goal), a0 + 2, a1 - 2), fill: 'none', stroke: '#f27c63', 'stroke-width': '3.4', 'stroke-linecap': 'round' }));
+      var lp = pol(R1 + 16, mid), anchor = lp[0] > 8 ? 'start' : lp[0] < -8 ? 'end' : 'middle';
+      var dy0 = lp[1] < -60 ? -18 : lp[1] > 60 ? 8 : -6;
+      var t = el('text', { x: lp[0], y: lp[1] + dy0, 'text-anchor': anchor, 'font-size': '12.5', 'font-weight': '650', fill: h.ok ? '#e9f1ed' : '#93aba2' });
+      h.l.forEach(function (line, k) { var s = el('tspan', { x: lp[0], dy: k ? '14' : '0' }); s.textContent = line; t.appendChild(s); });
+      var st = el('tspan', { x: lp[0], dy: '17', 'font-size': h.ok ? '15' : '11', 'font-weight': h.ok ? '800' : '600', fill: h.ok ? '#d4f57a' : '#93aba2' });
+      st.textContent = h.ok ? Math.round(pct) + '%' : h.x + ' of ' + h.n + ', not enough yet';
+      t.appendChild(st); g.appendChild(t);
+      function show() { readout.innerHTML = describe(h); svg.querySelectorAll('.petal.on').forEach(function (p) { p.classList.remove('on'); }); g.classList.add('on'); }
+      g.addEventListener('mouseenter', show); g.addEventListener('focus', show); g.addEventListener('click', show);
+      g.addEventListener('focus', function () { mark(i); });
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(); } });
+      svg.appendChild(g);
+      h.show = show;
+    });
+    var defs = el('defs', {}), grad = el('radialGradient', { id: 'pg', cx: '0', cy: '0', r: String(R1), gradientUnits: 'userSpaceOnUse' });
+    grad.appendChild(el('stop', { offset: '0', 'stop-color': '#a8cf4c' })); grad.appendChild(el('stop', { offset: '1', 'stop-color': '#e6fbb0' }));
+    defs.appendChild(grad); svg.insertBefore(defs, svg.firstChild);
+    svg.appendChild(el('circle', { cx: 0, cy: 0, r: R0 - 2, fill: '#0b1b17', stroke: 'rgba(255,255,255,.12)' }));
+  }
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#hlist .hr')).map(function (d) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'hr'; b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('data-h', d.getAttribute('data-h')); b.setAttribute('data-g', d.getAttribute('data-g'));
+    while (d.firstChild) b.appendChild(d.firstChild);
+    d.parentNode.replaceChild(b, d); return b;
+  });
+  function mark(i) { rows.forEach(function (b, j) { b.setAttribute('aria-pressed', String(j === i)); }); }
+  function fitPetals() {
+    if (!svg) return; var small = innerWidth <= 560;
+    svg.setAttribute('viewBox', small ? '-140 -140 280 280' : '-250 -200 500 400');
+    if (small) svg.setAttribute('aria-hidden', 'true'); else svg.removeAttribute('aria-hidden');
+    svg.querySelectorAll('.petal').forEach(function (p) { p.tabIndex = small ? -1 : 0; });
+  }
+  rows.forEach(function (b, i) {
+    b.addEventListener('click', function () { var h = HABITS[i]; if (h.show) h.show(); mark(i); });
+  });
+  fitPetals(); addEventListener('resize', fitPetals, { passive: true });
+  var hl = document.getElementById('hlist'), groupBtns = document.querySelectorAll('[data-group]');
+  groupBtns.forEach(function (b) {
+    b.disabled = false;
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-group');
+      groupBtns.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      svg.classList.toggle('dim', !!k);
+      svg.querySelectorAll('.petal').forEach(function (p) { p.classList.toggle('match', p.getAttribute('data-g') === k); });
+      hl.classList.toggle('filtered', !!k);
+      rows.forEach(function (r) { r.parentNode.classList.toggle('match', !!k && r.getAttribute('data-g') === k); });
+      var say = { execute: 'the 4 habits you use while you work', carry: 'the 2 habits that carry over to new work', share: 'the 2 habits for handing off and sharing' };
+      readout.innerHTML = k ? 'Showing <strong>' + say[k] + '</strong>. Pick "All 8" to see every habit.' : 'Showing all 8 habits. Pick a habit to see its count and any Level 3 goal.';
+    });
+  });
+
+  /* Treemap (example report data) */
+  var FAM = {
+    software: ['Software', '#00463c', '#f4f7f5'], research: ['Research', '#d4f57a', '#173026'], design: ['Design', '#9dd4c1', '#0d2a22'],
+    learning: ['Learning', '#efe0bb', '#3a2c0c'], ops: ['Operations', '#b6dafb', '#0c2a44'], customers: ['Customers', '#ffbfb0', '#4a170b'], other: ['Other', '#e3e8e4', '#33443f']
+  };
+  var USES = [
+    ['Feature building', 57, 'software'], ['Market research', 33, 'research'], ['Learning', 22, 'learning'],
+    ['Interface design', 19, 'design'], ['Bug fixing', 14, 'software'], ['Ideas', 12, 'design'],
+    ['Automation', 9, 'ops'], ['Other uses', 9, 'other'], ['Marketing', 5, 'customers']
+  ];
+  function squarify(items, x, y, w, h) {
+    var out = [], total = items.reduce(function (s, d) { return s + d[1]; }, 0), scale = (w * h) / total;
+    var rest = items.map(function (d) { return { d: d, a: d[1] * scale }; });
+    function worst(row, side) {
+      var s = 0, mx = 0, mn = Infinity;
+      row.forEach(function (r) { s += r.a; mx = Math.max(mx, r.a); mn = Math.min(mn, r.a); });
+      return Math.max(side * side * mx / (s * s), (s * s) / (side * side * mn));
+    }
+    var row = [];
+    while (rest.length) {
+      var side = Math.min(w, h), c = rest[0];
+      if (!row.length || worst(row.concat([c]), side) <= worst(row, side)) { row.push(c); rest.shift(); continue; }
+      lay(); row = [];
+    }
+    if (row.length) lay();
+    function lay() {
+      var s = row.reduce(function (t, r) { return t + r.a; }, 0);
+      if (w >= h) { var cw = s / h, cy = y; row.forEach(function (r) { var rh = r.a / cw; out.push([r.d, x, cy, cw, rh]); cy += rh; }); x += cw; w -= cw; }
+      else { var rh2 = s / w, cx = x; row.forEach(function (r) { var rw = r.a / rh2; out.push([r.d, cx, y, rw, rh2]); cx += rw; }); y += rh2; h -= rh2; }
+    }
+    return out;
+  }
+  var tm = document.getElementById('treemap');
+  function drawTm() {
+    if (!tm) return;
+    var W = tm.clientWidth, H = tm.clientHeight; if (!W || !H) return;
+    tm.innerHTML = '';
+    squarify(USES, 0, 0, W, H).forEach(function (c) {
+      var d = c[0], f = FAM[d[2]], t = document.createElement('div');
+      t.className = 'tile' + (c[3] < 68 || c[4] < 46 ? ' sm' : '') + (c[3] < 40 || c[4] < 30 ? ' xs' : '');
+      t.title = d[0] + ': ' + d[1];
+      t.style.cssText = 'left:' + c[1] + 'px;top:' + c[2] + 'px;width:' + c[3] + 'px;height:' + c[4] + 'px;background:' + f[1] + ';color:' + f[2];
+      if (c[3] < 26 || c[4] < 22) { t.style.padding = '0'; } else { t.innerHTML = '<b>' + d[0] + '</b><span>' + d[1] + '</span>'; }
+      tm.appendChild(t);
+    });
+  }
+  drawTm();
+  var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(drawTm, 120); }, { passive: true });
+
+  /* Rings, reveal and grow on scroll. Static values stay until the observer is armed. */
+  var C = 2 * Math.PI * 27, rings = document.querySelectorAll('.ring .rv');
+  rings.forEach(function (r) { r.dataset.to = (C * (1 - (+r.getAttribute('data-pct')) / 100)).toFixed(2); });
+  function reveal(e) {
+    e.classList.add('in');
+    e.querySelectorAll('.ring .rv').forEach(function (r) { r.setAttribute('stroke-dashoffset', r.dataset.to); });
+  }
+  var targets = document.querySelectorAll('[data-reveal],[data-grow]');
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); } });
+    }, { threshold: 0.18, rootMargin: '0px 0px -40px 0px' });
+    targets.forEach(function (t) { io.observe(t); });
+    rings.forEach(function (r) { if (!r.closest('.in')) r.setAttribute('stroke-dashoffset', C.toFixed(2)); });
+    document.documentElement.classList.add('anim');
+  } else {
+    targets.forEach(reveal);
+  }
+})(); } catch (err) {
+  /* Setup failed: put back the static page so every option and habit stays readable. */
+  document.documentElement.classList.remove('js', 'anim');
+  ['p-term', 'p-ai', 'p-web'].forEach(function (id) { var p = document.getElementById(id); if (p) p.hidden = false; });
+  document.querySelectorAll('#hlist button.hr').forEach(function (b) {
+    var d = document.createElement('div'); d.className = 'hr';
+    while (b.firstChild) d.appendChild(b.firstChild);
+    b.parentNode.replaceChild(d, b);
+  });
+  document.querySelectorAll('.ring .rv').forEach(function (r) {
+    r.setAttribute('stroke-dashoffset', (2 * Math.PI * 27 * (1 - (+r.getAttribute('data-pct')) / 100)).toFixed(2));
+  });
+  throw err;
 }
 </script>
 </body>
