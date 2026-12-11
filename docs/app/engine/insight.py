@@ -6790,7 +6790,7 @@ def _v2_setup_item(kind, title, where, episodes, why, prompt, evidence=None):
     count = len(episodes)
     tool_count = len({ep["source"] for ep in episodes})
     return {"kind": kind, "title": title, "where": where,
-            "evidence": evidence or f"Asked {count} times in {tool_count} tools",
+            "evidence": evidence or f"Asked {_v2_count(count, 'time')} in {_v2_count(tool_count, 'tool')}",
             "count": count, "tools": tool_count, "why": why, "prompt": prompt}
 
 
@@ -7006,11 +7006,13 @@ def _v2_automatic_items(episodes):
         for _, unattended, checked, changed in ep["runs"]:
             # A run that changed no files has nothing to check.
             if unattended and changed:
-                background.append(ep)
+                if checked is False:
+                    background.append(ep)
                 unattended_count += 1
                 unattended_checked += checked is True
                 unattended_unchecked += checked is False
-    if unattended_unchecked >= 3:
+    # Only suggest it when a real share of these runs went unchecked.
+    if unattended_unchecked >= 3 and unattended_unchecked >= 0.2 * unattended_count:
         items.append(_v2_setup_item(
             "automatic_check", "Check the work the AI does alone", "Background runs", background,
             "Some background runs had no check the logs could show.",

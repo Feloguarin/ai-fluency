@@ -197,5 +197,22 @@ class CalibratedHabitsTest(unittest.TestCase):
         self.assertEqual(items[0]["evidence"], "3 coding tasks ended without a check")
 
 
+class SetupSuggestionThresholdTests(unittest.TestCase):
+    def _ep(self, checked):
+        return {"code": False, "material": False, "check_last_change": None,
+                "source": "claude", "runs": [(5, True, checked, True)]}
+
+    def test_no_background_tip_when_most_runs_were_checked(self):
+        eps = [self._ep(True) for _ in range(20)] + [self._ep(False) for _ in range(3)]
+        titles = [i["title"] for i in insight._v2_automatic_items(eps)]
+        self.assertNotIn("Check the work the AI does alone", titles)
+
+    def test_background_tip_counts_only_unchecked_runs(self):
+        eps = [self._ep(True) for _ in range(5)] + [self._ep(False) for _ in range(4)]
+        item = [i for i in insight._v2_automatic_items(eps) if i["title"] == "Check the work the AI does alone"][0]
+        self.assertEqual(item["count"], 4)
+        self.assertEqual(item["evidence"], "5 of 9 unattended runs that changed files ended with a check")
+
+
 if __name__ == "__main__":
     unittest.main()
