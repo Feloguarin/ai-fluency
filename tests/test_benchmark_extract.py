@@ -622,5 +622,62 @@ class TestRealWorldRegressionsAndPrivacy(unittest.TestCase):
         self.assertIsNone(ep["verify_pass_rate"])  # unknown exit status must not report 0%
 
 
+class TestFinalCheckCounting(unittest.TestCase):
+    """Synthetic events: what counts as the final check of a task."""
+
+    SESS = {"session_id": "synthetic", "source": "claude-code", "project": "fixture", "models": []}
+    EDIT = {"kind": "tool_use", "name": "edit", "file": "example.py"}
+
+    @staticmethod
+    def _check(tid, output=None, exit_code=0):
+        ev = [{"kind": "tool_use", "tool_id": tid, "name": "bash", "cmd": "pytest -q"}]
+        if output is not None:
+            ev.append({"kind": "tool_result", "tool_id": tid, "output": output, "exit_code": exit_code})
+        return ev
+
+    def _ep(self, events):
+        return be._summarize_episode(self.SESS, 0, events)[0]
+
+    def test_pass_then_edit_then_check_with_no_result_is_not_a_final_pass(self):
+        ep = self._ep([self.EDIT, *self._check("c1", "1 passed in 0.1s"), self.EDIT, *self._check("c2")])
+        self.assertFalse(ep["ended_with_verify_pass"])
+        self.assertFalse(ep["ended_with_unverified_edits"])  # a check did run after the last edit
+        self.assertEqual((ep["verify_passes"], ep["verify_unknown"], ep["verify_attempts"]), (1, 1, 2))
+
+    def test_check_without_tool_id_also_resets_the_final_result(self):
+        no_id = {"kind": "tool_use", "name": "bash", "cmd": "pytest -q"}
+        ep = self._ep([self.EDIT, *self._check("c1", "1 passed in 0.1s"), self.EDIT, no_id])
+        self.assertFalse(ep["ended_with_verify_pass"])
+        self.assertEqual(ep["verify_unknown"], 1)
+
+    def test_missing_result_before_a_later_pass_still_ends_passing(self):
+        ep = self._ep([self.EDIT, *self._check("c1"), *self._check("c2", "3 passed in 0.2s")])
+        self.assertTrue(ep["ended_with_verify_pass"])
+        self.assertEqual(ep["verify_unknown"], 1)
+
+    def test_edit_after_a_pass_leaves_the_task_unchecked(self):
+        ep = self._ep([self.EDIT, *self._check("c1", "1 passed in 0.1s"), self.EDIT])
+        self.assertFalse(ep["ended_with_verify_pass"])
+        self.assertTrue(ep["ended_with_unverified_edits"])
+
+    def test_user_words_are_not_a_confirmed_check(self):
+        ask = {"kind": "prompt", "text": "now run the tests please"}
+        ep = self._ep([{"kind": "prompt", "text": "fix the bug"}, self.EDIT, ask])
+        self.assertTrue(ep["ended_with_unverified_edits"])
+        self.assertFalse(ep["ended_with_user_reported_check"])
+        self.assertEqual(ep["user_reported_checks"], 0)
+
+        pasted = {"kind": "prompt", "text": "I ran it locally: 12 passed, 0 failed"}
+        ep = self._ep([{"kind": "prompt", "text": "fix the bug"}, self.EDIT, pasted])
+        self.assertTrue(ep["ended_with_unverified_edits"])   # still not confirmed by a logged check
+        self.assertFalse(ep["ended_with_verify_pass"])
+        self.assertTrue(ep["ended_with_user_reported_check"])
+        self.assertEqual(ep["user_reported_checks"], 1)
+
+        # A new edit after the user's report reopens the task.
+        ep = self._ep([{"kind": "prompt", "text": "fix the bug"}, self.EDIT, pasted, self.EDIT])
+        self.assertFalse(ep["ended_with_user_reported_check"])
+
+
 if __name__ == "__main__":
     unittest.main()

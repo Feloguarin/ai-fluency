@@ -1148,6 +1148,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     for ev in events:
         if ev.get("kind") == "tool_use" and ev.get("tool_id"):
             tool_by_id[ev["tool_id"]] = ev
+    # tool_ids that got a result; a check without one is counted in order, as "unknown"
+    result_ids = {ev.get("tool_id") for ev in events if ev.get("kind") == "tool_result" and ev.get("tool_id")}
 
     # Timing: agent compute vs human review latency
     agent_s = 0.0
@@ -1164,6 +1166,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     open_edit_ep = False
     unverified_edit_episodes = 0
     last_verify_status = None
+    user_reported_checks = 0          # user pasted test output / said it passed (not a confirmed check)
+    user_reported_after_last_edit = False
     pending_fail_recovery = False
     recovery_high = recovery_low = 0
 
@@ -1268,8 +1272,11 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     recovery_low += 1
                 pending_fail_recovery = False
 
-            if open_edit_ep and (insight._VERIFY_PROMPT_RE.search(text) or insight._VERIFY_EVIDENCE_RE.search(text)):
-                open_edit_ep = False
+            # A user's words are not a confirmed check: asking for one ("run the tests") leaves the
+            # edit open until the AI runs it; pasted results ("12 passed") are recorded separately.
+            if open_edit_ep and insight._VERIFY_EVIDENCE_RE.search(text):
+                user_reported_checks += 1
+                user_reported_after_last_edit = True
             last_tool_was_action = False
             continue
 
@@ -1322,6 +1329,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                         edit_lines_removed += rem_n
                     pending_edit_lines += add_n + rem_n
                     open_edit_ep = True
+                    user_reported_after_last_edit = False
                     nf = ed.get("file") or ev.get("file")
                     rf = ed.get("file_raw") or ev.get("file_raw")
                     if nf:
@@ -1351,6 +1359,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                 else:
                     edit_events += 1
                 open_edit_ep = True
+                user_reported_after_last_edit = False
                 nf = ev.get("file")
                 rf = ev.get("file_raw")
                 if nf:
@@ -1367,10 +1376,12 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
                     if recent_fail_or_veto:
                         edits_after_fail.add(nf)
 
-            # Fallback if no paired tool_result exists (e.g., partial logs): track command invocation
-            if is_verify_cmd and not ev.get("tool_id"):
+            # A check whose result never made it into the logs: it ran after the edit, but its
+            # outcome is unknown, so an earlier pass must not stand as the final result.
+            if is_verify_cmd and (not ev.get("tool_id") or ev.get("tool_id") not in result_ids):
                 verify_attempts += 1
                 verify_unknown += 1
+                last_verify_status = "unknown"
                 open_edit_ep = False
             continue
 
@@ -1428,22 +1439,6 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
     if open_edit_ep:
         unverified_edit_episodes += 1
 
-    # Handle verify tools that had a tool_id but no corresponding tool_result record in logs
-    seen_verify_ids = {
-        ev.get("tool_id") for ev in events
-        if ev.get("kind") == "tool_result" and ev.get("tool_id")
-    }
-    for ev in events:
-        if (
-            ev.get("kind") == "tool_use"
-            and ev.get("tool_id")
-            and ev.get("tool_id") not in seen_verify_ids
-            and ev.get("name") == "bash"
-            and insight.VERIFY_RE.search(ev.get("cmd") or "")
-        ):
-            verify_attempts += 1
-            verify_unknown += 1
-
     for nf, cnt in file_edit_counts.items():
         if cnt >= 3 or (cnt >= 2 and nf in edits_after_fail):
             thrash_files.add(nf)
@@ -1483,6 +1478,7 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
 
     ended_with_verify_pass = bool(verify_attempts > 0 and last_verify_status == "pass" and not open_edit_ep)
     ended_with_verify_fail = bool(verify_attempts > 0 and last_verify_status == "fail")
+    ended_with_user_reported_check = bool(open_edit_ep and user_reported_after_last_edit)
     ended_with_unverified_edits = bool(total_edits > 0 and verify_attempts == 0) or open_edit_ep
     first_pass_clean = bool(
         n_prompts > 0 and corrections == 0 and rewrite_cues == 0 and vetoes == 0 and verify_failures == 0
@@ -1563,6 +1559,8 @@ def _summarize_episode(session_meta, ep_idx, events, redact_text=False, anonymiz
         "verify_passes": verify_passes,
         "verify_failures": verify_failures,
         "verify_unknown": verify_unknown,
+        "user_reported_checks": user_reported_checks,
+        "ended_with_user_reported_check": ended_with_user_reported_check,
         "verify_pass_rate": (
             round(verify_passes / (verify_passes + verify_failures), 4)
             if (verify_passes + verify_failures) else None
