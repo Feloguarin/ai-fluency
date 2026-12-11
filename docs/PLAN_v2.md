@@ -62,7 +62,7 @@ Where practitioners disagree (how many agents, plan mode as a feature, reading e
 
 ### The headline: Level 1 to 5 (beta, criteria-based)
 
-| Level | Requirements (coding work) |
+| Level | Requirements (same habit numbers the report shows) |
 |---|---|
 | 1 Starting | Default |
 | 2 Developing | Any two practices at 25% or more |
@@ -84,7 +84,7 @@ The deterministic engine finds candidates and evidence ids. The user's own AI re
 
 ### Benchmark data contract (PR 4)
 
-One consented POST, shown in full before sending:
+One consented POST. Before sending, the person sees plain terms (what is shared, what never is, that it is saved with their account and can be deleted, and that only group totals are published), not the raw record. The record looks like this:
 
 ```json
 {
@@ -110,7 +110,7 @@ One consented POST, shown in full before sending:
 - **work_type** is one enum (coding / knowledge / explore); tool family is not sent. **suggestions** come from a fixed small taxonomy (rule, automatic_check, saved_steps, project_note), at most 3, no counts, no security categories.
 - **Today (branch `v2/fixes`):** the browser app sends the smaller interim record `ai-fluency-share/2` (`schema`, overall `score`, five v1 `dimensions`), and the worker is already the counts-only Durable Object described below. PR 4 switches the record to `af.bench.v1`.
 - **Never sent:** prompt text, LLM-written names, paths, repo or org names, file names, commands, timestamps, ids, model names, volume.
-- **Server:** a Cloudflare Durable Object (transactional) adds each submission to the counters as it arrives and discards the payload. Nothing is kept per person, so a share can't be taken back later; the consent screen says so before sending. No request-body logging, disclosed edge throttle, short-lived retry token, no stable id.
+- **Server (changed 2026-12-11, owner decision):** contributions are kept so the open database can grow. Sign-in with Google or GitHub; only the provider and a salted hash of the provider user id are stored, never email or name. Cloudflare D1 holds `accounts` (random contributor id, provider, hashed id) and `contributions` (contributor id, month, scoring_version, level, rounded habits; later work types, tool families, skill needs). One contribution per person per month; a resubmit that month replaces it. People can download or delete their data. Only monthly group totals (25+ people) are published; single rows are never public, and researcher access to rows would need a separate agreement. Replaces the earlier counts-only Durable Object design.
 - **Releases:** fixed weekly snapshots; a cohort needs 50 submissions and a cell 25, with complementary suppression. The browser computes the user's rank band locally against the latest release.
 - **Terms:** MIT for code; released aggregates under CC BY 4.0; a plain-language privacy notice and terms page, reviewed by a lawyer before launch. Public copy says "people who chose to share"; the spec counts opt-in submissions.
 

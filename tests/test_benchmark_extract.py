@@ -399,6 +399,37 @@ class TestGitSurvivalGroundTruth(unittest.TestCase):
             self.assertAlmostEqual(git_m["line_survival_rate"], 0.75, places=3)
             self.assertEqual(git_m["subsequent_commits_on_files"], 1)
             self.assertGreater(git_m["age_days"], 9.0)
+            self.assertEqual(bundle["rules_version"], be.RULES_VERSION)
+            self.assertEqual(bundle["as_of"], be._iso_utc(now_dt))
+
+            # As of day 2, the later rewrite hadn't happened yet: all 4 lines survive.
+            early = be.build_benchmark_extract(
+                source="claude-code", explicit_path=os.path.join(td, "transcripts"),
+                use_git=True, now_dt=t_sess + timedelta(days=2),
+            )["episodes"][0]["git"]
+            self.assertEqual((early["lines_surviving_in_head"], early["subsequent_commits_on_files"]), (4, 0))
+
+            # Same logs + same as-of time = same result, even after new commits and new log lines.
+            t_new = now_dt + timedelta(days=3)
+            with open(app_py, "w", encoding="utf-8") as fh:
+                fh.write("def base():\n    return 0\n")
+            self._git(repo, "commit", "-am", "delete both features later",
+                      env=dict(os.environ, GIT_AUTHOR_DATE=t_new.isoformat(), GIT_COMMITTER_DATE=t_new.isoformat()))
+            with open(os.path.join(tdir, "s-git.jsonl"), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "user", "timestamp": t_new.isoformat(), "cwd": repo,
+                                     "message": {"role": "user", "content": "now delete them"}}) + "\n")
+            again = be.build_benchmark_extract(
+                source="claude-code", explicit_path=os.path.join(td, "transcripts"),
+                use_git=True, now_dt=now_dt,
+            )
+            self.assertEqual(json.dumps(again, sort_keys=True), json.dumps(bundle, sort_keys=True))
+            # A later as-of time does see the new commit and the new prompt.
+            later = be.build_benchmark_extract(
+                source="claude-code", explicit_path=os.path.join(td, "transcripts"),
+                use_git=True, now_dt=t_new + timedelta(hours=1),
+            )
+            self.assertEqual(later["episodes"][0]["git"]["lines_surviving_in_head"], 0)
+            self.assertEqual(later["summary"]["prompts"], bundle["summary"]["prompts"] + 1)
 
 
 class TestCLIEndToEnd(unittest.TestCase):

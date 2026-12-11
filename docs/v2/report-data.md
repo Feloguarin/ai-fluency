@@ -14,7 +14,7 @@ this file, the sample, the engine and the template together.
 | Field | Type | Meaning |
 |---|---|---|
 | `schema` | `"af.report.v2"` | |
-| `scoring_version` | `"2.0.0"` | Bump when any rule below changes |
+| `scoring_version` | `"2.1.0"` | Bump when any rule below changes |
 | `generated` | `"YYYY-MM-DD"` | Local date the report was made |
 | `data` | object | What the report is based on (below) |
 | `level` | object | Level 1 to 5, beta (below) |
@@ -24,6 +24,18 @@ this file, the sample, the engine and the template together.
 | `setup` | array | Set-up items (prescriptions), best first |
 | `tools` | array | Per-tool coverage |
 | `bench` | object | The exact compare record (`af.bench.v1`) |
+| `history` | array, optional | Earlier reports from this computer, for the "Over time" screen (below). Absent with `--no-archive` |
+
+## `history`
+
+Written by the command-line engine only (not the browser app). After each report it keeps one
+summary per day and source in `<archive>/insight_history_v2.json` (default
+`~/.claude/insight-archive`). Each summary is numbers only: `date`, `source`, `scoring_version`,
+`level`, `at_least`, and `habits` as `{key: {x, n, rate}}`, or `null` for a habit without
+enough examples. No prompts, names or paths. The report gets this source's summaries with the
+same `scoring_version` as today, oldest first, including today's. Summaries made with another
+scoring version stay on disk but are never compared. The file never leaves the computer.
+The "Over time" screen appears once there are summaries from 2 different days.
 
 ## `data`
 
@@ -92,7 +104,10 @@ Each value:
    {"level": 5, "text": "Level 4, plus Check work you hand off 60%+, and both rules and saved steps"}]}
 ```
 
-Level rules are in `docs/PLAN_v2.md` ("The headline"). A requirement whose habit is not
+Level rules are in `docs/PLAN_v2.md` ("The headline"). The level reads the same `habits`
+counts the report shows, so each habit has one number everywhere (since 2.1.0; 2.0.0 used
+coding tasks only). Check after the last change only counts coding tasks by definition.
+Shares from different scoring versions must never be pooled. A requirement whose habit is not
 `enough` counts as "insufficient evidence": the level becomes "at least N" (`at_least: true`).
 `more` = how many more of the next `of` opportunities would need the habit to reach `need`.
 `next` is null at Level 5.
@@ -153,7 +168,7 @@ person's own messages may appear in `why`; they stay local.
 ## `bench` (the compare record, `af.bench.v1`)
 
 ```json
-{"schema": "af.bench.v1", "scoring_version": "2.0.0", "level": 2,
+{"schema": "af.bench.v1", "scoring_version": "2.1.0", "level": 2,
  "habits": {"say_what_you_need": 10, "plan_first": 70, "check_last_change": 30,
             "exact_fixes": 80, "rules": null, "saved_steps": null,
             "check_handoffs": null, "check_before_sharing": 50}}

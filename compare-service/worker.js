@@ -1,142 +1,310 @@
-/* AI Fluency compare service: a Cloudflare Worker plus one SQLite-backed Durable Object.
+/* AI Fluency compare service: one Cloudflare Worker and one D1 database.
 
-   The problem it solves: without accounts, one person could send many fake scores, either
-   to skew the benchmark or to surround one real share with known fakes and read it off.
+   What it does:
+   - You sign in with Google or GitHub. The service keeps a keyed hash of the account id
+     (never an email, name or login), so each account counts once a month.
+   - You save your report's rounded record: level 1 to 5, each habit rounded down to a step
+     of 10%, and the scoring version. One row per account per month; sharing again in the
+     same month replaces it. You can download or delete your rows at any time.
+   - When a month is over, its totals are frozen and published as open data (CC BY). Only
+     group totals are published, only groups of MIN_GROUP (25) or more are shown, and a
+     second cell is hidden when one hidden cell could be worked out from the total. Single
+     rows are never published. Deleting your rows later doesn't change a month already
+     published.
+   - Your place among everyone is worked out in your browser from the published totals.
 
-   How:
-   - You sign in with GitHub or Google to share. Each account (approved; GitHub accounts must
-     also be 180+ days old) counts once, ever. The account list is the owner's user database.
-     Google shares no account age, so Google accounts always wait for the owner's approval.
-   - Scores never sit next to an account. A share adds 1 to a few counters for its week
-     and is thrown away; the account row only gets the week number it last shared.
-   - Releases use disjoint cohorts: a share counts in at most one overall release and at
-     most one habit release (it expires if its cohort never fills), so no two releases of the
-     same kind can be subtracted. An overall release needs MIN_N shares (200 at launch).
-   - The published band counts get random noise. Overall bands: eps 0.5. The five habits:
-     eps 0.075 each, and only once HABIT_MIN (1,000) shares are waiting; the number of habit
-     shares: eps 0.1. The overall release size, week and approval label are exact. In the
-     worst case (all habits in the same band as the overall score, the attacker knows every
-     other vote and nothing about the target's score) the best possible guess of one share's
-     10-point range is right about 19% of the time on average, against 10% for a blind guess.
-     Side knowledge about the score, or one person sharing from two accounts, does better;
-     README.md says exactly what the figure covers.
-   - Your rank is the reward: release data goes only to accounts that have shared. The rank
-     itself is worked out in your browser.
-   - Counting each account once keeps one account's total exposure to up to one overall
-     release and one habit release, which is what the guessing figure above measures. Habit
-     releases are triggered by the number of shares (with or without habits), so their timing
-     can't reveal whether one share had habits; the habit count they publish is noised.
+   Public paths:   GET  /auth/start, /auth/callback/github, /auth/callback/google
+                   GET  /data/index.json, /data/<YYYY-MM>.json, /story
+   Site pages:     POST /auth/redeem, /auth/signout, /contribute, /me/delete
+                   GET  /me, /me/export
+   Owner only:     GET  /admin/summary          (ADMIN_TOKEN)
+   A daily cron sweeps expired sign-in rows and freezes last month's totals. */
 
-   Public paths (front Worker):   GET  /auth/start, /auth/callback, /stats
-                                  POST /auth/redeem, /submit, /account/delete
-                                  GET  /rank-data
-   Owner only (ADMIN_TOKEN):      GET  /admin/users      POST /admin/approve
-   Everything stateful happens inside the one Durable Object, one request at a time, so
-   "check the cooldown, count, mark the account, spend the person check" is one atomic step.
-   A daily cron cleans up and publishes ready cohorts even when nobody visits. */
+import { b64url, randomToken, sha256b64, hmacB64, monthOf, previousMonth,
+  githubAuthorizeUrl, githubSubject, googleAuthorizeUrl, googleSubject } from "./auth.js";
 
-import { b64url, randomToken, sha256b64, weekOf, weekStart, dayOf, githubAuthorizeUrl, githubProfile, googleAuthorizeUrl, googleProfile, turnstileOk } from "./auth.js";
-
-export const SCHEMA = "ai-fluency-share/2";
-export const DIMS = ["Direction", "Verification", "Context", "Iteration", "Toolcraft"];
-export const BANDS = 10;                 // 0-9, 10-19, ... 90-100
+export const SCHEMA = "af.bench.v1";
+export const HABITS = ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes",
+  "rules", "saved_steps", "check_handoffs", "check_before_sharing"];
+export const BUCKETS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];   // 90 means 90 to 100%
+export const GROUPS = ["0-19", "20-39", "40-59", "60-79", "80-100"]; // published groups
+export const PROVIDERS = ["github", "google"];
 export const DEFAULTS = {
-  MIN_N: 200,            // shares in a cohort before its overall release
-  HABIT_MIN: 1000,       // shares waiting (with or without habit scores) before a habit release
-  EPS_OVERALL: 0.5,      // noise budget for the overall bands, per release
-  EPS_HABIT: 0.075,      // noise budget per habit, per release
-  EPS_HABIT_COUNT: 0.1,  // noise budget for the published number of habit shares
-  WINDOW_WEEKS: 12,      // how long an unreleased share can wait for its cohort
-  MIN_AGE_DAYS: 180,     // GitHub account age needed to share (Google has no age)
-  ENROLLMENT: "invite",  // "invite": the owner approves accounts; "open": auto-approve aged accounts
-  DAILY_APPROVALS: 50,   // open mode: most accounts auto-approved per day
-  HOURLY_CAP: 300,       // shares per hour, everyone combined
+  MIN_GROUP: 25,                 // smallest group ever shown
+  SCORING_VERSIONS: "2.1.0",     // comma list of versions accepted for new shares
 };
 export const MAX_BODY = 4000;
-const STATE_TTL = 5 * 60 * 1000, TICKET_TTL = 60 * 1000, SESSION_TTL = 60 * 60 * 1000;
-const DAY_MS = 86400000;
+export const LICENSE = "CC BY 4.0";
+const STATE_TTL = 10 * 60 * 1000, TICKET_TTL = 60 * 1000, SESSION_TTL = 90 * 86400000;
 
 export function config(env = {}) {
   const c = { ...DEFAULTS };
-  for (const k of Object.keys(DEFAULTS)) {
-    if (env[k] === undefined || env[k] === "") continue;
-    c[k] = typeof DEFAULTS[k] === "number" ? Number(env[k]) : String(env[k]);
-  }
-  // Refuse to run on bad settings rather than quietly weakening a promise.
+  if (env.MIN_GROUP !== undefined && env.MIN_GROUP !== "") c.MIN_GROUP = Number(env.MIN_GROUP);
+  if (env.SCORING_VERSIONS) c.SCORING_VERSIONS = String(env.SCORING_VERSIONS);
+  c.versions = c.SCORING_VERSIONS.split(",").map((s) => s.trim()).filter(Boolean);
+  // Refuse to run on settings that would weaken a promise.
   const bad = [];
-  for (const k of ["MIN_N", "HABIT_MIN", "WINDOW_WEEKS", "DAILY_APPROVALS", "HOURLY_CAP"]) if (!Number.isInteger(c[k]) || c[k] < 1) bad.push(k);
-  if (!Number.isInteger(c.MIN_AGE_DAYS) || c.MIN_AGE_DAYS < 0) bad.push("MIN_AGE_DAYS");
-  // Noise can be made stronger (a smaller budget), never weaker than the tested defaults.
-  for (const k of ["EPS_OVERALL", "EPS_HABIT", "EPS_HABIT_COUNT"]) if (!(c[k] >= 0.01 && c[k] <= DEFAULTS[k])) bad.push(k);
-  if (!["invite", "open"].includes(c.ENROLLMENT)) bad.push("ENROLLMENT");
+  if (!Number.isInteger(c.MIN_GROUP) || c.MIN_GROUP < DEFAULTS.MIN_GROUP) bad.push("MIN_GROUP");
+  if (!c.versions.length || c.versions.some((v) => !/^\d+\.\d+\.\d+$/.test(v))) bad.push("SCORING_VERSIONS");
+  if (!env.ID_PEPPER || String(env.ID_PEPPER).length < 32) bad.push("ID_PEPPER");
+  if (!env.DB) bad.push("DB");
   if (bad.length) throw new Error("bad settings: " + bad.join(", "));
   return c;
 }
 
-// Which kind of approval a cohort's accounts came through. Published with each release.
-export function enrollmentLabel(auto, n) {
-  return auto === 0 ? "invite" : auto === n ? "open" : "mixed";
-}
-
-const isScore = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const band = (v) => Math.min(BANDS - 1, Math.floor(v / 10));
-const zeros = () => Array(BANDS).fill(0);
-const chunks = (a, size = 128) => Array.from({ length: Math.ceil(a.length / size) }, (_, i) => a.slice(i * size, (i + 1) * size));
-const weekDate = (w) => (Number.isInteger(w) ? weekStart(w).toISOString().slice(0, 10) : null);
 
-// Rebuild the record from allowed fields only. Habit scores are all five or none.
-export function clean(r) {
+// Rebuild the record from allowed fields only: exactly what the report shows before sharing.
+export function clean(r, versions = [DEFAULTS.SCORING_VERSIONS]) {
   if (!isPlainObject(r) || r.schema !== SCHEMA) return null;
-  if (Object.keys(r).some((k) => !["schema", "score", "dimensions"].includes(k))) return null;
-  if (!isScore(r.score) || !isPlainObject(r.dimensions)) return null;
-  const keys = Object.keys(r.dimensions);
-  if (keys.length !== 0 && keys.length !== DIMS.length) return null;
-  const dims = {};
-  for (const k of keys) {
-    if (!DIMS.includes(k) || !isScore(r.dimensions[k])) return null;
-    dims[k] = r.dimensions[k];
+  if (Object.keys(r).some((k) => !["schema", "scoring_version", "level", "habits"].includes(k))) return null;
+  if (!versions.includes(r.scoring_version)) return null;
+  if (!Number.isInteger(r.level) || r.level < 1 || r.level > 5) return null;
+  if (!isPlainObject(r.habits)) return null;
+  const keys = Object.keys(r.habits);
+  if (keys.length !== HABITS.length || keys.some((k) => !HABITS.includes(k))) return null;
+  const habits = {};
+  for (const k of HABITS) {
+    const v = r.habits[k];
+    if (v !== null && !BUCKETS.includes(v)) return null;
+    habits[k] = v;
   }
-  return { score: r.score, dimensions: dims };
+  return { scoring_version: r.scoring_version, level: r.level, habits };
 }
 
-// Two-sided geometric noise (whole-number Laplace). Fresh for every published count.
-// Counts are published signed (they can dip below zero); clamping each one would push
-// sparse tails up. The browser clamps the running totals instead (see percentile).
-function cryptoRand() {
-  const u = new Uint32Array(1);
-  crypto.getRandomValues(u);
-  return (u[0] + 0.5) / 4294967296;
-}
-function geometric(alpha, rand) {
-  return Math.floor(Math.log(rand()) / Math.log(alpha));
-}
-export function addNoise(counts, eps, rand = cryptoRand) {
-  const alpha = Math.exp(-eps);
-  return counts.map((c) => c + geometric(alpha, rand) - geometric(alpha, rand));
-}
-
-// Your percentile from a release's noisy bands. below[k] = people under band k, estimated
-// from whichever end adds up fewer noisy bands (less noise), using the exact cohort size n
-// for the top end. Then each total is kept within [0, n] and never decreases.
-// The browser runs the same code (docs/app/app.js).
-export function percentile(bands, n, score) {
-  const below = [0];
-  for (let k = 1; k < BANDS; k++) {
-    const est = k <= BANDS / 2
-      ? bands.slice(0, k).reduce((a, x) => a + x, 0)
-      : n - bands.slice(k).reduce((a, x) => a + x, 0);
-    below.push(Math.max(below[k - 1], Math.min(n, Math.max(0, est))));
+/* ---- Published totals -------------------------------------------------------------------
+   Cells under MIN_GROUP become null. If exactly one cell would be hidden, the next smallest
+   shown cell is hidden too, so the hidden one can't be worked out from the total. Zero
+   cells stay 0: they say nobody is there, not who is. */
+export function suppress(counts, k) {
+  const out = counts.slice();
+  const hidden = [];
+  out.forEach((c, i) => { if (c > 0 && c < k) { out[i] = null; hidden.push(i); } });
+  if (hidden.length === 1) {
+    let best = -1;
+    out.forEach((c, i) => { if (c !== null && c > 0 && (best < 0 || c < out[best])) best = i; });
+    if (best >= 0) out[best] = null;
   }
-  below.push(n);
-  const b = band(score);
-  return Math.max(0, Math.min(100, Math.round(((below[b] + (below[b + 1] - below[b]) / 2) / n) * 100)));
+  return out;
 }
 
-// n / auto: shares waiting for an overall release, and how many came from auto-approved accounts.
-// hall / hauto: every share waiting for a habit release (with or without habit scores), so the
-// habit release decision never depends on whether one share had habits. hn: those with habits.
-const emptyWeek = () => ({ n: 0, auto: 0, score: zeros(), hall: 0, hauto: 0, hn: 0, dims: Object.fromEntries(DIMS.map((d) => [d, zeros()])) });
+const group = (v) => Math.min(4, Math.floor(v / 20));
+
+// The monthly release for one scoring version, from that month's rows. null below MIN_GROUP.
+export function buildRelease(rows, month, version, k) {
+  const n = rows.length;
+  if (n < k) return null;
+  const tally = (pick, size) => { const c = Array(size).fill(0); for (const r of rows) { const i = pick(r); if (i !== null) c[i] += 1; } return c; };
+  const levels = suppress(tally((r) => r.level - 1, 5), k);
+  // Habits are published in five 20-point groups, not the stored 10% steps: groups fill to 25
+  // people far sooner. Only one grouping is ever published, so tables can't be subtracted.
+  const habits = {};
+  for (const h of HABITS) {
+    const c = suppress(tally((r) => (r[h] === null ? GROUPS.length : group(r[h])), GROUPS.length + 1), k);
+    habits[h] = Object.fromEntries([...GROUPS.map((g, i) => [g, c[i]]), ["none", c[GROUPS.length]]]);
+  }
+  return {
+    month, scoring_version: version, n, min_group: k, license: LICENSE,
+    level: Object.fromEntries(levels.map((c, i) => [String(i + 1), c])),
+    habits,
+  };
+}
+
+/* ---- The service ------------------------------------------------------------------------ */
+export class Service {
+  constructor(env, now = () => new Date()) {
+    this.env = env;
+    this.db = env.DB;
+    this.cfg = config(env);
+    this.now = now;
+  }
+
+  t() { return this.now().getTime(); }
+
+  async subject(provider, id) {
+    return hmacB64(this.env.ID_PEPPER, provider + ":" + id);
+  }
+
+  // Sign-in step 1: remember the attempt, then send the browser to the provider.
+  async startSignin(provider, challenge, back) {
+    const state = randomToken(24);
+    const pkce = randomToken(32);
+    await this.db.prepare("INSERT INTO signins (state, provider, challenge, back, pkce, exp) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(state, provider, challenge, back, pkce, this.t() + STATE_TTL).run();
+    return { state, codeChallenge: await sha256b64(pkce) };
+  }
+
+  // One use only: the row is deleted as it is read.
+  async takeSignin(state) {
+    const s = await this.db.prepare("DELETE FROM signins WHERE state = ? RETURNING *").bind(String(state || "")).first();
+    if (!s || s.exp < this.t()) return null;
+    return s;
+  }
+
+  // Sign-in step 2: find or make the account, then hand out a one-use, 60-second ticket that
+  // only the browser holding the matching verifier can redeem.
+  async finishSignin(provider, providerId, challenge) {
+    const subject = await this.subject(provider, providerId);
+    let acc = await this.db.prepare("SELECT id FROM accounts WHERE provider = ? AND subject = ?").bind(provider, subject).first();
+    if (!acc) {
+      const id = randomToken(16);
+      await this.db.prepare("INSERT INTO accounts (id, provider, subject, joined_month) VALUES (?, ?, ?, ?) ON CONFLICT (provider, subject) DO NOTHING")
+        .bind(id, provider, subject, monthOf(this.now())).run();
+      acc = await this.db.prepare("SELECT id FROM accounts WHERE provider = ? AND subject = ?").bind(provider, subject).first();
+    }
+    const ticket = randomToken(32);
+    await this.db.prepare("INSERT INTO tickets (hash, account_id, challenge, exp) VALUES (?, ?, ?, ?)")
+      .bind(await sha256b64(ticket), acc.id, challenge, this.t() + TICKET_TTL).run();
+    return ticket;
+  }
+
+  async redeem(ticket, verifier) {
+    if (typeof ticket !== "string" || typeof verifier !== "string" || ticket.length > 100 || verifier.length > 200) return [400, { error: "bad request" }];
+    const t = await this.db.prepare("DELETE FROM tickets WHERE hash = ? RETURNING *").bind(await sha256b64(ticket)).first();
+    if (!t) return [401, { error: "This sign-in link was already used. Please sign in again." }];
+    if (t.exp < this.t()) return [401, { error: "Sign-in took too long. Please try again." }];
+    if ((await sha256b64(verifier)) !== t.challenge) return [401, { error: "This sign-in belongs to another browser. Please sign in again." }];
+    const token = randomToken(32);
+    await this.db.prepare("INSERT INTO sessions (token_hash, account_id, exp) VALUES (?, ?, ?)")
+      .bind(await sha256b64(token), t.account_id, this.t() + SESSION_TTL).run();
+    return [200, { token, account: await this.accountView(t.account_id) }];
+  }
+
+  async session(tokenHash) {
+    if (!tokenHash) return null;
+    const s = await this.db.prepare("SELECT account_id, exp FROM sessions WHERE token_hash = ?").bind(tokenHash).first();
+    if (!s) return null;
+    if (s.exp < this.t()) { await this.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run(); return null; }
+    return s.account_id;
+  }
+
+  async accountView(id) {
+    const a = await this.db.prepare("SELECT provider, joined_month FROM accounts WHERE id = ?").bind(id).first();
+    if (!a) return null;
+    const { results } = await this.db.prepare("SELECT month FROM contributions WHERE account_id = ? ORDER BY month").bind(id).all();
+    return { provider: a.provider, joined_month: a.joined_month, months: results.map((r) => r.month) };
+  }
+
+  async signout(tokenHash) {
+    await this.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+    return [200, { ok: true }];
+  }
+
+  // Save this month's record. Sharing again in the same month replaces it.
+  async contribute(accountId, record) {
+    const rec = clean(record, this.cfg.versions);
+    if (!rec) return [400, { error: "This report can't be compared. Make a new report with the latest version and try again." }];
+    const month = monthOf(this.now());
+    const had = await this.db.prepare("SELECT 1 AS x FROM contributions WHERE account_id = ? AND month = ?").bind(accountId, month).first();
+    await this.db.prepare(`INSERT INTO contributions (account_id, month, scoring_version, level, ${HABITS.join(", ")})
+      VALUES (?, ?, ?, ?, ${HABITS.map(() => "?").join(", ")})
+      ON CONFLICT (account_id, month) DO UPDATE SET scoring_version = excluded.scoring_version, level = excluded.level,
+      ${HABITS.map((h) => `${h} = excluded.${h}`).join(", ")}`)
+      .bind(accountId, month, rec.scoring_version, rec.level, ...HABITS.map((h) => rec.habits[h])).run();
+    return [200, { ok: true, month, replaced: !!had, account: await this.accountView(accountId) }];
+  }
+
+  // Everything kept about you, as JSON. The keyed hash is left out: it means nothing to you.
+  async exportData(accountId) {
+    const a = await this.db.prepare("SELECT provider, joined_month FROM accounts WHERE id = ?").bind(accountId).first();
+    if (!a) return [404, { error: "No data for this account." }];
+    const { results } = await this.db.prepare("SELECT * FROM contributions WHERE account_id = ? ORDER BY month").bind(accountId).all();
+    return [200, {
+      account: { provider: a.provider, joined_month: a.joined_month },
+      contributions: results.map((r) => ({ month: r.month, scoring_version: r.scoring_version, level: r.level,
+        habits: Object.fromEntries(HABITS.map((h) => [h, r[h]])) })),
+      note: "This is everything the compare service keeps about you. Months already published are group totals only.",
+    }];
+  }
+
+  // Delete the account, every row it saved and every session, in one step.
+  async deleteAccount(accountId) {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM contributions WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM tickets WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM sessions WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM accounts WHERE id = ?").bind(accountId),
+    ]);
+    return [200, { ok: true }];
+  }
+
+  /* Freeze every finished month that has no release yet. A month's totals are built once,
+     from that month's rows only, so releases never overlap and later changes can't be
+     subtracted from them. Months under MIN_GROUP are marked as not published. */
+  async publish() {
+    const cur = monthOf(this.now());
+    const { results } = await this.db.prepare(
+      `SELECT DISTINCT c.month, c.scoring_version FROM contributions c
+       LEFT JOIN releases r ON r.month = c.month AND r.scoring_version = c.scoring_version
+       WHERE c.month < ? AND r.month IS NULL`).bind(cur).all();
+    for (const { month, scoring_version: v } of results) {
+      const { results: rows } = await this.db.prepare(
+        `SELECT level, ${HABITS.join(", ")} FROM contributions WHERE month = ? AND scoring_version = ?`).bind(month, v).all();
+      const rel = buildRelease(rows, month, v, this.cfg.MIN_GROUP);
+      const body = rel ? JSON.stringify(rel) : JSON.stringify({ month, scoring_version: v, n: null, published: false });
+      await this.db.prepare("INSERT INTO releases (month, scoring_version, body) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+        .bind(month, v, body).run();
+    }
+  }
+
+  async sweep() {
+    const t = this.t();
+    await this.db.batch(["signins", "tickets", "sessions"].map((tb) => this.db.prepare(`DELETE FROM ${tb} WHERE exp < ?`).bind(t)));
+  }
+
+  async releases() {
+    const { results } = await this.db.prepare("SELECT body FROM releases ORDER BY month, scoring_version").all();
+    return results.map((r) => JSON.parse(r.body)).filter((r) => r.n !== null);
+  }
+
+  async dataIndex() {
+    await this.publish();
+    const all = await this.releases();
+    return [200, { license: LICENSE, min_group: this.cfg.MIN_GROUP,
+      releases: all.map((r) => ({ month: r.month, scoring_version: r.scoring_version, n: r.n, url: `/data/${r.month}.json` })) }];
+  }
+
+  async dataMonth(month) {
+    await this.publish();
+    const all = (await this.releases()).filter((r) => r.month === month);
+    if (!all.length) return [404, { error: "No published totals for that month." }];
+    return [200, { license: LICENSE, releases: all }];
+  }
+
+  // The newest published month for one scoring version, or null.
+  async story(version) {
+    await this.publish();
+    const all = (await this.releases()).filter((r) => r.scoring_version === version);
+    return [200, { story: all.length ? all[all.length - 1] : null }];
+  }
+
+  async summary() {
+    const acc = await this.db.prepare("SELECT COUNT(*) AS n FROM accounts").first();
+    const { results } = await this.db.prepare(
+      "SELECT month, scoring_version, COUNT(*) AS n FROM contributions GROUP BY month, scoring_version ORDER BY month").all();
+    return [200, { accounts: acc.n, months: results }];
+  }
+}
+
+/* ---- HTTP ------------------------------------------------------------------------------- */
+function allowedOrigins(env) {
+  return String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function cors(origin) {
+  return origin ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization", "Vary": "Origin" } : {};
+}
+function reply(body, status, origin, extra = {}) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...cors(origin), ...extra } });
+}
+async function sameText(a, b) {
+  const [x, y] = await Promise.all([sha256b64(String(a)), sha256b64(String(b))]);
+  return x === y;   // compare fixed-length hashes, not the secrets themselves
+}
+function bearer(req) {
+  const m = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get("Authorization") || "");
+  return m ? m[1] : null;
+}
 
 // Read a request body, refusing anything over `max` bytes without buffering it all.
 export async function readCapped(req, max) {
@@ -159,452 +327,97 @@ export async function readCapped(req, max) {
   return new TextDecoder().decode(all);
 }
 
-/* ---------------------------------------------------------------------------------------
-   The Durable Object. Its storage keys:
-     user:<uid>        {uid, provider, login, eligibleWeek, joinedWeek, status, via, lastShareWeek}
-                       uid: the GitHub id ("123") or "g:" + the Google id; login: the GitHub
-                       user name, or the Google email (so the owner can tell who to approve)
-     cool:<uid>        a deleted account that had shared or was blocked, so it can't come back
-                       and count again or escape the block
-     human:<hash>      a used Turnstile token (until the end of the next day), so one check
-                       can't be spent twice
-     state:<id>        sign-in in progress (5 minutes)       tick:<hash>  one-use ticket (60 s)
-     sess:<hash>       session (1 hour, only the hash of the token is kept)
-     week:<n>          counters for shares made in week n, until they are released
-     release:overall / release:habits   the latest frozen releases
-     checked, swept, hour, approvals:<day>     bookkeeping numbers
-   Multi-key changes go through commit(), one transaction, so a crash can't half-apply them.
-   No key ever holds a score next to an account. ------------------------------------------ */
-export class Bench {
-  constructor(state, env = {}, now = () => new Date(), rand = cryptoRand) {
-    this.storage = state.storage;
-    this.cfg = config(env);
-    this.now = now;
-    this.rand = rand;
-  }
-
-  async fetch(req) {
-    const url = new URL(req.url);
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const route = {
-      "/i/auth-start": () => this.authStart(body),
-      "/i/auth-state": () => this.authState(body),
-      "/i/auth-finish": () => this.authFinish(body),
-      "/i/redeem": () => this.redeem(body),
-      "/i/submit": () => this.submit(body),
-      "/i/share-check": () => this.shareCheck(body),
-      "/i/tick": async () => { await this.release(); return [200, { ok: true }]; },
-      "/i/rank-data": () => this.rankData(body),
-      "/i/stats": () => this.stats(),
-      "/i/delete": () => this.deleteAccount(body),
-      "/i/admin-users": () => this.adminUsers(),
-      "/i/admin-approve": () => this.adminApprove(body),
-    }[url.pathname];
-    if (!route) return Response.json({ error: "not found" }, { status: 404 });
-    const [status, out] = await route();
-    return Response.json(out, { status });
-  }
-
-  // All-or-nothing write: Cloudflare's storage transaction when there is one.
-  // Cloudflare takes at most 128 keys per put or delete call, so big changes go in chunks.
-  async commit(writes = {}, dels = []) {
-    const s = this.storage;
-    const entries = Object.entries(writes);
-    const ops = (st) => [
-      ...chunks(dels).map((c) => () => st.delete(c)),
-      ...chunks(entries).map((c) => () => st.put(Object.fromEntries(c))),
-    ];
-    if (s.transaction) return s.transaction(async (txn) => { for (const op of ops(txn)) await op(); });
-    // No await between the calls, so a Durable Object still commits them together.
-    await Promise.all(ops(s).map((op) => op()));
-  }
-
-  // Walk every key with a prefix, a page at a time (storage lists are paged).
-  async scan(prefix, fn) {
-    let startAfter;
-    for (;;) {
-      const page = await this.storage.list(startAfter ? { prefix, startAfter, limit: 1000 } : { prefix, limit: 1000 });
-      for (const [k, v] of page) { await fn(k, v); startAfter = k; }
-      if (page.size < 1000) return;
-    }
-  }
-
-  // ---- Sign-in ------------------------------------------------------------------------
-  async authStart({ challenge, origin, provider = "github" }) {
-    const id = randomToken(24);
-    const pkce = randomToken(32);
-    await this.storage.put("state:" + id, { challenge, origin, provider, pkce, exp: this.now().getTime() + STATE_TTL });
-    return [200, { state: id, codeChallenge: await sha256b64(pkce) }];
-  }
-
-  async authState({ state }) {
-    const key = "state:" + String(state || "");
-    const s = await this.storage.get(key);
-    if (!s) return [400, { error: "unknown or used sign-in" }];
-    await this.storage.delete(key);                      // one use only
-    if (s.exp < this.now().getTime()) return [400, { error: "sign-in took too long" }];
-    return [200, s];
-  }
-
-  async authFinish({ profile, challenge }) {
-    const now = this.now();
-    if (!profile || typeof profile.uid !== "string" || !profile.uid) return [400, { error: "bad profile" }];
-    const uid = profile.uid;
-    const key = "user:" + uid;
-    const writes = {}, dels = [];
-    let user = await this.storage.get(key);
-    if (!user) {
-      // A deleted account that comes back keeps its cooldown and any block.
-      const cool = await this.storage.get("cool:" + uid);
-      user = { uid, provider: profile.provider, joinedWeek: weekOf(now), lastShareWeek: cool ? cool.lastShareWeek : null,
-               status: cool && cool.blocked ? "blocked" : "pending", via: null };
-      if (cool) dels.push("cool:" + uid);
-    }
-    user.login = profile.login;
-    if (Number.isFinite(profile.createdAt)) {
-      // Store only the first whole week the account is old enough (rounded up, never early),
-      // not its creation date.
-      const exact = profile.createdAt + this.cfg.MIN_AGE_DAYS * DAY_MS;
-      let ew = weekOf(new Date(exact));
-      if (weekStart(ew).getTime() < exact) ew += 1;
-      user.eligibleWeek = ew;
-    } else {
-      user.eligibleWeek = user.joinedWeek;   // no age to check (Google): approval is the guard
-    }
-    // Open mode auto-approves only accounts whose age was checked (GitHub).
-    if (user.status === "pending" && this.cfg.ENROLLMENT === "open" && user.provider === "github" && this.oldEnough(user)) {
-      const dkey = "approvals:" + dayOf(now);
-      const done = (await this.storage.get(dkey)) || 0;
-      if (done < this.cfg.DAILY_APPROVALS) { user.status = "approved"; user.via = "auto"; writes[dkey] = done + 1; }
-    }
-    writes[key] = user;
-    const ticket = randomToken(32);
-    writes["tick:" + (await sha256b64(ticket))] = { uid, challenge, exp: now.getTime() + TICKET_TTL };
-    await this.commit(writes, dels);
-    return [200, { ticket }];
-  }
-
-  async redeem({ ticket, verifier }) {
-    if (typeof ticket !== "string" || typeof verifier !== "string") return [400, { error: "bad request" }];
-    const key = "tick:" + (await sha256b64(ticket));
-    const t = await this.storage.get(key);
-    if (!t) return [401, { error: "unknown or used ticket" }];
-    await this.storage.delete(key);                      // one use only
-    if (t.exp < this.now().getTime()) return [401, { error: "ticket expired" }];
-    if ((await sha256b64(verifier)) !== t.challenge) return [401, { error: "ticket belongs to another browser" }];
-    const token = randomToken(32);
-    await this.storage.put("sess:" + (await sha256b64(token)), { uid: t.uid, exp: this.now().getTime() + SESSION_TTL });
-    return [200, { token, account: await this.accountView(t.uid) }];
-  }
-
-  async session(tokenHash) {
-    const s = tokenHash && (await this.storage.get("sess:" + tokenHash));
-    if (!s) return null;
-    if (s.exp < this.now().getTime()) { await this.storage.delete("sess:" + tokenHash); return null; }
-    return (await this.storage.get("user:" + s.uid)) || null;
-  }
-
-  oldEnough(user) {
-    return Number.isInteger(user.eligibleWeek) && weekOf(this.now()) >= user.eligibleWeek;
-  }
-
-  // Each account counts once, ever. After that its rank stays unlocked.
-  hasShared(user) {
-    return user.lastShareWeek !== null && user.lastShareWeek !== undefined;
-  }
-
-  async accountView(uid) {
-    const u = await this.storage.get("user:" + uid);
-    if (!u) return null;
-    const status = u.status === "approved" && !this.oldEnough(u) ? "too_new" : u.status;
-    return {
-      login: u.login, provider: u.provider, status,
-      shared: this.hasShared(u),
-      sharedWeek: this.hasShared(u) ? weekDate(u.lastShareWeek) : null,
-      oldEnoughFrom: status === "too_new" ? weekDate(u.eligibleWeek) : null,
-    };
-  }
-
-  // ---- Sharing ------------------------------------------------------------------------
-  // Before the person check: may this session share at all? If it already shared (say, a
-  // retry after a lost reply), the answer is the receipt, with no new Turnstile needed.
-  async shareCheck({ tokenHash }) {
-    const user = await this.session(tokenHash);
-    if (!user) return [401, { error: "sign in again" }];
-    if (user.status !== "approved") return [403, { error: "account not approved yet", status: user.status }];
-    if (!this.oldEnough(user)) return [403, { error: "account too new", status: "too_new" }];
-    if (this.hasShared(user)) return [200, { ok: true, already: true, account: await this.accountView(user.uid) }];
-    return [200, { ok: true, already: false }];
-  }
-
-  async submit({ tokenHash, record, humanHash }) {
-    const [st, pre] = await this.shareCheck({ tokenHash });
-    if (st !== 200 || pre.already) return [st, pre];
-    const user = await this.session(tokenHash);
-    const rec = clean(record);
-    if (!rec) return [400, { error: "invalid record" }];
-    if (typeof humanHash !== "string" || !humanHash) return [403, { error: "couldn't confirm you're a person" }];
-    if (await this.storage.get("human:" + humanHash)) return [403, { error: "that person check was already used" }];
-    await this.release();                                // close last week first, so this share joins a later release
-    if (!(await this.underHourlyCap())) return [429, { error: "busy, try again later" }];
-    const wk = weekOf(this.now());
-    const w = (await this.storage.get("week:" + wk)) || emptyWeek();
-    const auto = user.via === "auto" ? 1 : 0;
-    w.n += 1; w.auto += auto;
-    w.score[band(rec.score)] += 1;
-    w.hall += 1; w.hauto += auto;
-    if (Object.keys(rec.dimensions).length) {
-      w.hn += 1;
-      for (const d of DIMS) w.dims[d][band(rec.dimensions[d])] += 1;
-    }
-    user.lastShareWeek = wk;
-    // One transaction: the share counts, the account is marked and the person check is spent,
-    // or none of them happen.
-    await this.commit({ ["week:" + wk]: w, ["user:" + user.uid]: user,
-      // Kept until the end of the next day: long enough to outlive the check, and only a day,
-      // not a time, so it doesn't record when the share happened.
-      ["human:" + humanHash]: { exp: (dayOf(this.now()) + 2) * DAY_MS } });
-    return [200, { ok: true, account: await this.accountView(user.uid) }];
-  }
-
-  async underHourlyCap() {
-    const hour = Math.floor(this.now().getTime() / 3600000);
-    const cur = (await this.storage.get("hour")) || { h: hour, c: 0 };
-    if (cur.h !== hour) { cur.h = hour; cur.c = 0; }
-    if (cur.c >= this.cfg.HOURLY_CAP) return false;
-    cur.c += 1;
-    await this.storage.put("hour", cur);
-    return true;
-  }
-
-  /* Once a week: pool the unreleased shares of the last WINDOW_WEEKS closed weeks. If the
-     pool reaches MIN_N, publish it (with noise) and zero those counters, so every share is in
-     exactly one overall release. Habits pool separately and publish once HABIT_MIN shares
-     (with or without habits) are waiting. Counters older than the window are dropped unreleased. */
-  async release() {
-    await this.sweep();                                  // daily, on its own marker
-    const cur = weekOf(this.now());
-    if ((await this.storage.get("checked")) === cur) return;
-    const { MIN_N, HABIT_MIN, EPS_OVERALL, EPS_HABIT, EPS_HABIT_COUNT, WINDOW_WEEKS } = this.cfg;
-    const weeks = [];
-    await this.scan("week:", (k, v) => { weeks.push([k, v]); });
-    const pool = emptyWeek();
-    const inPool = [], dels = [];
-    for (const [key, w] of weeks) {
-      const n = Number(key.slice(5));
-      if (n >= cur) continue;                            // this week is still open
-      if (n < cur - WINDOW_WEEKS) { dels.push(key); continue; }
-      inPool.push([key, w]);
-      pool.n += w.n; pool.auto += w.auto; pool.hall += w.hall; pool.hauto += w.hauto; pool.hn += w.hn;
-      w.score.forEach((c, i) => { pool.score[i] += c; });
-      for (const d of DIMS) w.dims[d].forEach((c, i) => { pool.dims[d][i] += c; });
-    }
-    const label = weekStart(cur).toISOString().slice(0, 10);
-    const writes = { checked: cur };
-    if (pool.n >= MIN_N) {
-      writes["release:overall"] = { week: label, n: pool.n, enrollment: enrollmentLabel(pool.auto, pool.n), bands: addNoise(pool.score, EPS_OVERALL, this.rand) };
-      for (const [, w] of inPool) { w.n = 0; w.auto = 0; w.score = zeros(); }
-    }
-    // Triggered by all shares in the pool, so it can't reveal whether one share had habits.
-    // The number with habits is published with its own noise.
-    if (pool.hall >= HABIT_MIN) {
-      // Publish only if the noisy count of habit shares is big enough to rank against;
-      // otherwise the cohort is still used up, so no second noisy look at it ever happens.
-      const hn = addNoise([pool.hn], EPS_HABIT_COUNT, this.rand)[0];
-      if (hn >= MIN_N) writes["release:habits"] = { week: label, n: hn, enrollment: enrollmentLabel(pool.hauto, pool.hall),
-        dims: Object.fromEntries(DIMS.map((d) => [d, addNoise(pool.dims[d], EPS_HABIT, this.rand)])) };
-      for (const [, w] of inPool) { w.hall = 0; w.hauto = 0; w.hn = 0; for (const d of DIMS) w.dims[d] = zeros(); }
-    }
-    for (const [key, w] of inPool) {
-      if (w.n === 0 && w.hall === 0) dels.push(key);
-      else writes[key] = w;
-    }
-    // Counter changes, the new releases and the "checked" mark land together or not at all.
-    await this.commit(writes, dels);
-  }
-
-  // Once a day, on its own marker: delete expired sign-ins, tickets, sessions and spent
-  // person checks, in pages. If it fails, the next request tries again.
-  async sweep() {
-    const day = dayOf(this.now());
-    if ((await this.storage.get("swept")) === day) return;
-    const t = this.now().getTime();
-    const dels = [];
-    for (const prefix of ["state:", "tick:", "sess:", "human:"]) {
-      await this.scan(prefix, (key, v) => { if (v.exp < t) dels.push(key); });
-    }
-    for (const c of chunks(dels)) await this.storage.delete(c);   // 128 keys per call
-    await this.storage.put("swept", day);
-  }
-
-  nextCheck() {
-    return weekStart(weekOf(this.now()) + 1).toISOString().slice(0, 10);
-  }
-
-  async rankData({ tokenHash }) {
-    const user = await this.session(tokenHash);
-    if (!user) return [401, { error: "sign in again" }];
-    if (user.status === "blocked") return [403, { error: "this account can't see rankings" }];
-    if (!this.hasShared(user)) return [403, { error: "share to see your rank" }];
-    await this.release();
-    return [200, {
-      overall: (await this.storage.get("release:overall")) || null,
-      habits: (await this.storage.get("release:habits")) || null,
-      min_n: this.cfg.MIN_N, habit_min: this.cfg.HABIT_MIN, next_check: this.nextCheck(),
-    }];
-  }
-
-  // Public: when the next check is, and how big the last release was. No live counts.
-  async stats() {
-    await this.release();
-    const rel = await this.storage.get("release:overall");
-    return [200, { last_release: rel ? { week: rel.week, n: rel.n } : null, min_n: this.cfg.MIN_N, next_check: this.nextCheck() }];
-  }
-
-  async deleteAccount({ tokenHash }) {
-    const user = await this.session(tokenHash);
-    if (!user) return [401, { error: "sign in again" }];
-    const id = user.uid;
-    const dels = ["user:" + id];
-    // Sign out everywhere: every session and unused ticket of this account.
-    for (const prefix of ["sess:", "tick:"]) {
-      await this.scan(prefix, (key, v) => { if (v.uid === id) dels.push(key); });
-    }
-    // Keep just enough to stop a delete-and-rejoin from counting twice or escaping a block:
-    // the account number, the week it shared, and whether it was blocked.
-    const writes = {};
-    if (this.hasShared(user) || user.status === "blocked") {
-      writes["cool:" + id] = { lastShareWeek: this.hasShared(user) ? user.lastShareWeek : null, blocked: user.status === "blocked" };
-    }
-    await this.commit(writes, dels);
-    return [200, { ok: true }];
-  }
-
-  // ---- Owner ----------------------------------------------------------------------------
-  async adminUsers() {
-    const users = [];
-    await this.scan("user:", (k, u) => {
-      users.push({ id: u.uid, provider: u.provider, login: u.login, status: u.status, approved_by: u.via || null,
-                   joined_week: weekStart(u.joinedWeek).toISOString().slice(0, 10),
-                   old_enough_from: weekDate(u.eligibleWeek), shared: this.hasShared(u) });
-    });
-    return [200, { users }];
-  }
-
-  // `id` as /admin/users lists it: a GitHub id ("123") or a Google one ("g:...").
-  async adminApprove({ id, status = "approved" }) {
-    if (!["approved", "pending", "blocked"].includes(status)) return [400, { error: "bad status" }];
-    if ((typeof id !== "string" && !Number.isInteger(id)) || String(id).length > 80) return [400, { error: "bad id" }];
-    const key = "user:" + String(id);
-    const u = await this.storage.get(key);
-    if (!u) return [404, { error: "no such user" }];
-    u.status = status;
-    if (status === "approved") u.via = "owner";
-    await this.storage.put(key, u);
-    return [200, { ok: true }];
-  }
+// Where sign-in returns: a page on an allowed site. The ticket rides in the #fragment, which
+// browsers never send to a server; it works once, for 60 seconds, and only with the verifier
+// that stayed in the page's own storage.
+function safeBack(back, allowed) {
+  try {
+    const u = new URL(back);
+    if (!allowed.includes(u.origin)) return null;
+    return u.origin + u.pathname;
+  } catch (e) { return null; }
 }
-
-/* ---------------------------------------------------------------------------------------
-   The front Worker: checks that need no storage, the calls out to GitHub, Google and Turnstile
-   (kept outside the Durable Object so its one-at-a-time step is never paused mid-way),
-   and the sign-in popup page. --------------------------------------------------------- */
-function allowedOrigins(env) {
-  return String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function cors(origin) {
-  return origin ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization", "Vary": "Origin" } : {};
-}
-function reply(body, status, origin) {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...cors(origin) } });
-}
-async function sameText(a, b) {
-  const [x, y] = await Promise.all([sha256b64(String(a)), sha256b64(String(b))]);
-  return x === y;   // compare fixed-length hashes, not the secrets themselves
-}
-function bearer(req) {
-  const m = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get("Authorization") || "");
-  return m ? m[1] : null;
-}
-
-// The popup's last page: hands the one-use ticket to the site's tab, then closes.
-function popupPage(origin, payload) {
-  const nonce = randomToken(16);
-  const html = `<!doctype html><meta charset="utf-8"><title>Signing in</title><p>Signing you in…</p>
-<script nonce="${nonce}">if (window.opener) window.opener.postMessage(${JSON.stringify({ type: "aif-signin", ...payload })}, ${JSON.stringify(origin)}); window.close();</script>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
-    "Referrer-Policy": "no-referrer" } });
+function goBack(back, params) {
+  return new Response(null, { status: 302, headers: { Location: back + "#" + new URLSearchParams(params).toString(),
+    "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }
 
 export default {
   async fetch(req, env) {
-    const http = env.HTTP || fetch;                       // tests swap in fake GitHub/Google/Turnstile
+    const http = env.HTTP || fetch;                       // tests swap in fake providers
     const url = new URL(req.url);
     const allowed = allowedOrigins(env);
     const origin = req.headers.get("Origin");
     const okOrigin = origin && allowed.includes(origin) ? origin : null;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(okOrigin) });
-    try { config(env); } catch (e) { return reply({ error: "service not set up" }, 503, okOrigin); }
-    const stub = env.BENCH.get(env.BENCH.idFromName("global"));
-    const call = async (path, body) => {
-      const res = await stub.fetch(new Request("https://bench" + path, { method: "POST", body: JSON.stringify(body || {}) }));
-      return [res.status, await res.json()];
-    };
-    const redirectUri = (env.PUBLIC_URL || url.origin) + "/auth/callback";
+    let svc;
+    try { svc = new Service(env, env.NOW); } catch (e) { return reply({ error: "service not set up" }, 503, okOrigin); }
+    const base = env.PUBLIC_URL || url.origin;
+    const clientFor = (p) => (p === "github"
+      ? { id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET }
+      : { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET });
 
+    // ---- Sign-in (full-page redirects, no popups) ----
     if (req.method === "GET" && url.pathname === "/auth/start") {
+      const provider = url.searchParams.get("provider");
       const challenge = url.searchParams.get("challenge") || "";
-      const pageOrigin = url.searchParams.get("origin") || "";
-      const provider = url.searchParams.get("provider") || "github";
-      if (!allowed.includes(pageOrigin) || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return reply({ error: "bad sign-in request" }, 400);
-      if (!["github", "google"].includes(provider)) return reply({ error: "bad sign-in request" }, 400);
-      if (!(provider === "google" ? env.GOOGLE_CLIENT_ID : env.GITHUB_CLIENT_ID)) return reply({ error: "this sign-in isn't set up" }, 503);
-      const [, s] = await call("/i/auth-start", { challenge, origin: pageOrigin, provider });
-      const args = { redirectUri, state: s.state, codeChallenge: s.codeChallenge };
-      return Response.redirect(provider === "google"
-        ? googleAuthorizeUrl({ ...args, clientId: env.GOOGLE_CLIENT_ID })
-        : githubAuthorizeUrl({ ...args, clientId: env.GITHUB_CLIENT_ID, base: env.GITHUB_BASE || undefined }), 302);
+      const back = safeBack(url.searchParams.get("back") || "", allowed);
+      if (!PROVIDERS.includes(provider) || !back || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return reply({ error: "bad sign-in request" }, 400);
+      const client = clientFor(provider);
+      if (!client.id || !client.secret) return goBack(back, { aif_error: "This sign-in option isn't switched on yet." });
+      // Each start saves a row, so the limit is checked before anything is written.
+      if (env.LIMITER) {
+        const { success } = await env.LIMITER.limit({ key: "start:" + (req.headers.get("CF-Connecting-IP") || "unknown") });
+        if (!success) return goBack(back, { aif_error: "Too many tries. Please wait a minute." });
+      }
+      const s = await svc.startSignin(provider, challenge, back);
+      const redirectUri = `${base}/auth/callback/${provider}`;
+      const make = provider === "github" ? githubAuthorizeUrl : googleAuthorizeUrl;
+      const providerBase = provider === "github" ? env.GITHUB_BASE : env.GOOGLE_BASE;
+      return Response.redirect(make({ clientId: client.id, redirectUri, state: s.state, codeChallenge: s.codeChallenge,
+        ...(providerBase ? { base: providerBase } : {}) }), 302);
     }
-    if (req.method === "GET" && url.pathname === "/auth/callback") {
-      const [st, s] = await call("/i/auth-state", { state: url.searchParams.get("state") });
-      if (st !== 200) return new Response("This sign-in link has expired. Close this window and try again.", { status: 400 });
-      const code = url.searchParams.get("code");
-      const google = s.provider === "google";
-      const profile = code && (google
-        ? await googleProfile({ http, clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET,
-            code, redirectUri, codeVerifier: s.pkce, now: Date.now() })
-        : await githubProfile({ http, clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET,
-            code, redirectUri, codeVerifier: s.pkce,
-            base: env.GITHUB_BASE || undefined, apiBase: env.GITHUB_API_BASE || undefined }));
-      if (!profile) return popupPage(s.origin, { error: (google ? "Google" : "GitHub") + " sign-in failed" });
-      const [, f] = await call("/i/auth-finish", { profile, challenge: s.challenge });
-      return popupPage(s.origin, { ticket: f.ticket });
+    const cb = /^\/auth\/callback\/(github|google)$/.exec(url.pathname);
+    if (req.method === "GET" && cb) {
+      const provider = cb[1];
+      const s = await svc.takeSignin(url.searchParams.get("state"));
+      if (!s || s.provider !== provider) return new Response("This sign-in link has expired. Go back and try again.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      if (!url.searchParams.get("code")) return goBack(s.back, { aif_error: "Sign-in was cancelled." });
+      const client = clientFor(provider);
+      const args = { http, clientId: client.id, clientSecret: client.secret, code: url.searchParams.get("code"),
+        redirectUri: `${base}/auth/callback/${provider}`, codeVerifier: s.pkce };
+      const id = provider === "github"
+        ? await githubSubject({ ...args, ...(env.GITHUB_BASE ? { base: env.GITHUB_BASE, apiBase: env.GITHUB_API_BASE } : {}) }).catch(() => null)
+        : await googleSubject({ ...args, now: svc.t(), ...(env.GOOGLE_TOKEN_URL ? { tokenUrl: env.GOOGLE_TOKEN_URL } : {}) }).catch(() => null);
+      if (!id) return goBack(s.back, { aif_error: "Sign-in didn't work. Please try again." });
+      const ticket = await svc.finishSignin(provider, id, s.challenge);
+      return goBack(s.back, { aif_ticket: ticket });
     }
-    if (url.pathname === "/stats" && req.method === "GET") {
-      const [st, out] = await call("/i/stats");
-      return reply(out, st, okOrigin || "*");
+
+    // ---- Open data: anyone may read it ----
+    const pub = okOrigin || "*";
+    if (req.method === "GET" && url.pathname === "/data/index.json") { const [st, out] = await svc.dataIndex(); return reply(out, st, pub); }
+    const dm = /^\/data\/(\d{4}-\d{2})\.json$/.exec(url.pathname);
+    if (req.method === "GET" && dm) { const [st, out] = await svc.dataMonth(dm[1]); return reply(out, st, pub); }
+    if (req.method === "GET" && url.pathname === "/story") {
+      const [st, out] = await svc.story(String(url.searchParams.get("v") || "").slice(0, 12)); return reply(out, st, pub);
     }
+
+    // ---- Owner ----
     if (url.pathname.startsWith("/admin/")) {
       const tok = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
       if (!env.ADMIN_TOKEN || !(await sameText(tok, env.ADMIN_TOKEN))) return reply({ error: "not allowed" }, 403);
-      if (req.method === "GET" && url.pathname === "/admin/users") { const [st, out] = await call("/i/admin-users"); return reply(out, st); }
-      if (req.method === "POST" && url.pathname === "/admin/approve") {
-        const body = await readCapped(req, MAX_BODY);
-        let j = {}; try { j = JSON.parse(body || "{}"); } catch (e) { /* bad json */ }
-        const [st, out] = await call("/i/admin-approve", j); return reply(out, st);
-      }
+      if (req.method === "GET" && url.pathname === "/admin/summary") { const [st, out] = await svc.summary(); return reply(out, st); }
       return reply({ error: "not found" }, 404);
     }
 
-    // Everything below is called by the site's own pages only.
+    // ---- Everything below is called by the site's own pages only ----
     if (!okOrigin) return reply({ error: "origin not allowed" }, 403);
     if (req.method === "POST") {
       if (!/^application\/json\b/i.test(req.headers.get("Content-Type") || "")) return reply({ error: "send JSON" }, 415, okOrigin);
       if (env.LIMITER) {
         const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "unknown" });
-        if (!success) return reply({ error: "too many requests" }, 429, okOrigin);
+        if (!success) return reply({ error: "Too many tries. Please wait a minute." }, 429, okOrigin);
       }
     }
     const readJson = async () => {
@@ -615,44 +428,33 @@ export default {
     if (req.method === "POST" && url.pathname === "/auth/redeem") {
       const j = await readJson();
       if (j.tooLarge) return reply({ error: "too large" }, 413, okOrigin);
-      const [st, out] = await call("/i/redeem", { ticket: j.ticket, verifier: j.verifier });
+      const [st, out] = await svc.redeem(j.ticket, j.verifier);
       return reply(out, st, okOrigin);
     }
     const token = bearer(req);
     const tokenHash = token ? await sha256b64(token) : null;
-    if (req.method === "POST" && url.pathname === "/submit") {
+    const accountId = await svc.session(tokenHash);
+    if (!accountId) return reply({ error: "Please sign in again." }, 401, okOrigin);
+    if (req.method === "GET" && url.pathname === "/me") return reply({ account: await svc.accountView(accountId) }, 200, okOrigin);
+    if (req.method === "GET" && url.pathname === "/me/export") {
+      const [st, out] = await svc.exportData(accountId);
+      return reply(out, st, okOrigin, { "Content-Disposition": 'attachment; filename="ai-fluency-my-data.json"' });
+    }
+    if (req.method === "POST" && url.pathname === "/contribute") {
       const j = await readJson();
       if (j.tooLarge) return reply({ error: "too large" }, 413, okOrigin);
-      if (!tokenHash) return reply({ error: "sign in first" }, 401, okOrigin);
-      if (!env.TURNSTILE_SECRET) return reply({ error: "service not set up" }, 503, okOrigin);   // never share unchecked
-      // Already shared (a retry after a lost reply)? Answer with the receipt, no new check.
-      const [pst, pre] = await call("/i/share-check", { tokenHash });
-      if (pst !== 200 || pre.already) return reply(pre, pst, okOrigin);
-      const human = await turnstileOk({ http, secret: env.TURNSTILE_SECRET, token: j.turnstile,
-        hostname: env.TURNSTILE_HOSTNAME, action: env.TURNSTILE_ACTION ?? "share" });
-      if (!human) return reply({ error: "couldn't confirm you're a person" }, 403, okOrigin);
-      // The service also spends this check's hash, in the same step as the vote.
-      const [st, out] = await call("/i/submit", { tokenHash, record: j.record, humanHash: await sha256b64(j.turnstile) });
+      const [st, out] = await svc.contribute(accountId, j.record);
       return reply(out, st, okOrigin);
     }
-    if (req.method === "GET" && url.pathname === "/rank-data") {
-      if (!tokenHash) return reply({ error: "sign in first" }, 401, okOrigin);
-      const [st, out] = await call("/i/rank-data", { tokenHash });
-      return reply(out, st, okOrigin);
-    }
-    if (req.method === "POST" && url.pathname === "/account/delete") {
-      if (!tokenHash) return reply({ error: "sign in first" }, 401, okOrigin);
-      const [st, out] = await call("/i/delete", { tokenHash });
-      return reply(out, st, okOrigin);
-    }
+    if (req.method === "POST" && url.pathname === "/me/delete") { const [st, out] = await svc.deleteAccount(accountId); return reply(out, st, okOrigin); }
+    if (req.method === "POST" && url.pathname === "/auth/signout") { const [st, out] = await svc.signout(tokenHash); return reply(out, st, okOrigin); }
     return reply({ error: "not found" }, 404, okOrigin);
   },
 
-  // Daily cron (wrangler.toml): clean up, and publish a ready cohort on the first day of a
-  // week, even if nobody visits.
+  // Daily cron (wrangler.toml): sweep expired sign-in rows and freeze finished months.
   async scheduled(event, env, ctx) {
-    const stub = env.BENCH.get(env.BENCH.idFromName("global"));
-    const job = stub.fetch(new Request("https://bench/i/tick", { method: "POST", body: "{}" }));
+    const svc = new Service(env, env.NOW);
+    const job = Promise.all([svc.sweep(), svc.publish()]);
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   },
 };

@@ -24,9 +24,18 @@
 <dialog id="dlg" aria-labelledby="dlgT">
  <form method="dialog" class="dlg">
   <h2 id="dlgT">Share this to compare?</h2>
-  <div><h3>This is everything that's shared</h3><pre class="rec" id="rec"></pre></div>
+  <div><h3>What's shared</h3><ul class="terms">
+   <li>Your level, from 1 to 5.</li>
+   <li>Each habit as a rounded number, in steps of 10%, like "30 to 40%".</li>
+   <li>Which version of the rules made those numbers.</li>
+  </ul></div>
   <div><h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
-  <p>The comparison page opens on the AI Fluency site. It asks you to sign in with GitHub so each account counts once, then adds this record to the weekly totals and throws the record away. Your scores are never stored with your name, so a share can't be taken back later.</p>
+  <div><h3>What happens next</h3><ul class="terms">
+   <li>You sign in with Google or GitHub, so each person counts once.</li>
+   <li>Your rounded numbers are saved once a month, linked to your account but not to your name or email.</li>
+   <li>You can delete them at any time. Months already published stay as they are.</li>
+   <li>Only group totals are published, for anyone to see and use. A group is only shown once enough people are in it.</li>
+  </ul></div>
   <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
   <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
  </form>

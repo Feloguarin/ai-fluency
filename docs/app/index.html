@@ -9,13 +9,9 @@
 <meta property="og:description" content="A private report on your AI habits, built in your browser. Then, if you want, see how you stack up against other builders. Your scores are never stored with your name.">
 <meta property="og:type" content="website">
 <script>
-  // Site configuration. COMPARE_URL is the compare service (see /compare-service).
-  // Leave it empty and the rank button explains that comparisons aren't switched on yet.
-  window.AIF_CONFIG = Object.assign({
-    COMPARE_URL: "https://ai-fluency-compare.feloguarin.workers.dev",
-    TURNSTILE_SITEKEY: "0x4AAAAAAGrK5ZKIt86I46Kg",
-    MIN_BUILDERS_FOR_RANKING: 200,
-  }, window.AIF_CONFIG || {});
+  // Site configuration. Comparing with others happens on the compare page, from the
+  // "Compare me" button at the end of your report.
+  window.AIF_CONFIG = Object.assign({}, window.AIF_CONFIG || {});
 </script>
 <style>
   :root {
@@ -113,19 +109,12 @@
   .report-actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
 
   /* Compare */
-  .compare { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
-  @media (max-width: 880px) { .compare { grid-template-columns: 1fr; } }
   .notice { border: 1px solid var(--ink); padding: 20px; background: #fff; }
   .notice h3 { font-size: 16px; margin-bottom: 8px; }
   .notice ul { margin: 10px 0 0 18px; font-size: 14px; color: var(--ink-2); }
   .notice li { margin: 4px 0; }
   .notice .never { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13px; }
   pre.payload { margin-top: 12px; font: 12px/1.5 var(--mono); background: var(--ink); color: #e9e5da; padding: 14px; overflow: auto; max-height: 340px; }
-  .rank { border: 1px solid var(--ink); }
-  .rank-head { padding: 18px; border-bottom: 1px solid var(--ink); }
-  .rank-big { font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
-  .rank-row { display: grid; grid-template-columns: 120px 1fr 52px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--rule); font-size: 13px; }
-  .rank-row:last-child { border-bottom: none; }
   .bar { position: relative; height: 8px; background: var(--paper-2); }
   .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
 
@@ -150,7 +139,6 @@
   <span class="badge mono-label">OPEN SOURCE · MIT</span>
   <nav class="nav" aria-label="Main navigation">
     <a href="#build">Build your report</a>
-    <a href="#compare-block">Compare</a>
     <a href="#privacy">Privacy</a>
     <a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noreferrer">GitHub ↗</a>
   </nav>
@@ -168,18 +156,6 @@
       </div>
       <p class="caption"><span>Your report is built on your computer, by this page. Comparing with others is a separate, optional step.</span></p>
     </div>
-    <aside class="snapshot" aria-label="Community benchmark">
-      <div class="snapshot-top"><span class="mono-label"><span class="dot" style="display:inline-block;margin-right:6px"></span>The community benchmark</span><span class="mono-label">v0.1</span></div>
-      <div class="snapshot-grid">
-        <div class="stat"><div class="stat-value" id="snap-n">…</div><div class="mono-label">Accounts in the last ranking</div></div>
-        <div class="stat"><div class="stat-value" id="snap-need">200</div><div class="mono-label">Needed for a ranking</div></div>
-        <div class="stat"><div class="stat-value" id="snap-next">…</div><div class="mono-label">Next check</div></div>
-        <div class="stat"><div class="stat-value">1</div><div class="mono-label">Share per account</div></div>
-      </div>
-      <div class="snapshot-bottom">
-        <div id="snap-note">Each GitHub or Google account signs in and counts once. Share to see where you rank.</div>
-      </div>
-    </aside>
   </section>
 
   <section class="block" id="build" aria-labelledby="build-title">
@@ -225,40 +201,8 @@
     <div class="report-actions">
       <button class="btn ghost small" id="open-full">Open full screen ↗</button>
       <button class="btn ghost small" id="save">Save report (.html)</button>
-      <a class="btn small" href="#compare-block">See how I rank →</a>
     </div>
-    <iframe class="report-frame" id="report" title="Your AI fluency report" sandbox="allow-scripts allow-popups"></iframe>
-  </section>
-
-  <section class="block" id="compare-block" hidden aria-labelledby="compare-title">
-    <div class="kicker"><span class="num">03</span><span class="mono-label">Optional · scores only</span></div>
-    <h2 id="compare-title">See how you rank against other builders.</h2>
-    <p class="section-lede">Your rank is the thank-you for sharing. Sign in with GitHub or Google so each account counts once, then add your scores. Read what that sends, and see the exact scores, before you decide.</p>
-    <div class="compare">
-      <div class="notice" role="note">
-        <h3>What sharing does</h3>
-        <p style="font-size:14px">It sends <strong>your scores</strong>: your overall score and your 5 habit scores. Not which tools you use. (If your tools can't show one of the habits, only the overall score is sent.) To prove it's you, the request also carries your sign-in pass and Cloudflare's person check, which looks at signals from your browser.</p>
-        <ul>
-          <li>No prompts, chats, code or file contents, no file or project names</li>
-          <li><strong>Sign-in:</strong> GitHub tells us your user name, account id and how old the account is. Google tells us your account id and email address (Google doesn't say how old the account is). We keep your account id, your GitHub user name or your Google email (so the site owner can tell who to approve), the week you joined, for GitHub the week the account turns 180 days old, whether it's approved (and by whom) and the week you shared. If you delete your account, we keep only its id, the week it shared and whether it was blocked, so it can't be counted twice. Nothing is saved on your computer</li>
-          <li><strong>Your scores are never stored with your name.</strong> They're added to counts the moment they arrive</li>
-          <li>Each approved account's scores count once, ever, even if you delete and rejoin. Sharing unlocks your rank for good, unless the account is blocked</li>
-          <li>Accounts must be approved (by the site owner, while sign-ups are invite-only; Google accounts always), and GitHub accounts must be 180+ days old, which makes it hard for one person to pose as many. The rankings combine approved accounts; we can't prove each one is a different person</li>
-          <li>Each ranking is a fresh group of 200 or more accounts. The overall ranking shows its exact size; the habit ranking shows a noisy count; the score counts in both get random noise. Someone who knows everyone else's scores, but nothing about yours, guesses your 10-point range right about 1 time in 5 on average (a blind guess is 1 in 10). They can do better if they already know something about your score, like which week you shared, or if you share from two accounts</li>
-          <li>The limit: the site owner could match a share to an account using the service's 30-day backups. We don't, and we say so here</li>
-        </ul>
-        <p class="never">Once counted, your scores are part of the totals and can't be taken out later. <button class="linkbtn" id="toggle-payload">Show the exact scores sent</button></p>
-        <pre class="payload" id="payload" hidden></pre>
-        <div class="run-row">
-          <button class="btn" id="signin-github">Sign in with GitHub</button>
-          <button class="btn" id="signin-google">Sign in with Google</button>
-          <div id="human" hidden></div>
-          <button class="btn" id="share" hidden>Share and see my rank</button>
-          <span class="status" id="share-status" aria-live="polite"></span>
-        </div>
-      </div>
-      <div class="rank" id="rank" hidden aria-live="polite"></div>
-    </div>
+    <iframe class="report-frame" id="report" title="Your AI fluency report" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
   </section>
 
   <section class="block" id="privacy" aria-labelledby="privacy-title">
@@ -270,10 +214,10 @@
       <div class="arrow">→</div>
       <div class="step"><span class="mono-label">02 / Your report</span><h3>Only you see it</h3><p>The report exists only in this tab. Nothing is sent while it's built, and no account is needed.</p></div>
       <div class="arrow">→</div>
-      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Scores only, never with your name</h3><p>Sharing sends your scores, never content. You sign in so each account counts once, and you can see the exact scores before they're sent.</p></div>
+      <div class="step"><span class="mono-label">03 / Only if you choose</span><h3>Rounded numbers, never your name</h3><p>Your report's last screen has a Compare me button. It shows in plain words what's shared, and nothing is sent unless you agree and sign in.</p></div>
     </div>
     <div class="faq">
-      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page, the public benchmark totals and the engine files load, and then nothing else. The engine's outside files (Pyodide and its packages) must match pinned fingerprints, the two analysis files come from this site and are open source, and the engine blocks every other network request it tries. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
+      <details><summary>How can I check that nothing is uploaded?</summary><p>Open your browser's developer tools, go to the Network tab, and build your report. You'll see the page and the engine files load, and then nothing else. The engine's outside files (Pyodide and its packages) must match pinned fingerprints, the two analysis files come from this site and are open source, and the engine blocks every other network request it tries. Or build once, turn off your Wi-Fi, and build again: it still works.</p></details>
       <details><summary>Why does the browser say “upload”?</summary><p>That's the browser's wording for any page that reads files you pick. Here the files are read into this tab's memory and analyzed there. They are never sent to a server.</p></details>
       <details><summary>Does writing, research or slide work count?</summary><p>Yes, when it happens in the tools above, including Claude desktop tasks. Chats in ChatGPT and Claude on the web aren't stored on your computer, so they aren't included yet. Support for their export files is next on the list.</p></details>
       <details><summary>What does a high score mean?</summary><p>That your logs show strong working habits with AI: you brief it clearly, check what it gives you, give it the right context, steer it when it drifts, and use the right tools. It rates habits, not how much you use AI.</p></details>
@@ -289,7 +233,6 @@
 <!-- ?v= is a fingerprint of each file, so a changed script is never served from an old cache.
      The web app test checks it; it prints the right line when a fingerprint is out of date. -->
 <script src="paths.js?v=0e6791538c"></script>
-<script src="rank.js?v=3bfa7afdad"></script>
-<script src="app.js?v=ec30aa57e6"></script>
+<script src="app.js?v=42e7a79a9c"></script>
 </body>
 </html>

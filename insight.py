@@ -7032,7 +7032,7 @@ def _v2_automatic_items(episodes):
     return items
 
 
-_V2_SCORING_VERSION = "2.0.0"
+_V2_SCORING_VERSION = "2.1.0"
 _V2_LEVEL_NAMES = ["Starting", "Developing", "Proficient", "Advanced", "Expert"]
 _V2_LEVEL_CRITERIA = [
     {"level": 2, "text": "Any two habits at 25% or more"},
@@ -7063,14 +7063,14 @@ def _v2_habit_stats(counts):
             "coverage": coverage, "enough": n >= 20 and 5 * n >= 4 * (n + u)}
 
 
-def _v2_level(coding):
+def _v2_level(stats):
     def meets(key, threshold):
-        habit = coding[key]
+        habit = stats[key]
         return habit["enough"] and (habit["x"] * 100 >= threshold * habit["n"]
                                     if threshold else habit["x"] > 0)
 
     def missing(key, threshold):
-        habit = coding[key]
+        habit = stats[key]
         n = habit["n"]
         target = (threshold * n + 99) // 100 if threshold else 1
         return {"habit": key, "need": threshold / 100, "have": habit["rate"],
@@ -7080,13 +7080,13 @@ def _v2_level(coding):
     goals = {}
     unknown = False
     gaps = []
-    starter = [key for key in coding if meets(key, 25)]
+    starter = [key for key in stats if meets(key, 25)]
     if len(starter) < 2:
-        outstanding = sorted((key for key in coding if key not in starter),
-                             key=lambda key: (not coding[key]["enough"], -(coding[key]["rate"] or 0)))
+        outstanding = sorted((key for key in stats if key not in starter),
+                             key=lambda key: (not stats[key]["enough"], -(stats[key]["rate"] or 0)))
         goals = {key: 25 for key in outstanding}
         gaps = [missing(key, 25) for key in outstanding[:2 - len(starter)]]
-        unknown = (len(starter) + sum(not habit["enough"] for habit in coding.values())) >= 2
+        unknown = (len(starter) + sum(not habit["enough"] for habit in stats.values())) >= 2
     else:
         value = 2
         for target_level, thresholds in _V2_LEVEL_RATES.items():
@@ -7095,12 +7095,12 @@ def _v2_level(coding):
             carry = ("rules", "saved_steps")
             if target_level == 4 and not any(meets(key, 0) for key in carry):
                 # Present the closer of the two options. Either one would meet this requirement.
-                preferred = max(carry, key=lambda key: (not coding[key]["enough"], coding[key]["x"], coding[key]["n"]))
+                preferred = max(carry, key=lambda key: (not stats[key]["enough"], stats[key]["x"], stats[key]["n"]))
                 gaps.append(missing(preferred, 0))
             if target_level == 5:
                 gaps.extend(missing(key, 0) for key in carry if not meets(key, 0))
             if gaps:
-                unknown = any(not coding[gap["habit"]]["enough"] for gap in gaps)
+                unknown = any(not stats[gap["habit"]]["enough"] for gap in gaps)
                 break
             value = target_level
     next_level = {"value": value + 1, "name": _V2_LEVEL_NAMES[value], "missing": gaps} if value < 5 else None
@@ -7155,7 +7155,6 @@ def build_report_data_v2(corpus, source=None):
             uses.append(_v2_classify_use(prompts, actions))
 
     counts = defaultdict(Counter)
-    coding_counts = defaultdict(Counter)
     brief_parts = Counter({"goal": 0, "limit": 0, "done": 0})
     outcomes = Counter({"passed": 0, "failed": 0, "unknown": 0})
     kinds = Counter()
@@ -7164,8 +7163,6 @@ def build_report_data_v2(corpus, source=None):
     def add(ep, habit, value):
         if habit in ep["available"]:
             counts[habit][value] += 1
-            if ep["code"]:
-                coding_counts[habit][value] += 1
 
     for ep in episodes:
         if _v2_task_start(ep):
@@ -7199,11 +7196,14 @@ def build_report_data_v2(corpus, source=None):
         if item["kind"] != "automatic_check" or automatic_count <= 3:
             filtered_setup.append(item)
 
-    level, goals = _v2_level({key: _v2_habit_stats(coding_counts[key]) for key in _V2_HABITS})
+    # One number per habit: the level reads the same counts the report shows.
+    # Check after the last change only counts coding tasks, by definition (see above).
+    stats = {key: _v2_habit_stats(counts[key]) for key in _V2_HABITS}
+    level, goals = _v2_level(stats)
     habits = {}
     for key, (name, loop, d4) in _V2_HABITS.items():
         goal = goals[key] / 100 if key in goals else None
-        habits[key] = {"name": name, "loop": loop, "d4": d4, **_v2_habit_stats(counts[key]),
+        habits[key] = {"name": name, "loop": loop, "d4": d4, **stats[key],
                        "goal": goal, "goal_level": level["next"]["value"] if goal is not None else None,
                        "detail": {}}
     n_briefs = habits["say_what_you_need"]["n"]
@@ -7244,8 +7244,76 @@ def _terminal_summary_v2(data, path):
     return "\n".join(lines)
 
 
+_V2_HISTORY_FILE = "insight_history_v2.json"
+_V2_HISTORY_KEEP = 120
+
+
+def _v2_history_entry(data, source_key):
+    """The dated summary kept after each report: level plus count and rate per habit. Numbers
+    only (no prompts, names or paths), so the history file says nothing the report didn't."""
+    level = data.get("level") or {}
+    habits = {}
+    for key, h in (data.get("habits") or {}).items():
+        enough = bool(h.get("enough")) and h.get("rate") is not None
+        habits[key] = {"x": h.get("x"), "n": h.get("n"), "rate": h.get("rate")} if enough else None
+    return {"date": data.get("generated"), "source": source_key,
+            "scoring_version": data.get("scoring_version"),
+            "level": level.get("value"), "at_least": bool(level.get("at_least")), "habits": habits}
+
+
+def _v2_record_history(archive_dir, source_key, data, record=True):
+    """Keep one summary per day and source in <archive>/insight_history_v2.json, and return this
+    source's summaries made with the same scoring version, oldest first (today's included).
+    Summaries from another scoring version are kept on disk but never compared."""
+    if not archive_dir:
+        return []
+    path = os.path.join(os.path.expanduser(archive_dir), _V2_HISTORY_FILE)
+    hist = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        hist = [h for h in loaded if isinstance(h, dict) and h.get("date")] if isinstance(loaded, list) else []
+    except (OSError, ValueError):
+        hist = []
+    entry = _v2_history_entry(data, source_key)
+    if record and entry["date"]:
+        hist = [h for h in hist if not (h.get("source") == source_key and h.get("date") == entry["date"])]
+        hist.append(entry)
+        hist.sort(key=lambda h: (str(h.get("date")), str(h.get("source"))))
+        hist = hist[-_V2_HISTORY_KEEP:]
+        tmp = path + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(hist, fh, indent=2)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+    else:
+        hist = hist + [entry]
+    seen = {}
+    for h in hist:
+        if h.get("source") == source_key and h.get("scoring_version") == entry["scoring_version"]:
+            seen[h["date"]] = h
+    return [seen[d] for d in sorted(seen)]
+
+
 def _write_report(args, corpus, result, source=None, legacy=None, on_report=None):
     data = build_report_data_v2(corpus, source)
+    if legacy is None:
+        use_archive = not (getattr(args, "no_archive", False) or getattr(args, "path", None))
+        history = _v2_record_history(
+            args.archive if use_archive else None, source or "combined", data,
+            record=not getattr(args, "quiet", False),
+        )
+        if history:
+            data["history"] = history
     document = legacy if legacy is not None else render_report_v2(data)
     out_path = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
@@ -7469,6 +7537,7 @@ a{color:inherit}
 .bs path{fill:var(--empty)}
 .bs .on path{fill:var(--you)}
 .bs.goal .on path{fill:var(--goal)}
+.bs .part path{fill:var(--you);opacity:.4}
 /* bars */
 .bars{display:grid;gap:22px;max-width:640px;margin:0 auto;text-align:left}
 .bl{display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:8px}
@@ -7513,6 +7582,7 @@ footer li{margin:4px 0}
 .anim .ch.in .ring .arc{transition:stroke-dashoffset 1.2s cubic-bezier(.3,.9,.3,1) .3s;stroke-dashoffset:var(--o)}
 /* fork */
 .fork{width:min(680px,100%);height:auto;display:block;margin:0 auto}
+.change{width:min(680px,100%);height:auto;display:block;margin:0 auto;overflow:visible}
 .anim .ch .fork .flow{clip-path:inset(0 100% 0 0)}
 .anim .ch.in .fork .flow{transition:clip-path 1.1s ease-out .3s;clip-path:inset(0 0 0 0)}
 /* clusters */
@@ -7669,7 +7739,7 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .shr{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 /* additions for the data-driven report */
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.rec{margin:0;max-height:220px;overflow:auto;background:var(--soft);border-radius:12px;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;text-align:left}
+.terms{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;text-align:left;font-size:15px;line-height:1.45}
 .crit{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .crit li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}
 .crit li b{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--you)}
@@ -7701,9 +7771,18 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 <dialog id="dlg" aria-labelledby="dlgT">
  <form method="dialog" class="dlg">
   <h2 id="dlgT">Share this to compare?</h2>
-  <div><h3>This is everything that's shared</h3><pre class="rec" id="rec"></pre></div>
+  <div><h3>What's shared</h3><ul class="terms">
+   <li>Your level, from 1 to 5.</li>
+   <li>Each habit as a rounded number, in steps of 10%, like "30 to 40%".</li>
+   <li>Which version of the rules made those numbers.</li>
+  </ul></div>
   <div><h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
-  <p>The comparison page opens on the AI Fluency site. It asks you to sign in with GitHub so each account counts once, then adds this record to the weekly totals and throws the record away. Your scores are never stored with your name, so a share can't be taken back later.</p>
+  <div><h3>What happens next</h3><ul class="terms">
+   <li>You sign in with Google or GitHub, so each person counts once.</li>
+   <li>Your rounded numbers are saved once a month, linked to your account but not to your name or email.</li>
+   <li>You can delete them at any time. Months already published stay as they are.</li>
+   <li>Only group totals are published, for anyone to see and use. A group is only shown once enough people are in it.</li>
+  </ul></div>
   <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
   <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
  </form>
@@ -7751,6 +7830,15 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const pct = (r) => Math.round((r || 0) * 100);
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const tens = (r) => Math.max(0, Math.min(10, Math.round((r || 0) * 10)));
+// Rate in words. Under 1 in 10 says "1 in 20", not a rounded-up "1 in 10".
+const inTen = (r) => {
+  r = r || 0;
+  if (r <= 0) return "none";
+  if (r >= 0.095) return r < 1 && tens(r) === 10 ? "over 9 in 10" : `${tens(r)} in 10`;
+  if (r < 0.01) return "under 1 in 100";
+  const n = 1 / r;
+  return `1 in ${n < 12.5 ? Math.round(n) : [15, 20, 25, 30, 40, 50, 100].reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a)}`;
+};
 const plural = (n, one, many) => n === 1 ? one : (many || one + "s");
 const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (motion && "IntersectionObserver" in window) document.documentElement.classList.add("anim");
@@ -7787,7 +7875,7 @@ const T = {
   say_what_you_need: {
     good: "You give the AI the whole job up front.", grow: "Give the AI the whole job in your first message.",
     goodTell: (h) => `<b>${h.x} of ${h.n}</b> of your first messages had the goal, a limit and how to tell it's done.`,
-    growTell: (h) => `Only <b>${tens(h.rate) || "under 1"} in 10</b> of your first messages give the whole job.` + (h.goal != null ? ` At Level ${h.goal_level} it's <b>${tens(h.goal)} in 10</b>.` : "") + " Without it, the AI has to guess.",
+    growTell: (h) => (h.rate > 0 ? `Only <b>${inTen(h.rate)}</b> of your first messages give the whole job.` : "None of your first messages give the whole job yet.") + (h.goal != null ? ` At Level ${h.goal_level} it's <b>${tens(h.goal)} in 10</b>.` : "") + " Without it, the AI has to guess.",
     head: (h) => [`Clear asks`, `I give my AI the whole job up front, ${pct(h.rate)}% of the time.`, `I give my AI the whole job up front, <em>${pct(h.rate)}% of the time.</em>`],
     stat: (h) => [`${pct(h.rate)}%`, "of first messages give the whole job"],
   },
@@ -7874,7 +7962,9 @@ CH.squares = (h) => {
   const d = h.detail || {}, kinds = d.kinds || {};
   const counts = `<div class="counts"><h3>What counts as a check</h3><ul><li class="ok">Ran the tests</li><li class="ok">Opened the page or app</li><li class="ok">Ran it and read the output</li><li class="no">Only re-read the code</li></ul></div>`;
   const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear` : "";
-  return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, unit.replace(/^ · /, "")) };
+  // Asking for a check is good, but only a check that really ran counts.
+  const asked = d.requested ? `You asked for a check in ${d.requested} ${plural(d.requested, "task")}. Only checks that ran count` : "";
+  return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, asked, unit.replace(/^ · /, "")) };
 };
 CH.msgs = (h) => {
   const p = (h.detail && h.detail.parts) || null, b = (h.detail && h.detail.briefs) || h.n;
@@ -7889,10 +7979,15 @@ CH.msgs = (h) => {
  </div>`, fine: "Examples are made up" + share };
 };
 const BUBBLE = '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
-const bubbles = (on, cls) => `<div class="bs${cls ? " " + cls : ""}" role="img" aria-label="${on} in 10">${Array.from({ length: 10 }, (_, i) => `<span class="${i < on ? "on" : ""}">${BUBBLE}</span>`).join("")}</div>`;
+// Ten bubbles. A rate under 1 in 10 lights part of the first bubble instead of a whole one.
+const bubbles = (r, cls) => {
+  const on = r >= 0.095 ? tens(r) : 0;
+  const part = !on && r > 0;
+  return `<div class="bs${cls ? " " + cls : ""}" role="img" aria-label="${inTen(r)}">${Array.from({ length: 10 }, (_, i) => `<span class="${i < on ? "on" : part && i === 0 ? "part" : ""}">${BUBBLE}</span>`).join("")}</div>`;
+};
 CH.bubbles = (h) => {
-  let rows = `<div class="br"><span>You</span>${bubbles(tens(h.rate))}<b>${tens(h.rate)} in 10</b></div>`;
-  if (h.goal != null) rows += `<div class="br"><span>Level ${h.goal_level}</span>${bubbles(tens(h.goal), "goal")}<b>${tens(h.goal)} in 10</b></div>`;
+  let rows = `<div class="br"><span>You</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
+  if (h.goal != null) rows += `<div class="br"><span>Level ${h.goal_level}</span>${bubbles(h.goal, "goal")}<b>${inTen(h.goal)}</b></div>`;
   return { html: `<div class="bub">${rows}</div>`, fine: "" };
 };
 CH.bars = (h) => {
@@ -8013,12 +8108,42 @@ S.push(sec({ id: "c7", n: "Summary", title: "All 8 habits at a glance.",
   <div class="leg"><span><i class="y" style="border-radius:4px"></i>you</span><span><i style="width:16px;height:4px;border-radius:2px;background:var(--goal)"></i>next level goal</span><span><i style="border:1.5px dashed var(--mute);background:transparent"></i>not enough yet</span></div>`,
   tell: "A longer petal means you do it more often." }));
 post.push(drawRose);
+// change over time (from the dated summaries kept on this computer)
+const HIST = (D.history || []).filter((h) => h && h.date && h.habits);
+if (HIST.length >= 2) {
+  const first = HIST[0], last = HIST[HIST.length - 1];
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = (d) => { const [y, m, dd] = String(d).split("-").map(Number); return m ? `${MON[m - 1]} ${dd}${y !== +String(last.date).slice(0, 4) ? ", " + y : ""}` : esc(d); };
+  const rate = (e, k) => e.habits[k] && e.habits[k].rate != null ? e.habits[k].rate : null;
+  const rows = ORDER.filter((k) => rate(first, k) != null && rate(last, k) != null)
+    .map((k) => ({ k, a: rate(first, k), b: rate(last, k), d: rate(last, k) - rate(first, k) }));
+  const up = rows.filter((r) => r.d >= 0.05).sort((x, y) => y.d - x.d), down = rows.filter((r) => r.d <= -0.05).sort((x, y) => x.d - y.d);
+  const since = day(first.date);
+  const lv0 = first.level, lv1 = last.level;
+  const title = lv0 && lv1 && lv1 > lv0 ? `You went up from Level ${lv0} to Level ${lv1} since ${since}.`
+    : lv0 && lv1 && lv1 < lv0 ? `You moved from Level ${lv0} to Level ${lv1} since ${since}.`
+    : `Here's how you've changed since ${since}.`;
+  let tell = up.length ? `Your biggest step: <b>${esc(name(up[0].k).toLowerCase())}</b>, from ${pct(up[0].a)}% to ${pct(up[0].b)}%.` : rows.length ? "Your habits look about the same as before." : "";
+  if (down.length) tell += ` Watch <b>${esc(name(down[0].k).toLowerCase())}</b>: it went from ${pct(down[0].a)}% to ${pct(down[0].b)}%.`;
+  const W = 680, L0 = 200, R0 = 640, RH = 44, x = (r) => L0 + (R0 - L0) * r;
+  const svg = rows.length ? `<svg class="change" viewBox="0 0 ${W} ${rows.length * RH + 34}" role="img" aria-label="${esc(rows.map((r) => `${name(r.k)}: ${pct(r.a)}% then, ${pct(r.b)}% now`).join(". "))}.">
+ ${rows.map((r, i) => { const y = 24 + i * RH + RH / 2; return `<text x="${L0 - 16}" y="${y + 5}" text-anchor="end" style="fill:var(--ink, currentColor)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">${esc(name(r.k))}</text>
+ <line x1="${L0}" y1="${y}" x2="${R0}" y2="${y}" style="stroke:var(--empty)" stroke-width="6" stroke-linecap="round"/>
+ <line x1="${x(r.a)}" y1="${y}" x2="${x(r.b)}" y2="${y}" style="stroke:var(--you)" stroke-width="6" stroke-linecap="round" opacity=".45"/>
+ <circle cx="${x(r.a)}" cy="${y}" r="7" style="fill:var(--bg, #fff);stroke:var(--mute)" stroke-width="2.5"/>
+ <circle cx="${x(r.b)}" cy="${y}" r="9" style="fill:var(--you)"/>`; }).join("\n ")}
+ <text x="${L0}" y="14" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">0%</text>
+ <text x="${R0}" y="14" text-anchor="end" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">100%</text></svg>
+ <div class="leg"><span><i style="background:transparent;border:2.5px solid var(--mute);border-radius:50%"></i>${since}</span><span><i class="y" style="border-radius:50%"></i>now</span></div>` : "";
+  S.push(sec({ id: "hist", n: "Over time", title, viz: svg, tell: tell || "Keep running your report. Habits show up here once each has enough examples on two different days.",
+    fine: `${HIST.length} reports since ${since} · saved only on this computer, never sent` }));
+}
 // compare
 S.push(`<section class="ch cta" id="c8">
  <div class="n">Next</div>
  <h2>See where you stand among other people.</h2>
  <div class="viz"><svg class="world" viewBox="0 0 420 120" aria-hidden="true" id="crowd"></svg></div>
- <p class="tell">A second report compares each habit with everyone who chose to share. You see exactly what's shared before anything is sent.</p>
+ <p class="tell">A second report compares each habit with everyone who chose to share. Before anything is sent, you see in plain words what's shared and agree to it.</p>
  <p class="shr"><button class="btn" id="cmpBtn" type="button">Compare me</button>${SHARE_BTN}</p>
 </section>`);
 
@@ -8178,11 +8303,10 @@ if (document.documentElement.classList.contains("anim")) {
   draw(0);
 }
 
-/* compare: show the exact record, then open the comparison page with it */
+/* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
   const rec = D.bench || null;
-  $("rec").textContent = rec ? JSON.stringify(rec, null, 2) : "No record: not enough data yet.";
   $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {

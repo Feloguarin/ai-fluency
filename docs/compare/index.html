@@ -179,6 +179,11 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .join .k{color:#9fb2ab}
 .join p{color:#b9cbc4;font-size:17px}
 .join pre{margin:14px 0 0;text-align:left;background:#13221d;border:1px solid #22322d;border-radius:14px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d4f57a;white-space:pre-wrap;max-height:260px;overflow:auto}
+.join[hidden]{display:none}
+.join .signin{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
+.join .signin .btn{min-width:220px}
+.join .signin .btn:disabled{opacity:.45;cursor:not-allowed}
+.join .note{font-size:14px;color:#9fb2ab}
 .join .status{margin-top:18px;border:1px solid #2f443d;border-radius:14px;padding:14px 16px;text-align:left;display:grid;gap:6px}
 .join .status b{color:#fff}
 .join .bar{height:10px;border-radius:5px;background:#22322d;overflow:hidden}.join .bar i{display:block;height:100%;background:#d4f57a;border-radius:5px}
@@ -188,6 +193,38 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .join .note{font-size:13.5px;color:#9fb2ab}
 .join a{color:#d4f57a}
 .join .down{margin-top:26px;font-size:14px;color:#9fb2ab}
+/* Real results, shown after sign-in in place of the made-up preview */
+.real{display:contents}
+.real[hidden]{display:none}
+.rs .meta{font-size:14px;opacity:.75;margin-top:14px}
+.rs .tell a{color:inherit}
+.rlv{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:end;height:200px;margin-top:22px}
+.rlv div{display:grid;align-content:end;justify-items:center;gap:6px;height:100%;font-size:14px;color:#9fb2ab}
+.rlv i{display:block;width:100%;border-radius:8px 8px 0 0;background:#2f5a4e;min-height:4px}
+.rlv .me i{background:#d4f57a}.rlv .me{color:#fff;font-weight:700}
+.rlv .x i{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
+.rhb{display:grid;gap:14px;margin-top:22px}
+.rhb .row{display:grid;grid-template-columns:minmax(130px,1fr) 2fr;gap:6px 14px;align-items:center}
+.rhb .nm{font-size:15px;color:#e8efe9}.rhb .nm small{display:block;color:#9fb2ab;font-size:13px}
+.rhb .strip{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px}
+.rhb .strip i{display:block;height:100%;background:#2f5a4e}
+.rhb .strip i.me{background:#d4f57a}.rhb .strip i.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
+.rhb .scale{display:flex;justify-content:space-between;font-size:12.5px;color:#9fb2ab;grid-column:2}
+.rref{display:grid;gap:22px;margin-top:22px}
+.rref .nm{font-size:15px;color:#e8efe9}.rref .nm small{display:block;color:#9fb2ab;font-size:13px;margin-top:2px}
+.rref .bars{display:grid;gap:6px;margin-top:8px}
+.rref .bar{display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13.5px;color:#9fb2ab}
+.rref .track{position:relative;height:18px;border-radius:6px;background:#16241f;overflow:hidden}
+.rref .track i{position:absolute;top:0;bottom:0;left:0;border-radius:6px;background:#2f5a4e}
+.rref .track i.me{background:#d4f57a}
+.rref .track b{position:absolute;top:0;bottom:0;background:#d4f57a;opacity:.35}
+.rref .you{color:#fff;font-weight:700}
+.rs .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:28px}
+.rs .viz{width:100%;max-width:720px;text-align:left}
+.rs .rlv{height:240px}
+#r-ref h2,#r-hb h2{font-size:clamp(30px,4.6vw,54px);max-width:20ch}
+@media(max-width:560px){.rhb{gap:12px}.rhb .row{grid-template-columns:1fr;gap:4px}.rhb .scale{grid-column:1}.rhb .row>span:empty{display:none}.rref .bar{grid-template-columns:72px 1fr 78px;gap:8px;font-size:12.5px}.rs .tell{font-size:16px}}
+html.joined .demo,html.joined .s:not(.rs){display:none}
 </style>
 </head>
 <body>
@@ -199,6 +236,7 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
  <div id="joinBody"></div>
  <p class="down">Below: a preview of the story you'll get, with made-up numbers. ↓</p>
 </section>
+<section id="real" class="real" hidden aria-labelledby="realT" aria-live="polite"></section>
 <section id="w0" class="s bk">
  <span class="k">Your place in the crowd</span>
  <div class="viz" style="margin-top:20px">
@@ -301,11 +339,11 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
   <h3>Shared</h3><div class="chips"><span>Level 2</span><span>Each habit, rounded to 10s</span><span>What you use AI for, rounded to 10s</span><span>Coding</span><span>Suggestion types</span></div>
   <h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div>
  </div>
- <p class="tell" style="color:var(--mute)">It was added to this week's totals and the record was thrown away. Your type and twins are worked out from those totals.</p>
+ <p class="tell" style="color:var(--mute)">It's saved with your account, never your name or email, and you can delete it at any time (months already published stay as they are). Your type and twins are worked out from the group totals.</p>
  <p style="margin-top:26px"><a class="btn o" href="../">Back to AI Fluency</a></p>
 </section>
 
-<footer>Groups under 50 people and squares under 25 people are never shown · totals only, your scores are never stored with your name · <a href="../#privacy">privacy</a></footer>
+<footer>Groups under 25 people are never shown · only group totals are published · your numbers are saved with your account, never your name or email · <a href="../#privacy">privacy</a> · <a href="data/">your data</a></footer>
 
 <dialog id="shDlg" class="sh" aria-labelledby="shT">
  <div class="dlg">
@@ -444,17 +482,28 @@ initShare({eyebrow:"My AI card",tag:"The Director",url:"https://feloguarin.githu
 const cnt=$("count");const run=()=>{if(!anim)return;const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/1100);cnt.textContent=fmt(Math.round(1240*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)};
 
 // story segments + reveal
-const S=[...document.querySelectorAll(".s")],seg=$("seg");seg.innerHTML=S.map(()=>"<i><b></b></i>").join("");const bars=[...seg.querySelectorAll("b")];
-const tint=()=>{const mid=innerHeight*.45;let cur=0;S.forEach((s,i)=>{const r=s.getBoundingClientRect();if(r.top<=mid)cur=i;const p=Math.max(0,Math.min(1,(mid-r.top)/r.height));bars[i].style.width=(p*100)+"%"});
+const seg=$("seg");let S=[],bars=[];
+const tint=()=>{if(!S.length)return;const mid=innerHeight*.45;let cur=0;S.forEach((s,i)=>{const r=s.getBoundingClientRect();if(r.top<=mid)cur=i;const p=Math.max(0,Math.min(1,(mid-r.top)/r.height));bars[i].style.width=(p*100)+"%"});
  const cls=S[cur].className;seg.style.color=/\blm\b|\bco\b/.test(cls)?"#0f2a24":/\bcr\b/.test(cls)?"#00463c":/\bth\b/.test(cls)?"var(--you)":"#d4f57a"};
-addEventListener("scroll",tint,{passive:true});addEventListener("resize",tint);tint();
-if(anim){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");if(e.target.id==="w0")run();io.unobserve(e.target)}}),{threshold:.3});S.forEach(s=>io.observe(s))}
+const io=anim?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");if(e.target.id==="w0")run();io.unobserve(e.target)}}),{threshold:.3}):null;
+/* (Re)builds the progress bar and reveal for a list of slides. The join script calls it with the
+   real slides after sign-in, so the bar counts only what the person can see. */
+const slides=list=>{S=list;seg.innerHTML=S.map(()=>"<i><b></b></i>").join("");bars=[...seg.querySelectorAll("b")];if(io)S.forEach(s=>io.observe(s));tint()};
+window.AIF_SLIDES=slides;
+addEventListener("scroll",tint,{passive:true});addEventListener("resize",tint);
+slides([...document.querySelectorAll(".s")]);
 }
 </script>
 <script>
-/* Join panel. Reads the record your report put in the link (#r=...), shows it, and
-   shows how many people have shared so far. The share itself goes through the compare
-   service (compare-service/ in the repo) once it's switched on. */
+/* The compare service (compare-service/ in the repo). Empty turns sign-in off. */
+window.AIF_COMPARE=Object.assign({API:"https://ai-fluency-compare.feloguarin.workers.dev"},window.AIF_COMPARE||{});
+</script>
+<script src="reference.js"></script>
+<script src="join.js"></script>
+<script>
+/* Join panel. Reads the record your report put in the link (#r=...) and asks only for
+   sign-in (Google or GitHub); the terms were already agreed in the report. The share itself
+   goes through the compare service (compare-service/ in the repo) once it's switched on. */
 {
 const CONFIG=Object.assign({API:"",MIN_N:200},window.AIF_COMPARE||{});
 const $=id=>document.getElementById(id);
@@ -465,16 +514,123 @@ try{const m=location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);if(m){const b=m[1].rep
  if(j&&j.schema==="af.bench.v1"&&Number.isInteger(j.level)&&j.level>=1&&j.level<=5&&j.habits&&KEYS.every(k=>j.habits[k]===null||(Number.isInteger(j.habits[k])&&j.habits[k]>=0&&j.habits[k]<=90&&j.habits[k]%10===0))){
   rec={schema:"af.bench.v1",scoring_version:String(j.scoring_version||"").slice(0,12),level:j.level,habits:Object.fromEntries(KEYS.map(k=>[k,j.habits[k]]))};}}}catch(_){}
 const body=$("joinBody");
-const recHtml=rec?`<p>This is everything your report would share. Nothing else.</p><pre>${esc(JSON.stringify(rec,null,2))}</pre>`
- :`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here with your record.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
-const status=(html)=>`<div class="status">${html}</div>`;
-body.innerHTML=recHtml+status(CONFIG.API?"Checking how many people have shared…":`<b>Comparisons open soon.</b><span class="note">The comparison service isn't switched on yet. Until it is, nothing can be sent from this page. Come back with your report's Compare button later.</span>`);
-if(CONFIG.API){
- fetch(CONFIG.API.replace(/\/$/,"")+"/stats",{credentials:"omit"}).then(r=>r.json()).then(s=>{
-  const n=(s.last_release&&s.last_release.n)||0,min=s.min_n||CONFIG.MIN_N;
-  body.querySelector(".status").innerHTML=`<b>${n.toLocaleString("en-US")} of ${min.toLocaleString("en-US")} people needed have shared.</b><div class="bar"><i style="width:${Math.min(100,100*n/min)}%"></i></div><span class="note">Your real place shows once ${min} people have shared. ${rec?"Sharing asks you to sign in with GitHub, so each account counts once.":""}</span>`+(rec?`<div class="acts"><button class="btn" id="shareGo" type="button">Sign in with GitHub and share</button></div>`:"");
-  const go=$("shareGo");if(go&&window.AIF_JOIN)go.addEventListener("click",()=>window.AIF_JOIN(rec));else if(go){go.disabled=true;go.title="Sharing opens soon"}
- }).catch(()=>{body.querySelector(".status").innerHTML="<b>The comparison service can't be reached right now.</b><span class='note'>Try again later.</span>"});
+/* After agreeing in the report, the only step left is sign-in: no more talk about the data.
+   window.AIF_JOIN(rec, provider) signs in with "google" or "github", saves the record and
+   resolves {account, story}; then the sign-in panel goes away and the real comparison shows.
+   window.AIF_RESUME(rec) does the same with no popup when a remembered session is still valid,
+   so later visits skip sign-in. Both come from join.js (built with the compare service). */
+/* Real comparison. Built only from the published group totals (story) and the person's own
+   rounded record, all in this browser. Habits are published in five groups of 20 points;
+   null means fewer than 25 people, so it's hidden. No type, twins or use data exists yet,
+   so those preview screens are not shown here. */
+const NAMES={say_what_you_need:"Say what you need",plan_first:"Plan before big changes",check_last_change:"Check after the last change",exact_fixes:"Say exactly what to fix",rules:"Turn repeat fixes into rules",saved_steps:"Reuse saved steps",check_handoffs:"Check work you hand off",check_before_sharing:"Check before you share it"};
+const G=["0-19","20-39","40-59","60-79","80-100"];
+const grp=v=>Math.min(4,Math.floor(v/20));
+const sum=a=>a.reduce((t,x)=>t+(x||0),0);
+const in100=(x,n)=>Math.round(100*x/n);
+function placeIn(row,mine){ // row: [5 counts|null]; returns {ahead, exact, small} or null
+ const total=sum(row);if(!total)return null;
+ if(row[mine]==null)return {small:true}; // their own group is hidden, so no honest number
+ const below=sum(row.slice(0,mine)),own=row[mine]||0;
+ return {ahead:Math.max(1,Math.min(99,in100(below+own/2,total))),exact:row.every(x=>x!==null)};
+}
+/* A first comparison with Anthropic's AI Fluency Index (reference.js). It needs no other
+   sharers, so it shows from day one. Different measures, so it's a rough guide, not a rank. */
+const slide=(id,cls,inner,label)=>`<section id="${id}" class="s rs ${cls}"${label?` aria-label="${esc(label)}"`:""}>${inner}</section>`;
+function refSlide(rec,cls){
+ const R=window.AIF_REFERENCE;if(!R)return "";
+ const rows=R.compare(rec.habits);if(!rows.length)return "";
+ const say={less:"less often than",same:"about as often as",more:"more often than"};
+ const top=rows.slice().sort((a,b)=>(b.lo-b.pct)-(a.lo-a.pct))[0];
+ const head=top.side==="more"?`You ${esc(NAMES[top.habit].toLowerCase())} <em>more often</em> than the chats Anthropic studied.`:top.side==="same"?`You ${esc(NAMES[top.habit].toLowerCase())} <em>about as often</em> as the chats Anthropic studied.`:`How you compare with <em>Anthropic's study</em>.`;
+ const items=rows.map(r=>`<div><div class="nm">${esc(NAMES[r.habit])}<small>In the study: ${esc(r.behavior)} (${esc(r.d4)}). You do it ${say[r.side]} the chats in the study.</small></div>
+  <div class="bars" role="img" aria-label="${esc(NAMES[r.habit])}: you ${r.lo} to ${r.hi}% of tasks; the study ${r.pct}% of chats.">
+   <div class="bar"><span class="you">You</span><div class="track"><i class="me" style="width:${r.lo}%"></i><b style="left:${r.lo}%;width:10%"></b></div><span class="you">${r.lo} to ${r.hi}%</span></div>
+   <div class="bar"><span>Study chats</span><div class="track"><i style="width:${r.pct}%"></i></div><span>${Math.round(r.pct)} in 100</span></div>
+  </div></div>`).join("");
+ return slide("r-ref",cls,`<span class="k">A first comparison</span><h2>${head}</h2>
+  <p class="tell">Anthropic looked at ${R.STUDY.chats.toLocaleString("en-US")} Claude.ai chats from ${esc(R.STUDY.window)} and counted how often each habit of its 4D AI Fluency framework showed up. ${rows.length===1?"One matches":`${rows.length===2?"Two":"Three"} match`} a habit in your report.</p>
+  <div class="viz"><div class="rref">${items}</div></div>
+  <p class="fine">A rough guide, not a ranking. Not the same measure: the study counts chats that showed the habit at least once, and your report counts your work task by task. Source: ${esc(R.STUDY.cite)}, <a href="${esc(R.STUDY.url)}" target="_blank" rel="noopener" style="color:inherit">anthropic.com</a>.</p>`);
+}
+const ctlSlide=()=>slide("r-ctl","th",`<span class="k">That's your story</span><h2>See you <em>next month.</em></h2>
+ <p class="tell">Share again next month to see how you've changed. What you shared is saved with your account, never your name or email.</p>
+ <div class="acts"><button class="btn o" type="button" id="rOut">Sign out</button></div>
+ <p style="margin-top:22px"><a class="btn o" href="../">Back to AI Fluency</a></p>`);
+/* Slides after sign-in. One chart per slide, never the same kind of chart twice in a row:
+   no month yet:   thanks (text) → study (paired bars) → see you next month
+   with a month:   crowd (big number) → level (columns) → habits (stacked strips)
+                   → study → see you next month */
+function showReal(rec,st){
+ const el=$("real");el.hidden=false;
+ let html="";
+ if(!st){
+  const ref=refSlide(rec,"bk");
+  html=slide("r-hi","lm",`<span class="k">Compare</span><h2 id="realT">You're in. <em>Thanks for sharing.</em></h2>
+   <p class="tell">You're one of the first. Your comparison with other people opens once at least 25 people have shared in one month, after that month ends. ${ref?"Until then, here's how you compare with a published study.":"Your report doesn't have enough examples yet for a first comparison. Run it again after a week or two of work."}</p>`)
+   +ref+ctlSlide();
+ }else{
+  const n=st.n,L=st.level||{},mine=rec.level,lvN=L[String(mine)];
+  let higher=0,unknownUp=false;for(let l=mine+1;l<=5;l++){if(L[String(l)]==null)unknownUp=true;else higher+=L[String(l)]}
+  const maxL=Math.max(1,...[1,2,3,4,5].map(l=>L[String(l)]||0));
+  const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. That group is hidden to keep small groups private.`;
+  const lvTell=higher||!unknownUp?`<b>${unknownUp?"At least ":""}${in100(higher,n)} in 100</b> are higher up.`:"";
+  const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"hidden":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(180*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
+  const rows=[];let best=null;
+  KEYS.forEach(k=>{const v=rec.habits[k];if(v==null)return;const h=(st.habits||{})[k];if(!h)return;
+   const row=G.map(g=>h[g]);const g=grp(v),pl=placeIn(row,g);if(!pl)return;
+   if(!pl.small&&(!best||pl.ahead>best.ahead))best={k,...pl};
+   const tot=sum(row)||1;
+   const strip=row.map((c,i)=>`<i class="${i===g?"me":""} ${c==null?"x":""}" style="flex:${c==null?.04:Math.max(.02,c/tot)}" title="${G[i]}%: ${c==null?"hidden":c+" people"}"></i>`).join("");
+   rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group is hidden to keep small groups private":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which is hidden to keep small groups private":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
+  const habitsSlide=rows.length?slide("r-hb","gr",`<span class="k">Your habits</span><h2>${best?`${NAMES[best.k]}: ahead of <em>${best.exact?"":"about "}${best.ahead} in 100</em> people.`:"How your habits <em>compare</em>."}</h2><p class="tell">Each bar is everyone, from doing it rarely (left) to almost always (right). Your group is bright.</p><div class="viz"><div class="rhb">${rows.join("")}</div><div class="rhb"><div class="row"><span></span><div class="scale"><span>0%</span><span>100%</span></div></div></div></div>`):"";
+  function monthName(m){const p=/^(\d{4})-(\d{2})$/.exec(m||"");return p?new Date(Date.UTC(+p[1],+p[2]-1,1)).toLocaleString("en-US",{month:"long",year:"numeric",timeZone:"UTC"}):m}
+  html=slide("r-hi","gr",`<span class="k">Your comparison</span><div class="viz" style="text-align:center"><div class="big">${n.toLocaleString("en-US")}</div></div><h1 id="realT">people shared how they work with AI in ${esc(monthName(st.month))}.</h1><p class="tell">Here's where <b>you</b> fit in.</p><p class="meta">Rules ${esc(st.scoring_version)} · group totals only · ${esc(st.license||"CC BY 4.0")}</p>`)
+   +slide("r-lv","bk",`<span class="k">Your level</span><h2>${lvHead}</h2>${lvTell?`<p class="tell">${lvTell}</p>`:""}<div class="viz"><div class="rlv" role="img" aria-label="People by level. You are at level ${mine}.">${lvBars}</div></div>`)
+   +habitsSlide
+   +refSlide(rec,habitsSlide?"bk":"gr")+ctlSlide();
+ }
+ el.innerHTML=html;
+ if(window.AIF_SLIDES)window.AIF_SLIDES([...el.querySelectorAll(".s")]);
+ $("rOut").onclick=()=>Promise.resolve(window.AIF_SIGNOUT&&window.AIF_SIGNOUT()).finally(()=>{location.reload();});
+}
+if(!rec){
+ body.innerHTML=`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
+}else{
+ const live=!!(CONFIG.API&&window.AIF_JOIN);
+ body.innerHTML=`<p>Sign in to see your comparison.</p>
+ <div class="acts signin"><button class="btn" type="button" data-p="google"${live?"":" disabled"}>Continue with Google</button><button class="btn o" type="button" data-p="github"${live?"":" disabled"}>Continue with GitHub</button></div>
+ <p class="note" id="joinNote">${live?"Signing in makes sure each account counts once.":"Comparisons open soon. Come back with your report's Compare button then."}</p>`;
+ const note=$("joinNote");
+ const btns=()=>body.querySelectorAll("[data-p]");
+ const done=(res)=>{
+  window.AIF_RESULT=res||null;
+  document.documentElement.classList.add("joined");$("join").hidden=true;
+  showReal(rec,res&&res.story);
+  scrollTo(0,0);
+ };
+ if(live&&window.AIF_RESUME){
+  btns().forEach((x)=>x.disabled=true);note.textContent="Checking if you're already signed in…";
+  Promise.resolve(window.AIF_RESUME(rec)).then((res)=>{
+   if(res)return done(res);
+   btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each account counts once.";
+   /* Already signed in here: still ask, so a link alone never shares for someone. */
+   if(window.AIF_SIGNED_IN&&window.AIF_SIGNED_IN()){
+    body.innerHTML=`<p>You're signed in. Share this report's level and habit scores to see your comparison.</p><div class="acts"><button class="btn" type="button" id="joinShare">Share and see my comparison</button></div><p class="note" id="joinNote2"></p>`;
+    $("joinShare").onclick=()=>{$("joinShare").disabled=true;
+     Promise.resolve(window.AIF_SHARE(rec)).then((r)=>{if(r)return done(r);location.reload();})
+      .catch((e)=>{$("joinShare").disabled=false;$("joinNote2").textContent=(e&&e.message)||"Couldn't share. Try again.";});};
+   }
+  }).catch((e)=>{btns().forEach((x)=>x.disabled=false);note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";});
+ }
+ body.querySelectorAll("[data-p]").forEach((b)=>b.addEventListener("click",()=>{
+  if(!live)return;
+  /* AIF_JOIN leaves the page for Google or GitHub sign-in. When the person comes back,
+     join.js restores #r= and AIF_RESUME (above) finishes the sign-in. */
+  let job;try{job=window.AIF_JOIN(rec,b.dataset.p);}catch(e){job=Promise.reject(e);}
+  btns().forEach((x)=>x.disabled=true);note.textContent="Signing in…";
+  Promise.resolve(job).then(done).catch((e)=>{note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";btns().forEach((x)=>x.disabled=false);});
+ }));
 }
 }
 </script>
