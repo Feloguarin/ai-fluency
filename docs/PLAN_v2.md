@@ -84,7 +84,7 @@ The deterministic engine finds candidates and evidence ids. The user's own AI re
 
 ### Benchmark data contract (PR 4)
 
-One consented POST, shown in full before sending:
+One consented POST. Before sending, the person sees plain terms (what is shared, what never is, that a share can't be taken back, and that group totals are published), not the raw record. The record looks like this:
 
 ```json
 {

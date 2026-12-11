@@ -331,7 +331,7 @@ S.push(`<section class="ch cta" id="c8">
  <div class="n">Next</div>
  <h2>See where you stand among other people.</h2>
  <div class="viz"><svg class="world" viewBox="0 0 420 120" aria-hidden="true" id="crowd"></svg></div>
- <p class="tell">A second report compares each habit with everyone who chose to share. You see exactly what's shared before anything is sent.</p>
+ <p class="tell">A second report compares each habit with everyone who chose to share. Before anything is sent, you see in plain words what's shared and agree to it.</p>
  <p class="shr"><button class="btn" id="cmpBtn" type="button">Compare me</button>${SHARE_BTN}</p>
 </section>`);
 
@@ -491,11 +491,10 @@ if (document.documentElement.classList.contains("anim")) {
   draw(0);
 }
 
-/* compare: show the exact record, then open the comparison page with it */
+/* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
   const rec = D.bench || null;
-  $("rec").textContent = rec ? JSON.stringify(rec, null, 2) : "No record: not enough data yet.";
   $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {

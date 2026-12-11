@@ -276,7 +276,7 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .shr{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 /* additions for the data-driven report */
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.rec{margin:0;max-height:220px;overflow:auto;background:var(--soft);border-radius:12px;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;text-align:left}
+.terms{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;text-align:left;font-size:15px;line-height:1.45}
 .crit{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .crit li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px}
 .crit li b{font:800 15px "Inter Tight",Inter,system-ui,sans-serif;color:var(--you)}
@@ -308,9 +308,18 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 <dialog id="dlg" aria-labelledby="dlgT">
  <form method="dialog" class="dlg">
   <h2 id="dlgT">Share this to compare?</h2>
-  <div><h3>This is everything that's shared</h3><pre class="rec" id="rec"></pre></div>
+  <div><h3>What's shared</h3><ul class="terms">
+   <li>Your level, from 1 to 5.</li>
+   <li>Each habit as a rounded number, in steps of 10%, like "30 to 40%".</li>
+   <li>Which version of the rules made those numbers.</li>
+  </ul></div>
   <div><h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div></div>
-  <p>The comparison page opens on the AI Fluency site. It asks you to sign in with GitHub so each account counts once, then adds this record to the weekly totals and throws the record away. Your scores are never stored with your name, so a share can't be taken back later.</p>
+  <div><h3>What happens next</h3><ul class="terms">
+   <li>You sign in with GitHub, so each account counts once.</li>
+   <li>Your numbers are added to this week's group totals, then thrown away. They are never stored with your name.</li>
+   <li>Because of that, a share can't be taken back later.</li>
+   <li>The group totals are published for anyone to see and use. A group is only shown once enough people are in it.</li>
+  </ul></div>
   <label><input type="checkbox" id="agree"> I agree to the <a href="https://feloguarin.github.io/ai-fluency/#privacy" target="_blank" rel="noopener">privacy notice and terms</a></label>
   <div class="row"><button class="btn no" value="cancel" type="submit">Not now</button><button class="btn" id="send" type="button" disabled>Open the comparison</button></div>
  </form>
@@ -671,7 +680,7 @@ S.push(`<section class="ch cta" id="c8">
  <div class="n">Next</div>
  <h2>See where you stand among other people.</h2>
  <div class="viz"><svg class="world" viewBox="0 0 420 120" aria-hidden="true" id="crowd"></svg></div>
- <p class="tell">A second report compares each habit with everyone who chose to share. You see exactly what's shared before anything is sent.</p>
+ <p class="tell">A second report compares each habit with everyone who chose to share. Before anything is sent, you see in plain words what's shared and agree to it.</p>
  <p class="shr"><button class="btn" id="cmpBtn" type="button">Compare me</button>${SHARE_BTN}</p>
 </section>`);
 
@@ -831,11 +840,10 @@ if (document.documentElement.classList.contains("anim")) {
   draw(0);
 }
 
-/* compare: show the exact record, then open the comparison page with it */
+/* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
   const rec = D.bench || null;
-  $("rec").textContent = rec ? JSON.stringify(rec, null, 2) : "No record: not enough data yet.";
   $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {

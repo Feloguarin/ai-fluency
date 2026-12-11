@@ -142,8 +142,8 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 - Everything runs on your computer.
 - The report makes no network calls. Your logs are only read, never changed.
 - No account, no tracking, no uploads.
-- **Compare is optional, and opening soon.** You see the exact record before anything is sent,
-  and nothing is sent unless you agree. You sign in with GitHub so each account counts once.
+- **Compare is optional, and opening soon.** Before anything is sent, a short notice says in plain
+  words what's shared and what never is, and nothing is sent unless you agree. You sign in with GitHub so each account counts once.
   Your scores are never stored with your name, and a share can't be taken back.
 
 ---
