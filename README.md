@@ -35,6 +35,27 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
 Needs Python 3 from python.org or the Microsoft Store.
 </details>
 
+<details>
+<summary>Read the script before running it</summary>
+
+Download the release without running it:
+
+```bash
+curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py -o ai-fluency-insight.py
+```
+
+Open `ai-fluency-insight.py` in your editor. When you're ready, run that same file:
+
+```bash
+python3 ai-fluency-insight.py --source all -o ~/ai_fluency_report.html
+```
+
+On Windows, use `curl.exe` to download and `python` to run it. The file uses only
+Python's standard library. It reads your logs and writes a report and a private local
+archive; add `--no-archive` if you don't want the archive.
+
+</details>
+
 ### Option 2: ask your AI to do it
 
 Paste this into Claude Code, Codex, Cursor, or any AI that can run commands:
@@ -44,6 +65,10 @@ Please make my AI Fluency report. Run this command in my terminal, wait until it
 then tell me the level it printed and open the report file it wrote:
 curl -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download/insight.py | python3 - --source all -o ~/ai_fluency_report.html
 ```
+
+The report engine does not upload your logs. If you ask an AI tool to run it, that tool
+can see the command output, including your results, under its normal data settings.
+Run it yourself in a terminal if you don't want the results in an AI conversation.
 
 Or install it in Claude Code for good, so `/ai-fluency` can also write your set-up changes for you:
 
@@ -141,7 +166,9 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 
 - Everything runs on your computer.
 - The report makes no network calls. Your logs are only read, never changed.
-- No account, no tracking, no uploads.
+- The report engine needs no account and has no tracking or uploads.
+- If an AI tool runs the command or reads your report, its normal data settings apply
+  to what it sees. The optional AI analysis also uses your existing AI session.
 - **Compare is optional, and opening soon.** You see the exact record before anything is sent,
   and nothing is sent unless you agree. You sign in with GitHub so each account counts once.
   Your scores are never stored with your name, and a share can't be taken back.
