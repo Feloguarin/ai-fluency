@@ -94,7 +94,7 @@ const missingKeys = nextMissing.map((m) => m.habit);
 const isGood = (k) => { const h = H[k]; return h.goal != null ? h.rate >= h.goal : h.rate >= 0.5; };
 const ready = ORDER.filter(enough);
 let strengths = ready.filter((k) => isGood(k) && !missingKeys.includes(k)).sort((a, b) => H[b].rate - H[a].rate).slice(0, 2);
-if (!strengths.length && ready.length) strengths = [ready.slice().sort((a, b) => H[b].rate - H[a].rate)[0]].filter((k) => !missingKeys.includes(k) || ready.length > 1);
+if (!strengths.length) strengths = ready.filter((k) => !missingKeys.includes(k) && H[k].rate >= 0.3).sort((a, b) => H[b].rate - H[a].rate).slice(0, 1);
 let grows = [];
 missingKeys.concat(ready.filter((k) => !isGood(k)).sort((a, b) => H[a].rate - H[b].rate)).forEach((k) => {
   if (!grows.includes(k) && !strengths.includes(k)) grows.push(k);
@@ -120,17 +120,18 @@ CH.ring = (h, id) => {
 };
 CH.fork = (h, id) => {
   const big = (h.detail && h.detail.big) || h.n, planned = (h.detail && h.detail.planned != null) ? h.detail.planned : h.x;
-  const T0 = 40, B = 260, Hh = B - T0, x0 = 24, x1 = 170, x2 = 430, x3 = 460, hp = Math.max(8, Math.min(Hh - 14, Hh * planned / Math.max(1, big))), top2 = 18, bot2 = 228;
+  const T0 = 40, B = 260, Hh = B - T0, x0 = 24, x1 = 170, x2 = 430, x3 = 460, hp = Math.max(8, Math.min(Hh - 14, Hh * planned / Math.max(1, big))), top2 = 18, bot2 = top2 + hp + 40, hb = Hh - hp - 6;
   const band = (ya, yb, yc, yd) => `M${x1},${ya} C${(x1 + x2) / 2},${ya} ${(x1 + x2) / 2},${yc} ${x2},${yc} L${x3},${yc} L${x3},${yd} L${x2},${yd} C${(x1 + x2) / 2},${yd} ${(x1 + x2) / 2},${yb} ${x1},${yb}Z`;
-  return `<svg class="fork" id="${id}" viewBox="0 0 680 300" role="img" aria-label="${big} big changes. ${planned} were planned first, ${big - planned} jumped straight in.">
+  const ly1 = Math.max(top2 + 34, top2 + hp / 2), ly2 = Math.max(bot2 + hb / 2, ly1 + 70);
+  return `<svg class="fork" id="${id}" viewBox="0 0 680 310" role="img" aria-label="${big} big changes. ${planned} were planned first, ${big - planned} jumped straight in.">
  <rect x="${x0}" y="${T0}" width="${x1 - x0}" height="${Hh}" rx="14" style="fill:var(--ink)"/>
  <text x="${(x0 + x1) / 2}" y="${T0 + Hh / 2}" text-anchor="middle" style="fill:var(--bg)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="48">${big}</text>
  <text x="${(x0 + x1) / 2}" y="${T0 + Hh / 2 + 28}" text-anchor="middle" style="fill:var(--bg)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="16">big changes</text>
- <g class="flow"><path d="${band(T0, T0 + hp, top2, top2 + hp)}" style="fill:var(--you)"/><path d="${band(T0 + hp + 6, B, bot2, bot2 + (Hh - hp) - 6)}" style="fill:var(--empty)"/></g>
- <text x="${x3 + 16}" y="${top2 + hp / 2 - 4}" style="fill:var(--you)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="46">${planned}</text>
- <text x="${x3 + 16}" y="${top2 + hp / 2 + 22}" style="fill:var(--ink)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">planned first</text>
- <text x="${x3 + 16}" y="${bot2 + (Hh - hp) / 2 + 2}" style="fill:var(--mute)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="30">${big - planned}</text>
- <text x="${x3 + 60}" y="${bot2 + (Hh - hp) / 2}" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">jumped in</text></svg>`;
+ <g class="flow"><path d="${band(T0, T0 + hp, top2, top2 + hp)}" style="fill:var(--you)"/><path d="${band(T0 + hp + 6, B, bot2, bot2 + hb)}" style="fill:var(--empty)"/></g>
+ <text x="${x3 + 16}" y="${ly1 - 4}" style="fill:var(--you)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="46">${planned}</text>
+ <text x="${x3 + 16}" y="${ly1 + 22}" style="fill:var(--ink)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">planned first</text>
+ <text x="${x3 + 16}" y="${ly2 - 2}" style="fill:var(--mute)" font-family="Inter Tight, Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="30">${big - planned}</text>
+ <text x="${x3 + 16}" y="${ly2 + 20}" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-weight="600" font-size="17">jumped in</text></svg>`;
 };
 CH.squares = (h) => {
   let n = h.n, f = h.x, g = moreFor(h), unit = "";
@@ -197,7 +198,7 @@ const S = [];
   const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${pct(m.have)}% → ${pct(m.need)}%</span></li>`).join("")}</ul>` : "";
   S.push(`<section class="ch hero" id="c0">
  <div class="n">Your AI report · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
- <h1>You're ${L.at_least ? "at least " : ""}at <em>Level ${v}</em> of 5.</h1>
+ <h1>${L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
  <p class="tell">${lead}</p>
  <div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
   <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>
