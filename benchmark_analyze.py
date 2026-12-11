@@ -333,16 +333,17 @@ def compute_habit_lifts(episodes, min_group_n=10):
     if t1:
         lifts.append(t1)
 
-    # 2. Careful post-edit review (>=15s) -> lower thrash (Build track, same difficulty)
+    # 2. Reply gap after an edit (>=15s) -> lower thrash (Build track, same difficulty).
+    #    A gap is only time before the next reply; it does not show the person reviewed anything.
     reviewed_code = [e for e in code_eps if e.get("post_edit_review_median_s") is not None]
     t2 = _habit_lift_test(
-        "review_time_reduces_thrash",
-        "At the same code difficulty, does pausing >=15s to review cut file thrashing?",
+        "reply_gap_vs_thrash",
+        "At the same code difficulty, do tasks where the person waited >=15s before replying to an edit show less file thrashing? (a wait is not proof of review)",
         [e for e in reviewed_code if float(e["post_edit_review_median_s"]) >= 15.0],
         [e for e in reviewed_code if float(e["post_edit_review_median_s"]) < 15.0],
         lambda e: int(e.get("thrash_files_count") or 0) == 0,
-        "Review >=15s",
-        "Quick <15s",
+        "Reply gap >=15s",
+        "Reply gap <15s",
         "No-thrash episode rate (difficulty-adjusted)",
         min_n=min_group_n,
     )
@@ -353,13 +354,13 @@ def compute_habit_lifts(episodes, min_group_n=10):
     write_eps = [e for e in prompted if int(e.get("write_events") or 0) > 0]
     t3 = _habit_lift_test(
         "source_grounding_clean_writes",
-        "At the same task size, do new docs/files turn out cleaner when AI reads sources first?",
+        "At the same task size, do new docs/files get fewer corrections when the AI reads sources first?",
         [e for e in write_eps if int(e.get("source_grounded_writes") or 0) > 0],
         [e for e in write_eps if int(e.get("source_grounded_writes") or 0) == 0],
         lambda e: bool(e.get("first_pass_clean")),
         "Read sources first",
         "Wrote cold",
-        "First-pass clean rate (difficulty-adjusted)",
+        "No corrections or rewrites seen (difficulty-adjusted; not a quality check)",
         min_n=min_group_n,
     )
     if t3:
@@ -387,13 +388,13 @@ def compute_habit_lifts(episodes, min_group_n=10):
     # 5. Clear Turn-1 intent/constraints in Knowledge & Personal work -> first-pass clean rate
     t5 = _habit_lift_test(
         "briefing_helps_non_code",
-        "In knowledge & personal work of equal size, does a Turn-1 goal/constraint cut rewrites?",
+        "In knowledge & personal work of equal size, does a Turn-1 goal/constraint go with fewer corrections?",
         [e for e in know_eps if _has_turn1_constraint(e) or _has_turn1_intent(e)],
         [e for e in know_eps if not (_has_turn1_constraint(e) or _has_turn1_intent(e))],
         lambda e: bool(e.get("first_pass_clean")),
         "Turn-1 goal/constraint",
         "Bare Turn-1 prompt",
-        "First-pass clean rate (difficulty-adjusted)",
+        "No corrections or rewrites seen (difficulty-adjusted; not a quality check)",
         min_n=min_group_n,
     )
     if t5:
