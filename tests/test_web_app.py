@@ -25,6 +25,20 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(a.read(), b.read(),
                              "docs/app/engine/insight.py is stale: cp insight.py docs/app/engine/insight.py")
 
+    def test_scripts_carry_a_fresh_fingerprint(self):
+        # A browser may keep an old script for a while; a fingerprint in its address means a
+        # changed script is always fetched fresh, so a new page never runs with an old script.
+        import hashlib
+        import re
+        with open(os.path.join(ROOT, "docs", "app", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        local = re.findall(r'<script src="([^":/]+\.js)[^"]*"', html)
+        self.assertTrue(local, "index.html loads no local scripts?")
+        for name in local:
+            with open(os.path.join(ROOT, "docs", "app", name), "rb") as f:
+                want = '<script src="%s?v=%s"></script>' % (name, hashlib.sha256(f.read()).hexdigest()[:10])
+            self.assertIn(want, html, "%s changed: in docs/app/index.html use  %s" % (name, want))
+
     def test_runner_report_and_share_payload(self):
         with tempfile.TemporaryDirectory() as home:
             projects = os.path.join(home, ".claude", "projects")
