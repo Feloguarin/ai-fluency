@@ -193,6 +193,37 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .join .note{font-size:13.5px;color:#9fb2ab}
 .join a{color:#d4f57a}
 .join .down{margin-top:26px;font-size:14px;color:#9fb2ab}
+/* Real results, shown after sign-in in place of the made-up preview */
+.real{background:#0c1613;color:#e8efe9;padding:calc(56px + 2vw) max(5vw,16px) 64px;display:grid;justify-items:center;gap:46px}
+.real[hidden]{display:none}
+.real>*{max-width:720px;width:100%}
+.real h1{font:800 clamp(34px,5vw,56px)/1.05 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.025em;margin:10px 0 0;text-align:center}
+.real h2{font:800 clamp(26px,3.6vw,40px)/1.1 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:10px 0 0}
+.real h2 em{font-style:normal;color:#d4f57a}
+.real p{color:#b9cbc4;font-size:17px;margin:12px 0 0}
+.real .k{background:#1d2f29;color:#d4f57a}
+.real .meta{text-align:center;font-size:14px;color:#9fb2ab}
+.real .fine{font-size:13.5px;color:#9fb2ab;opacity:1}
+.rlv{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:end;height:200px;margin-top:22px}
+.rlv div{display:grid;align-content:end;justify-items:center;gap:6px;height:100%;font-size:14px;color:#9fb2ab}
+.rlv i{display:block;width:100%;border-radius:8px 8px 0 0;background:#2f5a4e;min-height:4px}
+.rlv .me i{background:#d4f57a}.rlv .me{color:#fff;font-weight:700}
+.rlv .x i{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
+.rhb{display:grid;gap:14px;margin-top:22px}
+.rhb .row{display:grid;grid-template-columns:minmax(130px,1fr) 2fr;gap:6px 14px;align-items:center}
+.rhb .nm{font-size:15px;color:#e8efe9}.rhb .nm small{display:block;color:#9fb2ab;font-size:13px}
+.rhb .strip{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px}
+.rhb .strip i{display:block;height:100%;background:#2f5a4e}
+.rhb .strip i.me{background:#d4f57a}.rhb .strip i.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
+.rhb .scale{display:flex;justify-content:space-between;font-size:12.5px;color:#9fb2ab;grid-column:2}
+.rpc{display:grid;grid-template-columns:auto repeat(5,1fr);gap:4px;margin-top:22px;font-size:13px}
+.rpc .c{aspect-ratio:1.6;border-radius:6px;display:grid;place-items:center;font-weight:700;background:#16241f;color:#d4f57a}
+.rpc .c.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
+.rpc .c.me{outline:3px solid #fff;outline-offset:-3px}
+.rpc .yl,.rpc .xl{color:#9fb2ab;display:grid;place-items:center;padding:0 6px}
+.real .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.real .acts .btn.o{color:#e8efe9;border-color:#2f443d}
+html.joined .top,html.joined .s,html.joined footer{display:none}
 </style>
 </head>
 <body>
@@ -204,6 +235,7 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
  <div id="joinBody"></div>
  <p class="down">Below: a preview of the story you'll get, with made-up numbers. ↓</p>
 </section>
+<section id="real" class="real" hidden aria-labelledby="realT" aria-live="polite"></section>
 <section id="w0" class="s bk">
  <span class="k">Your place in the crowd</span>
  <div class="viz" style="margin-top:20px">
@@ -473,9 +505,69 @@ try{const m=location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);if(m){const b=m[1].rep
 const body=$("joinBody");
 /* After agreeing in the report, the only step left is sign-in: no more talk about the data.
    window.AIF_JOIN(rec, provider) signs in with "google" or "github", saves the record and
-   resolves {account, story}; then the sign-in panel goes away and the comparison story shows.
+   resolves {account, story}; then the sign-in panel goes away and the real comparison shows.
    window.AIF_RESUME(rec) does the same with no popup when a remembered session is still valid,
    so later visits skip sign-in. Both come from join.js (built with the compare service). */
+/* Real comparison. Built only from the published group totals (story) and the person's own
+   rounded record, all in this browser. Habits are published in five groups of 20 points;
+   null means fewer than 25 people, so it's hidden. No type, twins or use data exists yet,
+   so those preview screens are not shown here. */
+const NAMES={say_what_you_need:"Say what you need",plan_first:"Plan before big changes",check_last_change:"Check after the last change",exact_fixes:"Say exactly what to fix",rules:"Turn repeat fixes into rules",saved_steps:"Reuse saved steps",check_handoffs:"Check work you hand off",check_before_sharing:"Check before you share it"};
+const G=["0-19","20-39","40-59","60-79","80-100"];
+const grp=v=>Math.min(4,Math.floor(v/20));
+const sum=a=>a.reduce((t,x)=>t+(x||0),0);
+const in100=(x,n)=>Math.round(100*x/n);
+function placeIn(row,mine){ // row: [5 counts|null]; returns {ahead, exact, small} or null
+ const total=sum(row);if(!total)return null;
+ if(row[mine]==null)return {small:true}; // their own group is hidden, so no honest number
+ const below=sum(row.slice(0,mine)),own=row[mine]||0;
+ return {ahead:Math.max(1,Math.min(99,in100(below+own/2,total))),exact:row.every(x=>x!==null)};
+}
+function showReal(rec,st){
+ const el=$("real");el.hidden=false;
+ const acts=`<div><div class="acts"><button class="btn o" type="button" id="rDl">Download my data</button><button class="btn o" type="button" id="rDel">Delete my data</button><button class="btn o" type="button" id="rOut">Sign out</button></div><p class="meta" id="rMsg"></p></div>`;
+ if(!st){
+  el.innerHTML=`<div style="text-align:center"><span class="k">Compare</span><h1 id="realT">You're in. Thanks for sharing.</h1>
+   <p>You're one of the first. Your comparison opens once at least 25 people have shared in the same month. Come back next month with your report's Compare button.</p></div>`+acts;
+ }else{
+  const n=st.n,L=st.level||{},mine=rec.level,lvN=L[String(mine)];
+  let higher=0,unknownUp=false;for(let l=mine+1;l<=5;l++){if(L[String(l)]==null)unknownUp=true;else higher+=L[String(l)]}
+  const maxL=Math.max(1,...[1,2,3,4,5].map(l=>L[String(l)]||0));
+  const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. Fewer than 25 people share it this month.`;
+  const lvTell=higher||!unknownUp?`<b>${unknownUp?"At least ":""}${in100(higher,n)} in 100</b> are higher up.`:"";
+  const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"<25":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(150*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
+  // habits
+  const rows=[];let best=null;
+  KEYS.forEach(k=>{const v=rec.habits[k];if(v==null)return;const h=(st.habits||{})[k];if(!h)return;
+   const row=G.map(g=>h[g]);const g=grp(v),pl=placeIn(row,g);if(!pl)return;
+   if(!pl.small&&(!best||pl.ahead>best.ahead))best={k,...pl};
+   const tot=sum(row)||1;
+   const strip=row.map((c,i)=>`<i class="${i===g?"me":""} ${c==null?"x":""}" style="flex:${c==null?.04:Math.max(.02,c/tot)}" title="${G[i]}%: ${c==null?"fewer than 25":c} people"></i>`).join("");
+   rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group has fewer than 25 people":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which has fewer than 25 people":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
+  // plan x check
+  let pcHtml="";const pc=st.plan_check,pv=rec.habits.plan_first,cv=rec.habits.check_last_change;
+  if(pc&&pc.cells&&pv!=null&&cv!=null){
+   const r=grp(pv),c=grp(cv),row=pc.cells[r]||[],rowN=sum(row),often=sum(row.slice(2));
+   const mx=Math.max(1,...pc.cells.flat().map(x=>x||0));
+   let g="";for(let ri=4;ri>=0;ri--){g+=`<div class="yl">${ri===4?"plans ":""}${G[ri]}</div>`;(pc.cells[ri]||[]).forEach((x,ci)=>{const me=ri===r&&ci===c;
+    if(x==null){g+=`<div class="c x${me?" me":""}" title="fewer than 25 people"></div>`;return}
+    const a=.12+.88*x/mx;g+=`<div class="c${me?" me":""}" style="background:rgba(212,245,122,${a.toFixed(2)});color:${a>.55?"#0f2a24":"#d4f57a"}" title="${x} people">${x}</div>`})}
+   g+=`<div></div>`+G.map((x,i)=>`<div class="xl">${i===0?"checks ":""}${x}</div>`).join("");
+   const tell=rowN>=25?`Of the people who plan as much as you, <b>${in100(often,rowN)} in 100</b> check after the last change at least 40% of the time. ${c>=2?"So do you.":"You're not there yet."}`:"";
+   pcHtml=`<div><span class="k">Planning and checking</span><h2>Where you sit on <em>plan</em> and <em>check</em>.</h2><p>${tell}</p><div class="rpc" role="img" aria-label="People by how often they plan (rows) and check after the last change (columns). Your square is outlined.">${g}</div><p class="fine">Each square counts people. Striped squares have fewer than 25. Going together doesn't prove one causes the other.</p></div>`;
+  }
+  el.innerHTML=`<div style="text-align:center"><span class="k">Your comparison</span><h1 id="realT">You and ${n.toLocaleString("en-US")} people who shared.</h1>
+   <p class="meta">Month ${esc(st.month)} · rules ${esc(st.scoring_version)} · group totals only · ${esc(st.license||"CC BY 4.0")}</p></div>
+   <div><span class="k">Your level</span><h2>${lvHead}</h2>${lvTell?`<p>${lvTell}</p>`:""}<div class="rlv" role="img" aria-label="People by level. You are at level ${mine}.">${lvBars}</div></div>`
+   +(rows.length?`<div><span class="k">Your habits</span><h2>${best?`${NAMES[best.k]}: ahead of <em>${best.exact?"":"about "}${best.ahead} in 100</em> people.`:"How your habits compare."}</h2><p>Each bar shows everyone, from doing it rarely (left) to almost always (right). Your group is bright.</p><div class="rhb">${rows.join("")}</div><div class="rhb"><div class="row"><span></span><div class="scale"><span>0%</span><span>100%</span></div></div></div></div>`:"")
+   +pcHtml+acts;
+ }
+ const msg=$("rMsg");
+ $("rDl").onclick=()=>Promise.resolve(window.AIF_EXPORT&&window.AIF_EXPORT()).then((d)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));a.download="ai-fluency-my-data.json";a.click();msg.textContent="Downloaded.";}).catch((e)=>{msg.textContent=(e&&e.message)||"Couldn't download. Try again.";});
+ $("rDel").onclick=()=>{if(!confirm("Delete your account and every month you shared? Months already published stay as they are."))return;
+  Promise.resolve(window.AIF_DELETE&&window.AIF_DELETE()).then(()=>{el.innerHTML=`<div style="text-align:center"><h1>Deleted.</h1><p>Your account and everything you shared are gone. Months already published stay as they are.</p><p><a class="btn" href="../">Back to AI Fluency</a></p></div>`;}).catch((e)=>{msg.textContent=(e&&e.message)||"Couldn't delete. Try again.";});};
+ $("rOut").onclick=()=>Promise.resolve(window.AIF_SIGNOUT&&window.AIF_SIGNOUT()).finally(()=>{location.reload();});
+}
 if(!rec){
  body.innerHTML=`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
 }else{
@@ -488,18 +580,20 @@ if(!rec){
  const done=(res)=>{
   window.AIF_RESULT=res||null;
   document.documentElement.classList.add("joined");$("join").hidden=true;
-  const first=$("w0");if(first)first.scrollIntoView({behavior:"instant",block:"start"});
+  showReal(rec,res&&res.story);
+  scrollTo(0,0);
  };
  if(live&&window.AIF_RESUME){
   btns().forEach((x)=>x.disabled=true);note.textContent="Checking if you're already signed in…";
   Promise.resolve(window.AIF_RESUME(rec)).then((res)=>{
    if(res)return done(res);
    btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each person counts once.";
-  }).catch(()=>{btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each person counts once.";});
+  }).catch((e)=>{btns().forEach((x)=>x.disabled=false);note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";});
  }
  body.querySelectorAll("[data-p]").forEach((b)=>b.addEventListener("click",()=>{
   if(!live)return;
-  /* AIF_JOIN opens the sign-in popup, so it must run right here in the click. */
+  /* AIF_JOIN leaves the page for Google or GitHub sign-in. When the person comes back,
+     join.js restores #r= and AIF_RESUME (above) finishes the sign-in. */
   let job;try{job=window.AIF_JOIN(rec,b.dataset.p);}catch(e){job=Promise.reject(e);}
   btns().forEach((x)=>x.disabled=true);note.textContent="Signing in…";
   Promise.resolve(job).then(done).catch((e)=>{note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";btns().forEach((x)=>x.disabled=false);});
