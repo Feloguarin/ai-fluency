@@ -116,6 +116,17 @@ class TestWebAppPaths(unittest.TestCase):
     def test_codex_never_reads_auth(self):
         self.assertIsNone(self._js('p.mapPath(".codex/auth.json")'))
 
+    def test_delete_lives_on_its_own_page_not_in_the_comparison(self):
+        def read(*parts):
+            with open(os.path.join(ROOT, "docs", "compare", *parts), encoding="utf-8") as f:
+                return f.read()
+        compare, data = read("index.html"), read("data", "index.html")
+        self.assertNotIn("Delete my data", compare)
+        self.assertNotIn("Download my data", compare)
+        self.assertIn('href="data/"', compare)
+        self.assertIn("Delete my data", data)
+        self.assertIn('src="../join.js"', data)
+
     def test_report_frame_stays_sandboxed_but_compare_tab_does_not(self):
         # The report runs sandboxed, with no same-origin access. Its Compare button opens a new
         # tab, which would inherit the sandbox and lose the storage sign-in needs, unless popups

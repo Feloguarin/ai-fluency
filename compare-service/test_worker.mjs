@@ -431,7 +431,25 @@ function makeEnv(over = {}) {
   tab = load(PAGE + "#aif_ticket=" + "t".repeat(43));
   await assert.rejects(tab.win.AIF_RESUME(rec), /didn't finish/);
   assert.ok(other.token);
-  ok("join.js end to end: leave, come back, ticket out of the address, saved, remembered, story, export, delete, cancel");
+
+  // The "your data" page (docs/compare/data/) signs in with no record: nothing is shared.
+  const DATA = new URL("data/", PAGE).href;
+  session = store();
+  local.removeItem("aif.compare.session");
+  tab = load(DATA);
+  assert.strictEqual(await tab.win.AIF_ME(), null, "not signed in yet");
+  const rowsBefore = DB.rows("SELECT COUNT(*) AS n FROM contributions")[0].n;
+  tab.win.AIF_JOIN(null, "google");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(new URL(tab.win.left).searchParams.get("back"), DATA);
+  const d1 = await worker.fetch(new Request(tab.win.left, { redirect: "manual" }), env);
+  const ds = new URL(d1.headers.get("Location")).searchParams.get("state");
+  tab = load((await worker.fetch(new Request(`${API}/auth/callback/google?state=${ds}&code=go-7070-ok`), env)).headers.get("Location"));
+  const onData = await tab.win.AIF_RESUME(null);
+  assert.deepStrictEqual(onData.account.months, [], "signing in on the data page shares nothing");
+  assert.strictEqual(DB.rows("SELECT COUNT(*) AS n FROM contributions")[0].n, rowsBefore);
+  assert.strictEqual((await load(DATA).win.AIF_ME()).provider, "google", "a later visit knows who you are");
+  ok("join.js end to end: leave, come back, ticket out of the address, saved, remembered, story, export, delete, cancel, data page");
 }
 
 // ---- 4D reference: Anthropic's AI Fluency Index figures, compared without other sharers ---------

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AI Fluency: your data</title>
+<meta name="description" content="See what you shared with AI Fluency Compare, sign out, or delete it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Same look as the compare slides: one dark slide, lime for emphasis. */
+:root{color-scheme:dark;--ink0:#0c1613;--lime:#d4f57a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ink0);color:#e8efe9;font:17px/1.55 Inter,system-ui,sans-serif}
+h1{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.03em;line-height:1.02;margin:16px auto 0;font-size:clamp(36px,6.2vw,64px);font-weight:800;max-width:15ch}
+h1 em{font-style:normal;color:var(--lime)}
+a{color:inherit}
+.s{min-height:100vh;display:grid;align-content:center;justify-items:center;text-align:center;padding:clamp(56px,8vw,90px) max(5vw,16px)}
+.s>*{max-width:780px;width:100%}
+.k{display:inline-block;width:auto;font:700 12.5px Inter,sans-serif;letter-spacing:.09em;text-transform:uppercase;border-radius:999px;padding:5px 12px;background:#1d2f29;color:var(--lime)}
+.tell{margin:18px auto 0;font-size:clamp(17px,1.7vw,21px);max-width:44ch;opacity:.85}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:28px}
+.btn{font:600 16px Inter,sans-serif;border-radius:12px;padding:12px 20px;border:1px solid #2a3d36;background:var(--lime);color:#0f2a24;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.o{background:transparent;color:#e8efe9}
+.btn.del{background:transparent;color:#ff8a70;border-color:#5a2f26}
+.btn:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+.meta{margin-top:16px;font-size:14px;opacity:.8;min-height:1.4em}
+.back{margin-top:22px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="s">
+  <span class="k">Your data</span>
+  <h1 id="h">Your shared data.</h1>
+  <p class="tell" id="t">Checking whether this browser is signed in.</p>
+
+  <div class="acts" id="in" hidden>
+    <button class="btn o" type="button" data-p="google">Continue with Google</button>
+    <button class="btn o" type="button" data-p="github">Continue with GitHub</button>
+  </div>
+  <div class="acts" id="me" hidden>
+    <button class="btn o" type="button" id="out">Sign out</button>
+    <button class="btn del" type="button" id="del">Delete my data</button>
+  </div>
+  <p class="meta" id="msg" aria-live="polite"></p>
+  <p class="back"><a class="btn o" href="../">Back to Compare</a></p>
+</main>
+<script>window.AIF_COMPARE=Object.assign({API:"https://ai-fluency-compare.feloguarin.workers.dev"},window.AIF_COMPARE||{});</script>
+<script src="../join.js"></script>
+<script>
+(function(){
+  const $=(id)=>document.getElementById(id);
+  const NAME={google:"Google",github:"GitHub"};
+  const month=(m)=>{const p=/^(\d{4})-(\d{2})$/.exec(m||"");return p?new Date(Date.UTC(+p[1],+p[2]-1,1)).toLocaleString("en-US",{month:"long",year:"numeric",timeZone:"UTC"}):m};
+  const say=(h,t)=>{$("h").innerHTML=h;$("t").textContent=t};
+  function signedOut(){
+    say("Your shared <em>data.</em>","Sign in with the same Google or GitHub account you used to share. Signing in here shares nothing new.");
+    $("in").hidden=false;$("me").hidden=true;
+  }
+  function signedIn(a){
+    if(!a){signedOut();return}
+    const n=(a.months||[]).length;
+    say("Your shared <em>data.</em>",
+      (n?`You shared ${n===1?"1 month":n+" months"}: ${a.months.map(month).join(", ")}.`:"You haven't shared anything yet.")+
+      ` Signed in with ${NAME[a.provider]||a.provider}. Only your level and habit scores are saved, never your name or email.`);
+    $("in").hidden=true;$("me").hidden=false;
+  }
+  function fail(e){$("msg").textContent=(e&&e.message)||"Something went wrong. Please try again."}
+
+  document.querySelectorAll("[data-p]").forEach((b)=>b.onclick=()=>{
+    $("msg").textContent="";
+    Promise.resolve(window.AIF_JOIN&&window.AIF_JOIN(null,b.dataset.p)).catch(fail);
+  });
+  $("out").onclick=()=>Promise.resolve(window.AIF_SIGNOUT&&window.AIF_SIGNOUT()).then(()=>{$("msg").textContent="Signed out.";signedOut()});
+  $("del").onclick=()=>{
+    if(!confirm("Delete your account and every month you shared? Months already published stay as they are."))return;
+    Promise.resolve(window.AIF_DELETE&&window.AIF_DELETE()).then(()=>{
+      say("<em>Deleted.</em>","Your account and everything you shared are gone. Months already published stay as they are.");
+      $("in").hidden=true;$("me").hidden=true;$("msg").textContent="";
+    }).catch(fail);
+  };
+
+  if(!window.AIF_ME){say("Compare opens <em>soon.</em>","There's nothing to manage yet.");return}
+  window.AIF_RESUME(null)
+    .then((r)=>r?r.account:window.AIF_ME())
+    .then(signedIn)
+    .catch((e)=>{signedOut();fail(e)});
+})();
+</script>
+</body>
+</html>

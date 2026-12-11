@@ -11,7 +11,10 @@
                                    the click handler. Rejects only if it can't start.
    window.AIF_RESUME(rec)          on page load: finishes a sign-in that just came back, or uses
                                    a remembered session. Saves rec and resolves {account, story},
-                                   or resolves null when sign-in is needed.
+                                   or resolves null when sign-in is needed. With rec null (the
+                                   "your data" page) it only signs in and saves nothing.
+   window.AIF_ME()                 your account (provider, joined month, months shared), or null
+                                   when this browser isn't signed in.
    window.AIF_STORY(version)       the newest published month, or null. No sign-in.
    window.AIF_EXPORT()             everything kept about you, as JSON.
    window.AIF_DELETE()             deletes your account and every saved row, then signs out.
@@ -108,7 +111,8 @@
       if (!r.ticket || !r.pending || !r.pending.verifier) return Promise.reject(new Error("Sign-in didn't finish. Please try again."));
       return call("/auth/redeem", { body: { ticket: r.ticket, verifier: r.pending.verifier } }).then(function (out) {
         store("local", SESSION, { token: out.token });
-        return finish(rec || r.pending.rec);
+        var record = rec || r.pending.rec;
+        return record ? finish(record) : { account: out.account, story: null };
       });
     }
     var sess = store("local", SESSION);
@@ -116,6 +120,11 @@
     return finish(rec).catch(function (e) { if (e.status === 401) return null; throw e; });
   };
 
+  window.AIF_ME = function () {
+    var sess = store("local", SESSION);
+    if (!api() || !sess || !sess.token) return Promise.resolve(null);
+    return call("/me", { auth: true }).then(function (o) { return o.account || null; }, function (e) { if (e.status === 401) return null; throw e; });
+  };
   window.AIF_STORY = function (version) { return api() ? story(version) : Promise.resolve(null); };
   window.AIF_EXPORT = function () { return api() ? call("/me/export", { auth: true }) : Promise.reject(new Error(SOON)); };
   window.AIF_DELETE = function () {
