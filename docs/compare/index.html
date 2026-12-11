@@ -575,7 +575,7 @@ function showReal(rec,st){
   const maxL=Math.max(1,...[1,2,3,4,5].map(l=>L[String(l)]||0));
   const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. That group is hidden to keep small groups private.`;
   const lvTell=higher||!unknownUp?`<b>${unknownUp?"At least ":""}${in100(higher,n)} in 100</b> are higher up.`:"";
-  const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"<25":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(180*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
+  const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"hidden":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(180*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
   const rows=[];let best=null;
   KEYS.forEach(k=>{const v=rec.habits[k];if(v==null)return;const h=(st.habits||{})[k];if(!h)return;
    const row=G.map(g=>h[g]);const g=grp(v),pl=placeIn(row,g);if(!pl)return;
