@@ -114,7 +114,7 @@ h3{font-size:1.3rem;letter-spacing:-.02em}
   box-shadow:0 40px 80px -30px rgba(0,10,8,.65),0 0 0 1px rgba(0,0,0,.08)}
 .run-in{background:linear-gradient(180deg,#0f211c,#0a1814);border-radius:calc(var(--r-lg) - 1px);padding:.5rem;position:relative;overflow:hidden}
 .run-in::before{content:"";position:absolute;left:10%;right:10%;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(212,245,122,.7),transparent)}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:.35rem;padding:.25rem;background:rgba(255,255,255,.04);border-radius:14px}
+.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:.35rem;padding:.25rem;background:rgba(255,255,255,.04);border-radius:14px}
 .tab{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;padding:.5rem .6rem;border-radius:11px;font-size:.92rem;font-weight:650;color:var(--on-dark-2);transition:background .18s,color .18s}
 .tab svg{width:17px;height:17px;flex:none}
 .tab:hover{color:var(--on-dark)}
@@ -133,10 +133,6 @@ h3{font-size:1.3rem;letter-spacing:-.02em}
 .hint{font-size:.9rem;color:var(--on-dark-2);min-height:1.4em}
 .hint strong{color:var(--on-dark)}
 .hint.ok{color:var(--lime)}
-.browser-row{display:flex;gap:1rem;align-items:flex-start}
-.browser-row p{color:#dbe7e2;font-size:.98rem}
-.browser-ic{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;background:rgba(212,245,122,.12);color:var(--lime)}
-.browser-ic svg{width:22px;height:22px}
 .alt-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem 1.4rem;margin-top:1.4rem;font-size:.95rem;color:var(--on-dark-2)}
 .alt-links a{display:inline-flex;align-items:center;gap:.35rem;border-bottom:1px solid rgba(169,194,185,.45);padding-bottom:1px;transition:color .15s,border-color .15s}
 .alt-links a:hover{color:var(--on-dark);border-color:var(--lime)}
@@ -514,10 +510,6 @@ html:not(.js) .gsel{display:none}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span>Ask your AI</span>
           </button>
-          <button class="tab" role="tab" id="tab-web" aria-controls="p-web" aria-selected="false" tabindex="-1">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
-            <span>Browser</span>
-          </button>
         </div>
 
         <div class="panel" role="tabpanel" id="p-term" aria-labelledby="tab-term">
@@ -553,20 +545,6 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
               <span>Copy for my AI</span>
             </button>
             <p class="hint" role="status" aria-live="polite" data-hint data-idle="" data-done="Prompt copied. Paste it into your AI tool."></p>
-          </div>
-        </div>
-
-        <div class="panel" role="tabpanel" id="p-web" aria-labelledby="tab-web">
-          <div class="browser-row">
-            <span class="browser-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
-            <p data-copy="run.web.body">No terminal needed. You pick your AI log folders and the page builds the report inside the tab. Your logs stay in the tab.</p>
-          </div>
-          <div class="panel-act">
-            <a class="btn btn-lime" href="app/">
-              <span>Open the browser version</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-            <p class="hint">You pick the folders yourself, because web pages can't search your computer.</p>
           </div>
         </div>
       </div>
@@ -806,7 +784,7 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
   <div class="wrap center">
     <span class="eyebrow">Get started</span>
     <h2 id="close-h" data-copy="close.h2">Get your private report.</h2>
-    <p class="lead" data-copy="close.lead">Run one command, ask your AI to run it, or choose your log folders in the browser.</p>
+    <p class="lead" data-copy="close.lead">Run one command, or ask your AI to run it for you.</p>
     <div class="run run-close">
       <div class="run-in">
         <div class="panel">
@@ -830,7 +808,6 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
     </div>
     <div class="alt-links close-alts">
       <button type="button" class="link-btn" data-copy-src="ai" data-label="Copy a prompt for your AI" data-show="close-prompt" data-fail="Select and copy this prompt."><span>Copy a prompt for your AI</span></button>
-      <a href="app/">Use the browser</a>
       <a href="example/">View the example report</a>
     </div>
     <p class="hint close-hint" role="status" aria-live="polite" data-hint data-idle="" data-done="Prompt copied. Paste it into an AI tool that can run commands on this computer."></p>
@@ -844,7 +821,6 @@ curl.exe -fsSL https://github.com/Feloguarin/ai-fluency/releases/latest/download
     <span>AI Fluency. Free and open source under the MIT license.<br><small class="small-print">Based on Anthropic's 4D AI Fluency framework and public advice from Boris Cherny, Andrej Karpathy and Simon Willison.</small></span>
     <nav aria-label="Footer">
       <a href="example/">Example report</a>
-      <a href="app/">Browser version</a>
       <a href="compare/">Compare preview</a>
       <a href="https://github.com/Feloguarin/ai-fluency" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/Feloguarin/ai-fluency/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What's new</a>
@@ -1128,7 +1104,7 @@ try { (function () {
 })(); } catch (err) {
   /* Setup failed: put back the static page so every option and habit stays readable. */
   document.documentElement.classList.remove('js', 'anim');
-  ['p-term', 'p-ai', 'p-web'].forEach(function (id) { var p = document.getElementById(id); if (p) p.hidden = false; });
+  ['p-term', 'p-ai'].forEach(function (id) { var p = document.getElementById(id); if (p) p.hidden = false; });
   document.querySelectorAll('#hlist button.hr').forEach(function (b) {
     var d = document.createElement('div'); d.className = 'hr';
     while (b.firstChild) d.appendChild(b.firstChild);
