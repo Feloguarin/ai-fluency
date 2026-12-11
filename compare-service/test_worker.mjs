@@ -278,7 +278,7 @@ function makeEnv(over = {}) {
   assert.strictEqual(s.n, 30);
   // No shown number anywhere is between 1 and 24.
   const nums = [];
-  (function walk(o) { for (const v of Object.values(o)) { if (typeof v === "number") nums.push(v); else if (v && typeof v === "object") walk(v); } })({ level: s.level, habits: s.habits, cells: s.plan_check.cells });
+  (function walk(o) { for (const v of Object.values(o)) { if (typeof v === "number") nums.push(v); else if (v && typeof v === "object") walk(v); } })({ level: s.level, habits: s.habits });
   assert.ok(nums.every((v) => v === 0 || v >= 25), "a small number was shown: " + nums.filter((v) => v > 0 && v < 25));
   // No account or contributor id leaves the service.
   const pubText = JSON.stringify(story) + JSON.stringify(idx);
@@ -326,8 +326,9 @@ function makeEnv(over = {}) {
   assert.strictEqual(buildRelease(rows, "2027-01", "2.1.0", 25), null);
   const rel = buildRelease([...rows, { level: 2, ...habits(50) }], "2027-01", "2.1.0", 25);
   assert.strictEqual(rel.n, 25);
-  assert.strictEqual(rel.plan_check.cells[2][2], 25);
-  ok("releases: under 25 people nothing is built; the plan x check grid uses 20-point groups");
+  assert.strictEqual(rel.habits.plan_first["40-59"], 25);
+  assert.strictEqual(rel.plan_check, undefined, "no table crosses two habits: it could be subtracted from the habit totals");
+  ok("releases: under 25 people nothing is built; habits use 20-point groups; no cross table");
 }
 
 // ---- The page script (docs/compare/join.js) against the real service --------------------------
@@ -391,19 +392,23 @@ function makeEnv(over = {}) {
   assert.strictEqual(session.getItem("aif.compare.pending"), null);
   assert.strictEqual(DB.rows("SELECT check_last_change FROM contributions")[0].check_last_change, 60);
 
-  // A later visit in a new tab skips sign-in and replaces this month's row.
+  // A later visit in a new tab skips sign-in, but a link alone never shares: it waits for a
+  // click (AIF_SHARE). Then it replaces this month's row.
   session = store();
   tab = load(PAGE + recHash);
-  const again = await tab.win.AIF_RESUME({ ...rec, level: 3 });
+  assert.strictEqual(await tab.win.AIF_RESUME({ ...rec, level: 3 }), null, "nothing saved without a click");
+  assert.deepStrictEqual(DB.rows("SELECT level FROM contributions"), [{ level: rec.level }]);
+  assert.strictEqual(tab.win.AIF_SIGNED_IN(), true);
+  const again = await tab.win.AIF_SHARE({ ...rec, level: 3 });
   assert.strictEqual(again.replaced, true);
   assert.deepStrictEqual(DB.rows("SELECT level FROM contributions"), [{ level: 3 }]);
 
-  // Once a month with 25+ people is published, RESUME returns it as the story.
+  // Once a month with 25+ people is published, sharing returns it as the story.
   for (let i = 0; i < 25; i++) { const s = await signIn("github", `gh-${500 + i}`); await worker.fetch(new Request(API + "/contribute", {
     method: "POST", headers: { Origin: SITE, "Content-Type": "application/json", Authorization: "Bearer " + s.token }, body: JSON.stringify({ record: good }) }), env); }
   clock.t = new Date("2027-02-01T09:00:00Z");
   tab = load(PAGE + recHash);
-  const feb = await tab.win.AIF_RESUME(rec);
+  const feb = await tab.win.AIF_SHARE(rec);
   assert.strictEqual(feb.story.month, "2027-01");
   assert.strictEqual(feb.story.n, 26);
 
@@ -412,7 +417,7 @@ function makeEnv(over = {}) {
   assert.deepStrictEqual(mine.contributions.map((c) => c.month), ["2027-01", "2027-02"]);
   await tab.win.AIF_DELETE();
   assert.strictEqual(local.getItem("aif.compare.session"), null);
-  assert.strictEqual(await load(PAGE + recHash).win.AIF_RESUME(rec), null);
+  assert.strictEqual(load(PAGE + recHash).win.AIF_SIGNED_IN(), false);
 
   // A cancelled sign-in comes back as a plain message, and the record link is restored.
   session = store();

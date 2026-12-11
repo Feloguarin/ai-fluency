@@ -210,11 +210,6 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .rhb .strip i{display:block;height:100%;background:#2f5a4e}
 .rhb .strip i.me{background:#d4f57a}.rhb .strip i.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
 .rhb .scale{display:flex;justify-content:space-between;font-size:12.5px;color:#9fb2ab;grid-column:2}
-.rpc{display:grid;grid-template-columns:auto repeat(5,1fr);gap:4px;margin-top:22px;font-size:13px}
-.rpc .c{aspect-ratio:1.6;border-radius:6px;display:grid;place-items:center;font-weight:700;background:#16241f;color:#d4f57a}
-.rpc .c.x{background:repeating-linear-gradient(45deg,#22322d 0 6px,#16241f 6px 12px)}
-.rpc .c.me{outline:3px solid #fff;outline-offset:-3px}
-.rpc .yl,.rpc .xl{color:#9fb2ab;display:grid;place-items:center;padding:0 6px}
 .rref{display:grid;gap:22px;margin-top:22px}
 .rref .nm{font-size:15px;color:#e8efe9}.rref .nm small{display:block;color:#9fb2ab;font-size:13px;margin-top:2px}
 .rref .bars{display:grid;gap:6px;margin-top:8px}
@@ -565,20 +560,20 @@ const ctlSlide=()=>slide("r-ctl","th",`<span class="k">That's your story</span><
 /* Slides after sign-in. One chart per slide, never the same kind of chart twice in a row:
    no month yet:   thanks (text) → study (paired bars) → see you next month
    with a month:   crowd (big number) → level (columns) → habits (stacked strips)
-                   → plan x check (grid, only when some square is shown) → study → see you next month */
+                   → study → see you next month */
 function showReal(rec,st){
  const el=$("real");el.hidden=false;
  let html="";
  if(!st){
   const ref=refSlide(rec,"bk");
   html=slide("r-hi","lm",`<span class="k">Compare</span><h2 id="realT">You're in. <em>Thanks for sharing.</em></h2>
-   <p class="tell">You're one of the first. Your comparison with other people opens once at least 25 have shared in the same month. ${ref?"Until then, here's how you compare with a published study.":"Your report doesn't have enough examples yet for a first comparison. Run it again after a week or two of work."}</p>`)
+   <p class="tell">You're one of the first. Your comparison with other people opens once at least 25 people have shared in one month, after that month ends. ${ref?"Until then, here's how you compare with a published study.":"Your report doesn't have enough examples yet for a first comparison. Run it again after a week or two of work."}</p>`)
    +ref+ctlSlide();
  }else{
   const n=st.n,L=st.level||{},mine=rec.level,lvN=L[String(mine)];
   let higher=0,unknownUp=false;for(let l=mine+1;l<=5;l++){if(L[String(l)]==null)unknownUp=true;else higher+=L[String(l)]}
   const maxL=Math.max(1,...[1,2,3,4,5].map(l=>L[String(l)]||0));
-  const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. Fewer than 25 people share it this month.`;
+  const lvHead=lvN!=null?`You're at <em>Level ${mine}</em>, like ${in100(lvN,n)} in 100 people.`:`You're at <em>Level ${mine}</em>. That group is hidden to keep small groups private.`;
   const lvTell=higher||!unknownUp?`<b>${unknownUp?"At least ":""}${in100(higher,n)} in 100</b> are higher up.`:"";
   const lvBars=[1,2,3,4,5].map(l=>{const c=L[String(l)];return `<div class="${l===mine?"me":""} ${c==null?"x":""}"><span>${c==null?"<25":c}</span><i style="height:${c==null?8:Math.max(3,Math.round(180*c/maxL))}px"></i><span>${l===mine?"You · ":""}${l}</span></div>`}).join("");
   const rows=[];let best=null;
@@ -586,27 +581,14 @@ function showReal(rec,st){
    const row=G.map(g=>h[g]);const g=grp(v),pl=placeIn(row,g);if(!pl)return;
    if(!pl.small&&(!best||pl.ahead>best.ahead))best={k,...pl};
    const tot=sum(row)||1;
-   const strip=row.map((c,i)=>`<i class="${i===g?"me":""} ${c==null?"x":""}" style="flex:${c==null?.04:Math.max(.02,c/tot)}" title="${G[i]}%: ${c==null?"fewer than 25":c} people"></i>`).join("");
-   rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group has fewer than 25 people":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which has fewer than 25 people":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
-  const pc=st.plan_check,pv=rec.habits.plan_first,cv=rec.habits.check_last_change;
-  const pcShown=!!(pc&&pc.cells&&pc.cells.flat().some(x=>x!=null));
-  let pcSlide="";
-  if(pcShown&&pv!=null&&cv!=null){
-   const r=grp(pv),c=grp(cv),row=pc.cells[r]||[],rowN=sum(row),often=sum(row.slice(2));
-   const mx=Math.max(1,...pc.cells.flat().map(x=>x||0));
-   let g="";for(let ri=4;ri>=0;ri--){g+=`<div class="yl">${ri===4?"plans ":""}${G[ri]}</div>`;(pc.cells[ri]||[]).forEach((x,ci)=>{const me=ri===r&&ci===c;
-    if(x==null){g+=`<div class="c x${me?" me":""}" title="fewer than 25 people"></div>`;return}
-    const a=.12+.88*x/mx;g+=`<div class="c${me?" me":""}" style="background:rgba(212,245,122,${a.toFixed(2)});color:${a>.55?"#0f2a24":"#d4f57a"}" title="${x} people">${x}</div>`})}
-   g+=`<div></div>`+G.map((x,i)=>`<div class="xl">${i===0?"checks ":""}${x}</div>`).join("");
-   const tell=rowN>=25?`Of the people who plan as much as you, <b>${in100(often,rowN)} in 100</b> check after the last change at least 40% of the time. ${c>=2?"So do you.":"You're not there yet."}`:"Your square is outlined.";
-   pcSlide=slide("r-pc","bk",`<span class="k">Planning and checking</span><h2>Where you sit on <em>plan</em> and <em>check</em>.</h2><p class="tell">${tell}</p><div class="viz"><div class="rpc" role="img" aria-label="People by how often they plan (rows) and check after the last change (columns). Your square is outlined.">${g}</div></div><p class="fine">Each square counts people. Striped squares have fewer than 25. Going together doesn't prove one causes the other.</p>`);
-  }
-  const habitsSlide=rows.length?slide("r-hb","gr",`<span class="k">Your habits</span><h2>${best?`${NAMES[best.k]}: ahead of <em>${best.exact?"":"about "}${best.ahead} in 100</em> people.`:"How your habits <em>compare</em>."}</h2><p class="tell">Each bar is everyone, from doing it rarely (left) to almost always (right). Your group is bright.</p><div class="viz"><div class="rhb">${rows.join("")}</div><div class="rhb"><div class="row"><span></span><div class="scale"><span>0%</span><span>100%</span></div></div></div></div>${pcShown?"":`<p class="fine">A grid of how planning and checking go together appears once more people share in a month.</p>`}`):"";
+   const strip=row.map((c,i)=>`<i class="${i===g?"me":""} ${c==null?"x":""}" style="flex:${c==null?.04:Math.max(.02,c/tot)}" title="${G[i]}%: ${c==null?"hidden":c+" people"}"></i>`).join("");
+   rows.push(`<div class="row"><div class="nm">${NAMES[k]}<small>You: ${v} to ${v+10}% · ${pl.small?"your group is hidden to keep small groups private":`ahead of ${pl.exact?"":"about "}${pl.ahead} in 100`}</small></div><div class="strip" role="img" aria-label="${NAMES[k]}: you are in the ${G[g]}% group${pl.small?", which is hidden to keep small groups private":`, ahead of about ${pl.ahead} in 100 people`}.">${strip}</div></div>`)});
+  const habitsSlide=rows.length?slide("r-hb","gr",`<span class="k">Your habits</span><h2>${best?`${NAMES[best.k]}: ahead of <em>${best.exact?"":"about "}${best.ahead} in 100</em> people.`:"How your habits <em>compare</em>."}</h2><p class="tell">Each bar is everyone, from doing it rarely (left) to almost always (right). Your group is bright.</p><div class="viz"><div class="rhb">${rows.join("")}</div><div class="rhb"><div class="row"><span></span><div class="scale"><span>0%</span><span>100%</span></div></div></div></div>`):"";
   function monthName(m){const p=/^(\d{4})-(\d{2})$/.exec(m||"");return p?new Date(Date.UTC(+p[1],+p[2]-1,1)).toLocaleString("en-US",{month:"long",year:"numeric",timeZone:"UTC"}):m}
   html=slide("r-hi","gr",`<span class="k">Your comparison</span><div class="viz" style="text-align:center"><div class="big">${n.toLocaleString("en-US")}</div></div><h1 id="realT">people shared how they work with AI in ${esc(monthName(st.month))}.</h1><p class="tell">Here's where <b>you</b> fit in.</p><p class="meta">Rules ${esc(st.scoring_version)} · group totals only · ${esc(st.license||"CC BY 4.0")}</p>`)
    +slide("r-lv","bk",`<span class="k">Your level</span><h2>${lvHead}</h2>${lvTell?`<p class="tell">${lvTell}</p>`:""}<div class="viz"><div class="rlv" role="img" aria-label="People by level. You are at level ${mine}.">${lvBars}</div></div>`)
-   +habitsSlide+pcSlide
-   +refSlide(rec,pcSlide||!habitsSlide?"gr":"bk")+ctlSlide();
+   +habitsSlide
+   +refSlide(rec,habitsSlide?"bk":"gr")+ctlSlide();
  }
  el.innerHTML=html;
  if(window.AIF_SLIDES)window.AIF_SLIDES([...el.querySelectorAll(".s")]);
@@ -618,7 +600,7 @@ if(!rec){
  const live=!!(CONFIG.API&&window.AIF_JOIN);
  body.innerHTML=`<p>Sign in to see your comparison.</p>
  <div class="acts signin"><button class="btn" type="button" data-p="google"${live?"":" disabled"}>Continue with Google</button><button class="btn o" type="button" data-p="github"${live?"":" disabled"}>Continue with GitHub</button></div>
- <p class="note" id="joinNote">${live?"Signing in makes sure each person counts once.":"Comparisons open soon. Come back with your report's Compare button then."}</p>`;
+ <p class="note" id="joinNote">${live?"Signing in makes sure each account counts once.":"Comparisons open soon. Come back with your report's Compare button then."}</p>`;
  const note=$("joinNote");
  const btns=()=>body.querySelectorAll("[data-p]");
  const done=(res)=>{
@@ -631,7 +613,14 @@ if(!rec){
   btns().forEach((x)=>x.disabled=true);note.textContent="Checking if you're already signed in…";
   Promise.resolve(window.AIF_RESUME(rec)).then((res)=>{
    if(res)return done(res);
-   btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each person counts once.";
+   btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each account counts once.";
+   /* Already signed in here: still ask, so a link alone never shares for someone. */
+   if(window.AIF_SIGNED_IN&&window.AIF_SIGNED_IN()){
+    body.innerHTML=`<p>You're signed in. Share this report's level and habit scores to see your comparison.</p><div class="acts"><button class="btn" type="button" id="joinShare">Share and see my comparison</button></div><p class="note" id="joinNote2"></p>`;
+    $("joinShare").onclick=()=>{$("joinShare").disabled=true;
+     Promise.resolve(window.AIF_SHARE(rec)).then((r)=>{if(r)return done(r);location.reload();})
+      .catch((e)=>{$("joinShare").disabled=false;$("joinNote2").textContent=(e&&e.message)||"Couldn't share. Try again.";});};
+   }
   }).catch((e)=>{btns().forEach((x)=>x.disabled=false);note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";});
  }
  body.querySelectorAll("[data-p]").forEach((b)=>b.addEventListener("click",()=>{

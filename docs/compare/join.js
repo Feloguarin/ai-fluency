@@ -9,10 +9,14 @@
 
    window.AIF_JOIN(rec, provider)  leaves for sign-in ("google" | "github"). Call it inside
                                    the click handler. Rejects only if it can't start.
-   window.AIF_RESUME(rec)          on page load: finishes a sign-in that just came back, or uses
-                                   a remembered session. Saves rec and resolves {account, story},
-                                   or resolves null when sign-in is needed. With rec null (the
+   window.AIF_RESUME(rec)          on page load: finishes a sign-in that just came back (the
+                                   person clicked a sign-in button here), saves rec and resolves
+                                   {account, story}. Otherwise resolves null. With rec null (the
                                    "your data" page) it only signs in and saves nothing.
+   window.AIF_SIGNED_IN()          true when this browser remembers a session.
+   window.AIF_SHARE(rec)           with a remembered session, saves rec and resolves {account,
+                                   story}; null when the session has ended. Call it only from a
+                                   click: a link alone must never share for someone.
    window.AIF_ME()                 your account (provider, joined month, months shared), or null
                                    when this browser isn't signed in.
    window.AIF_STORY(version)       the newest published month, or null. No sign-in.
@@ -115,8 +119,12 @@
         return record ? finish(record) : { account: out.account, story: null };
       });
     }
-    var sess = store("local", SESSION);
-    if (!sess || !sess.token || !rec) return Promise.resolve(null);
+    return Promise.resolve(null);
+  };
+
+  window.AIF_SIGNED_IN = function () { var s = store("local", SESSION); return !!(api() && s && s.token); };
+  window.AIF_SHARE = function (rec) {
+    if (!window.AIF_SIGNED_IN() || !rec) return Promise.resolve(null);
     return finish(rec).catch(function (e) { if (e.status === 401) return null; throw e; });
   };
 

@@ -43,8 +43,8 @@ that month's rows and frozen. For each scoring version:
 - `habits`: for each habit, how many people in each 20-point group (0-19, 20-39, 40-59,
   60-79, 80-100), plus "none". Rows keep 10% steps; publishing groups shows real numbers
   with fewer people. Only one grouping is ever published, so two tables can't be subtracted.
-- `plan_check`: a 5 by 5 grid of "plan before big changes" against "check after the last
-  change", in 20-point groups.
+- No table crosses two habits: a cross table could be subtracted from the habit totals to
+  work out a hidden group.
 
 Every shown cell is 0 or at least `MIN_GROUP` (25). Smaller cells are hidden. When exactly one
 cell would be hidden, the next smallest is hidden too, so the hidden one can't be worked out

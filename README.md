@@ -144,7 +144,7 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 - The report makes no network calls. Your logs are only read, never changed.
 - Your report needs no account. No tracking, no uploads.
 - **Compare is optional.** Before anything is sent, a short notice says in plain words what's shared
-  and what never is, and nothing is sent unless you agree. You sign in with Google or GitHub so each person counts
+  and what never is, and nothing is sent unless you agree. You sign in with Google or GitHub so each account counts
   once. Only your level and 8 habit scores, rounded to steps of 10%, are saved, linked to your account but not your
   name or email. Only group totals are published, once a month, and groups under 25 people are never shown.
   You can delete what you shared at any time on the

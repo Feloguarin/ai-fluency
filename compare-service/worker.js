@@ -103,16 +103,10 @@ export function buildRelease(rows, month, version, k) {
     const c = suppress(tally((r) => (r[h] === null ? GROUPS.length : group(r[h])), GROUPS.length + 1), k);
     habits[h] = Object.fromEntries([...GROUPS.map((g, i) => [g, c[i]]), ["none", c[GROUPS.length]]]);
   }
-  const both = rows.filter((r) => r.plan_first !== null && r.check_last_change !== null);
-  const grid = Array(25).fill(0);
-  for (const r of both) grid[group(r.plan_first) * 5 + group(r.check_last_change)] += 1;
-  const shown = both.length >= k ? suppress(grid, k) : Array(25).fill(null);
   return {
     month, scoring_version: version, n, min_group: k, license: LICENSE,
     level: Object.fromEntries(levels.map((c, i) => [String(i + 1), c])),
     habits,
-    plan_check: { rows: GROUPS, cols: GROUPS, n: both.length >= k ? both.length : null,
-      cells: GROUPS.map((_, i) => shown.slice(i * 5, i * 5 + 5)) },
   };
 }
 
