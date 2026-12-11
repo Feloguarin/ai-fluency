@@ -61,7 +61,8 @@ curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.
 - **"Do this next"**: ready-to-paste text that makes your AI set up a rule, an automatic check or saved steps for good.
 - **What you use AI for**: building, research, design, learning and more.
 - **A new report design**: one plain sentence and one picture per screen.
-- **Compare** (opening soon): see where you stand among people who chose to share.
+- **Compare**: see where you stand among people who chose to share. Until 25 people share in a month,
+  you see how three of your habits compare with Anthropic's [AI Fluency Index](https://www.anthropic.com/research/AI-fluency-index).
 
 See the [changelog](CHANGELOG.md) for older releases.
 
@@ -141,11 +142,13 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 
 - Everything runs on your computer.
 - The report makes no network calls. Your logs are only read, never changed.
-- No account, no tracking, no uploads.
-- **Compare is optional, and opening soon.** Before anything is sent, a short notice says in plain
-  words what's shared and what never is, and nothing is sent unless you agree. You sign in with Google or GitHub so each
-  person counts once. Your rounded numbers are saved once a month, linked to your account but not your name or email,
-  and you can delete them at any time (months already published stay as they are). Only group totals are published.
+- Your report needs no account. No tracking, no uploads.
+- **Compare is optional.** Before anything is sent, a short notice says in plain words what's shared
+  and what never is, and nothing is sent unless you agree. You sign in with Google or GitHub so each person counts
+  once. Only your level and 8 habit scores, rounded to steps of 10%, are saved, linked to your account but not your
+  name or email. Only group totals are published, once a month, and groups under 25 people are never shown.
+  You can delete what you shared at any time on the
+  [your data](https://feloguarin.github.io/ai-fluency/compare/data/) page (months already published stay as they are).
 
 ---
 

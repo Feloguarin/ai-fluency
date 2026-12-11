@@ -7,6 +7,11 @@ project aims for [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Compare is open.** From your report, you can choose to share your level and 8 habit scores
+  (rounded to steps of 10%) after signing in with Google or GitHub. Your name and email are never
+  saved. Group totals are published once a month, and groups under 25 people are never shown.
+  Until 25 people share in a month, you see how three of your habits compare with Anthropic's
+  AI Fluency Index. You can delete what you shared on the "your data" page.
 - **Over time.** Each report keeps a small dated summary on your computer (level plus a
   count and rate per habit, numbers only) in `insight_history_v2.json` in your archive
   folder. Once you have reports from two different days, a new screen shows how each habit
