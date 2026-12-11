@@ -143,8 +143,9 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 - The report makes no network calls. Your logs are only read, never changed.
 - No account, no tracking, no uploads.
 - **Compare is optional, and opening soon.** Before anything is sent, a short notice says in plain
-  words what's shared and what never is, and nothing is sent unless you agree. You sign in with GitHub so each account counts once.
-  Your scores are never stored with your name, and a share can't be taken back.
+  words what's shared and what never is, and nothing is sent unless you agree. You sign in with Google or GitHub so each
+  person counts once. Your rounded numbers are saved once a month, linked to your account but not your name or email,
+  and you can delete them at any time (months already published stay as they are). Only group totals are published.
 
 ---
 

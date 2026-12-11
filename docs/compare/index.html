@@ -136,7 +136,6 @@ footer{padding:28px max(5vw,16px);font-size:13.5px;color:var(--mute);text-align:
 .ui-btn.lime{background:var(--lime);color:#0f2a24}
 .ui-btn.glass{background:#ffffff14;color:#fff;border-color:#ffffff3a}
 @media(hover:hover){.ui-btn.secondary:hover,.ui-btn.glass:hover{background:#ffffff22}.ui-btn.primary:hover,.ui-btn.lime:hover{box-shadow:inset 0 0 0 2px #0000002a}}
-.terms{margin:0 0 14px;padding-left:20px;display:grid;gap:6px;text-align:left;line-height:1.5}
 /* share dialog */
 dialog.sh{max-width:min(560px,94vw);max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line)}
 .sh .dlg{gap:18px}
@@ -180,6 +179,11 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
 .join .k{color:#9fb2ab}
 .join p{color:#b9cbc4;font-size:17px}
 .join pre{margin:14px 0 0;text-align:left;background:#13221d;border:1px solid #22322d;border-radius:14px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d4f57a;white-space:pre-wrap;max-height:260px;overflow:auto}
+.join[hidden]{display:none}
+.join .signin{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
+.join .signin .btn{min-width:220px}
+.join .signin .btn:disabled{opacity:.45;cursor:not-allowed}
+.join .note{font-size:14px;color:#9fb2ab}
 .join .status{margin-top:18px;border:1px solid #2f443d;border-radius:14px;padding:14px 16px;text-align:left;display:grid;gap:6px}
 .join .status b{color:#fff}
 .join .bar{height:10px;border-radius:5px;background:#22322d;overflow:hidden}.join .bar i{display:block;height:100%;background:#d4f57a;border-radius:5px}
@@ -302,11 +306,11 @@ dialog.sh::backdrop{background:rgba(5,20,16,.62);backdrop-filter:blur(3px)}
   <h3>Shared</h3><div class="chips"><span>Level 2</span><span>Each habit, rounded to 10s</span><span>What you use AI for, rounded to 10s</span><span>Coding</span><span>Suggestion types</span></div>
   <h3>Never shared</h3><div class="chips no"><span>messages</span><span>code</span><span>names</span><span>folders</span><span>dates</span><span>tools</span><span>IDs</span></div>
  </div>
- <p class="tell" style="color:var(--mute)">It was added to this week's totals and the record was thrown away. Your type and twins are worked out from those totals.</p>
+ <p class="tell" style="color:var(--mute)">It's saved with your account, never your name or email, and you can delete it at any time (months already published stay as they are). Your type and twins are worked out from the group totals.</p>
  <p style="margin-top:26px"><a class="btn o" href="../">Back to AI Fluency</a></p>
 </section>
 
-<footer>Groups under 50 people and squares under 25 people are never shown · totals only, your scores are never stored with your name · <a href="../#privacy">privacy</a></footer>
+<footer>Groups under 50 people and squares under 25 people are never shown · only group totals are published · your numbers are saved with your account, never your name or email · <a href="../#privacy">privacy</a></footer>
 
 <dialog id="shDlg" class="sh" aria-labelledby="shT">
  <div class="dlg">
@@ -452,11 +456,11 @@ addEventListener("scroll",tint,{passive:true});addEventListener("resize",tint);t
 if(anim){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");if(e.target.id==="w0")run();io.unobserve(e.target)}}),{threshold:.3});S.forEach(s=>io.observe(s))}
 }
 </script>
+<script src="join.js"></script>
 <script>
-/* Join panel. Reads the record your report put in the link (#r=...), explains in plain terms
-   what sharing it means (not the raw record), and
-   shows how many people have shared so far. The share itself goes through the compare
-   service (compare-service/ in the repo) once it's switched on. */
+/* Join panel. Reads the record your report put in the link (#r=...) and asks only for
+   sign-in (Google or GitHub); the terms were already agreed in the report. The share itself
+   goes through the compare service (compare-service/ in the repo) once it's switched on. */
 {
 const CONFIG=Object.assign({API:"",MIN_N:200},window.AIF_COMPARE||{});
 const $=id=>document.getElementById(id);
@@ -467,21 +471,39 @@ try{const m=location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);if(m){const b=m[1].rep
  if(j&&j.schema==="af.bench.v1"&&Number.isInteger(j.level)&&j.level>=1&&j.level<=5&&j.habits&&KEYS.every(k=>j.habits[k]===null||(Number.isInteger(j.habits[k])&&j.habits[k]>=0&&j.habits[k]<=90&&j.habits[k]%10===0))){
   rec={schema:"af.bench.v1",scoring_version:String(j.scoring_version||"").slice(0,12),level:j.level,habits:Object.fromEntries(KEYS.map(k=>[k,j.habits[k]]))};}}}catch(_){}
 const body=$("joinBody");
-// Plain terms, not the raw record: what's shared, what never is, and what happens next.
-const recHtml=rec?`<p>Your report is ready to compare. If you share it:</p><ul class="terms">
- <li><b>What's shared:</b> your level, each habit rounded in steps of 10%, and which version of the rules made those numbers.</li>
- <li><b>Never shared:</b> your messages, code, names, folders, dates, tools or IDs.</li>
- <li><b>What happens next:</b> you sign in with GitHub so each account counts once. Your numbers are added to this week's group totals, then thrown away, and are never stored with your name, so a share can't be taken back.</li>
- <li><b>Published:</b> the group totals are open for anyone to see and use. A group only shows once enough people are in it.</li></ul>`
- :`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here with your record.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
-const status=(html)=>`<div class="status">${html}</div>`;
-body.innerHTML=recHtml+status(CONFIG.API?"Checking how many people have shared…":`<b>Comparisons open soon.</b><span class="note">The comparison service isn't switched on yet. Until it is, nothing can be sent from this page. Come back with your report's Compare button later.</span>`);
-if(CONFIG.API){
- fetch(CONFIG.API.replace(/\/$/,"")+"/stats",{credentials:"omit"}).then(r=>r.json()).then(s=>{
-  const n=(s.last_release&&s.last_release.n)||0,min=s.min_n||CONFIG.MIN_N;
-  body.querySelector(".status").innerHTML=`<b>${n.toLocaleString("en-US")} of ${min.toLocaleString("en-US")} people needed have shared.</b><div class="bar"><i style="width:${Math.min(100,100*n/min)}%"></i></div><span class="note">Your real place shows once ${min} people have shared. ${rec?"Sharing asks you to sign in with GitHub, so each account counts once.":""}</span>`+(rec?`<div class="acts"><button class="btn" id="shareGo" type="button">Sign in with GitHub and share</button></div>`:"");
-  const go=$("shareGo");if(go&&window.AIF_JOIN)go.addEventListener("click",()=>window.AIF_JOIN(rec));else if(go){go.disabled=true;go.title="Sharing opens soon"}
- }).catch(()=>{body.querySelector(".status").innerHTML="<b>The comparison service can't be reached right now.</b><span class='note'>Try again later.</span>"});
+/* After agreeing in the report, the only step left is sign-in: no more talk about the data.
+   window.AIF_JOIN(rec, provider) signs in with "google" or "github", saves the record and
+   resolves {account, story}; then the sign-in panel goes away and the comparison story shows.
+   window.AIF_RESUME(rec) does the same with no popup when a remembered session is still valid,
+   so later visits skip sign-in. Both come from join.js (built with the compare service). */
+if(!rec){
+ body.innerHTML=`<p>Make your free report first. Its last screen has a <b>Compare me</b> button that brings you back here.</p><div class="acts"><a class="btn" href="../#start">Make my report</a></div>`;
+}else{
+ const live=!!(CONFIG.API&&window.AIF_JOIN);
+ body.innerHTML=`<p>Sign in to see your comparison.</p>
+ <div class="acts signin"><button class="btn" type="button" data-p="google"${live?"":" disabled"}>Continue with Google</button><button class="btn o" type="button" data-p="github"${live?"":" disabled"}>Continue with GitHub</button></div>
+ <p class="note" id="joinNote">${live?"Signing in makes sure each person counts once.":"Comparisons open soon. Come back with your report's Compare button then."}</p>`;
+ const note=$("joinNote");
+ const btns=()=>body.querySelectorAll("[data-p]");
+ const done=(res)=>{
+  window.AIF_RESULT=res||null;
+  document.documentElement.classList.add("joined");$("join").hidden=true;
+  const first=$("w0");if(first)first.scrollIntoView({behavior:"instant",block:"start"});
+ };
+ if(live&&window.AIF_RESUME){
+  btns().forEach((x)=>x.disabled=true);note.textContent="Checking if you're already signed in…";
+  Promise.resolve(window.AIF_RESUME(rec)).then((res)=>{
+   if(res)return done(res);
+   btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each person counts once.";
+  }).catch(()=>{btns().forEach((x)=>x.disabled=false);note.textContent="Signing in makes sure each person counts once.";});
+ }
+ body.querySelectorAll("[data-p]").forEach((b)=>b.addEventListener("click",()=>{
+  if(!live)return;
+  /* AIF_JOIN opens the sign-in popup, so it must run right here in the click. */
+  let job;try{job=window.AIF_JOIN(rec,b.dataset.p);}catch(e){job=Promise.reject(e);}
+  btns().forEach((x)=>x.disabled=true);note.textContent="Signing in…";
+  Promise.resolve(job).then(done).catch((e)=>{note.textContent=(e&&e.message)||"Sign-in didn't finish. Try again.";btns().forEach((x)=>x.disabled=false);});
+ }));
 }
 }
 </script>
