@@ -105,7 +105,7 @@ class ReportV2Test(unittest.TestCase):
         habit = self.report()["habits"]["check_last_change"]
         self.assertEqual((habit["x"], habit["n"], habit["u"]), (2, 5, 3))
         self.assertEqual({k: habit["detail"][k] for k in ("passed", "failed", "unknown", "kinds")},
-                         {"passed": 1, "failed": 1, "unknown": 2, "kinds": {"tests": 4}})
+                         {"passed": 1, "failed": 1, "unknown": 0, "kinds": {"tests": 2}})
 
     def test_check_commands_have_to_run_something(self):
         result_rows = (

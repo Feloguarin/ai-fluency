@@ -37,6 +37,7 @@ import json
 import math
 import os
 import re
+import functools
 import shlex
 import shutil
 import sqlite3
@@ -838,9 +839,47 @@ def _automation_source(value):
     return isinstance(value, str) and bool(_AUTOMATION_RE.fullmatch(value))
 
 
-def _result_event(call_id, raw, is_error=None, exit_code=None):
-    return {"role": "tool_result", "id": call_id, "output": raw,
-            "error": is_error, "exit_code": exit_code}
+def _result_event(call_id, raw, is_error=None, exit_code=None, meta=None):
+    event = {"role": "tool_result", "id": call_id, "output": raw,
+             "error": is_error, "exit_code": exit_code}
+    if meta:
+        event["meta"] = meta
+    return event
+
+
+def _claude_result_meta(raw):
+    """The few structured result fields the outcome rules read: a subagent's status and
+    whether a command or agent went to the background. No output text is kept."""
+    meta = {}
+    if isinstance(raw.get("status"), str):
+        meta["status"] = raw["status"]
+    if raw.get("backgroundTaskId") or raw.get("isAsync") is True:
+        meta["background_id"] = str(raw.get("backgroundTaskId") or raw.get("agentId") or "async")
+    if isinstance(raw.get("agentId"), str):
+        meta["agent_id"] = raw["agentId"]
+    return meta
+
+
+_CLAUDE_NOTIFICATION_RE = re.compile(
+    r"<task-notification>.*?<tool-use-id>\s*([^<\s]+)\s*</tool-use-id>.*?<status>\s*(\w+)\s*</status>", re.S)
+_NOTIFICATION_EXIT_RE = re.compile(r"\(exit code (-?\d+)\)")
+
+
+def _claude_notification_result(text):
+    """Background commands and agents report back in a <task-notification> message. Turn it
+    into the result of the call that started them; the message itself stays out of the prompts."""
+    match = _CLAUDE_NOTIFICATION_RE.search(text[:4000])
+    if not match:
+        return None
+    body = re.search(r"<result>(.*?)(?:</result>|$)", text, re.S)
+    summary = re.search(r"<summary>(.*?)</summary>", text, re.S)
+    output = "\n".join(part.group(1).strip() for part in (summary, body) if part)
+    status = match.group(2).lower()
+    code = _NOTIFICATION_EXIT_RE.search(summary.group(1) if summary else "")
+    return _result_event(match.group(1), output or status,
+                         True if status in ("failed", "killed", "error", "cancelled") else None,
+                         int(code.group(1)) if code else None,
+                         {"status": status, "notification": True})
 
 
 def _claude_result_events(record, content):
@@ -853,11 +892,13 @@ def _claude_result_events(record, content):
         if len(results) == 1:
             output = block.get("content") or raw
             exit_code = raw.get("exitCode")
-            if exit_code is None and error is False and raw.get("interrupted") is False and "stdout" in raw:
+            if (exit_code is None and error is False and raw.get("interrupted") is False and "stdout" in raw
+                    and not raw.get("backgroundTaskId")):
                 # Claude Bash reports success through the tool result when it omits a code.
                 exit_code = 0
             yield _result_event(block.get("tool_use_id"), output,
-                                True if raw.get("interrupted") else error, exit_code)
+                                True if raw.get("interrupted") else error, exit_code,
+                                _claude_result_meta(raw))
         else:
             yield _result_event(block.get("tool_use_id"), block.get("content"), error)
     if not results and raw and raw.get("tool_use_id"):
@@ -905,6 +946,8 @@ def _claude_tool_event(b):
     if name.lower() in DELEGATION_TOOLS or name.lower() == "skill":
         meta["task"] = inp.get("prompt") or inp.get("task")
         meta["procedure"] = inp.get("skill")
+        if isinstance(inp.get("subagent_type"), str):
+            meta["agent_type"] = inp["subagent_type"]
     return {"role": "tool", "name": name, "file": fpath, "cmd": cmd, "meta": meta,
             "id": b.get("id")}
 
@@ -954,6 +997,7 @@ class ClaudeCodeAdapter:
             fh = open(path, encoding="utf-8")
         except OSError:
             return
+        headless_seen = False
         with fh:
             for line in fh:
                 line = line.strip()
@@ -966,10 +1010,22 @@ class ClaudeCodeAdapter:
                 ts = e.get("timestamp")
                 if ts is not None:
                     yield {"role": "ts", "ts": ts}
+                if not headless_seen and e.get("entrypoint"):
+                    headless_seen = True
+                    if e["entrypoint"] == "sdk-cli":
+                        # `claude -p` started by a script (a loop or a schedule), not typed in a chat.
+                        yield {"role": "automation"}
                 if e.get("type") == "system" and _automation_source(e.get("subtype") or e.get("source")):
                     yield {"role": "automation"}
                 if e.get("type") == "system" and e.get("subtype") == "compact_boundary":
                     yield {"role": "context_reset"}
+                attachment = e.get("attachment") if isinstance(e.get("attachment"), dict) else {}
+                if (attachment.get("type") == "queued_command" and isinstance(attachment.get("prompt"), str)
+                        and attachment["prompt"].lstrip().startswith("<task-notification>")):
+                    notification = _claude_notification_result(attachment["prompt"].lstrip())
+                    if notification:
+                        yield notification
+                    continue
                 msg = e.get("message") if isinstance(e.get("message"), dict) else {}
                 role = e.get("role") or msg.get("role") or e.get("type")
                 content = msg.get("content", e.get("content"))
@@ -999,6 +1055,10 @@ class ClaudeCodeAdapter:
                 if not text:
                     yield {"role": "drop", "reason": "empty"}
                     continue
+                if text.startswith("<task-notification>"):
+                    notification = _claude_notification_result(text)
+                    if notification:
+                        yield notification
                 yield from _claude_prompt_events(text)
 
 
@@ -2632,40 +2692,264 @@ _V2_RULE_FILE_RE = re.compile(
     r"(?:^|[/\\])(?:\.cursor[/\\]rules|hooks)[/\\]", re.I)
 
 
-def _v2_command_actions(command):
-    if not isinstance(command, str) or not _V2_COMMAND_HINT.search(command):
-        return [], False
-    checks = []
-    releases = False
-    # shlex keeps quoted snippets intact so echo and file searches cannot become checks.
+_V2_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2[ \t]*(?=\n|$)|\Z)", re.S)
+# Paths that hold scratch work. Changing them is not a change to the person's project.
+_V2_SCRATCH_PATH_RE = re.compile(
+    r"^(?:/dev/|/tmp/|/private/tmp/|/private/var/folders/|/var/folders/|\$\{?(?:TMPDIR|CLAUDE_JOB_DIR)\b)|"
+    r"/scratchpad(?:/|$)|/\.claude/plans/|/\.claude/projects/[^/]+/memory/|"
+    r"/\.gemini/antigravity/brain/|/\.codex/(?:sessions|memories)/|"
+    r"(?:^|/)(?:build-output|outputs?|tmp|\.tmp|scratch|\.cache|__pycache__)(?:/|$)", re.I)
+# Notes, logs, data dumps and media: a test or a run does not check these.
+_V2_PROSE_FILE_RE = re.compile(
+    r"\.(?:md|mdx|txt|rst|log|csv|tsv|png|jpe?g|gif|webp|heic|mp4|mov|webm|wav|mp3|m4a|pdf|zip)$", re.I)
+_V2_SCRIPT_KIND = (
+    ("browser", re.compile(r"shot|snap|capture|render|preview|clip|visual", re.I)),
+    ("tests", re.compile(r"test|spec|smoke|e2e", re.I)),
+    ("build", re.compile(r"build|compile|lint|typecheck|check|verify|validate", re.I)),
+)
+_V2_TEXT_FILTERS = {"cat", "echo", "printf", "sed", "awk", "jq", "envsubst", "tr", "cut", "sort",
+                    "uniq", "head", "tail", "grep", "rg", "column", "base64"}
+_V2_PIPE_FILTERS = _V2_TEXT_FILTERS | {"tee", "wc", "less", "more", "xargs"}
+_V2_WRITE_CODE_RE = re.compile(
+    r"open\([^)]*['\"][wa]b?\+?['\"]|\.write_(?:text|bytes)\(|writeFileSync\(|"
+    r"writeFile\(|\bfs\.(?:writeFile|appendFile)|File\.write\(|shutil\.(?:copy|move)", re.S)
+# Files an inline script names as the place it reads or writes: open('x'), Path('x'), p = 'x.md'.
+_V2_PATH_LITERAL_RE = re.compile(
+    r"(?:\bopen|\bPath|writeFileSync|writeFile|appendFile)\(\s*f?['\"]([^'\"\n]+)['\"]|"
+    r"\b\w+\s*=\s*f?['\"]([^'\"\s]+\.[A-Za-z]{1,5})['\"]")
+# Any quoted file name, for scripts that write through a helper: append('notes/LOG.md', ...).
+_V2_ANY_PATH_LITERAL_RE = re.compile(r"['\"]((?:[\w.~-]+/)*[\w.-]+\.[A-Za-z]{1,5})['\"]")
+_V2_SHELL_KEYWORDS = {"do", "then", "else", "elif", "{", "(", "!", "time", "nohup", "exec", "command",
+                      "builtin"}
+_V2_INTERPRETER_RE = re.compile(r"^(?:\S*/)?(?:python[\d.]*|node|deno|bun|ruby|perl|php|tsx|osascript)$")
+
+
+_V2_TEMPDIR_RE = re.compile(r"\b(?:tempfile|mkdtemp|mkstemp|TemporaryDirectory|NamedTemporaryFile|tmp_path|os\.tmpdir)\b")
+
+
+def _v2_scratch_path(path):
+    return bool(_V2_SCRATCH_PATH_RE.search(path or ""))
+
+
+def _v2_unwrap(words):
+    """Drop shell keywords, variable assignments and wrappers in front of the real command."""
+    words = list(words)
+    while words:
+        head = words[0]
+        if head in _V2_SHELL_KEYWORDS or re.match(r"^[A-Za-z_]\w*=", head):
+            words.pop(0)
+        elif head in ("sudo", "env", "npx", "nice", "caffeinate"):
+            words.pop(0)
+        elif head == "timeout" or head == "gtimeout":
+            words.pop(0)
+            while words and (words[0].startswith("-") or re.match(r"^\d+[smh]?$", words[0])):
+                words.pop(0)
+        elif head in ("uv", "poetry", "pnpm") and len(words) > 1 and words[1] in ("run", "exec"):
+            del words[:2]
+        else:
+            break
+    return words
+
+
+@functools.lru_cache(maxsize=8192)
+def _v2_shell(command):
+    """What one shell command does: checks it runs, files it changes, and releases.
+
+    Read-only commands (cat, ls, grep, git status, sed -n) change nothing, writes to scratch
+    folders and /dev/null are ignored, and an inline script that writes files is a change,
+    not a check."""
+    empty = {"checks": (), "release": False, "edit": False, "targets": (), "runs": (), "masked": False,
+             "edit_first": False}
+    if not isinstance(command, str) or not command.strip():
+        return empty
+    bodies = []
+
+    def keep_marker(match):
+        bodies.append(match.group(4))
+        return "<<HEREDOC%d%s\n" % (len(bodies) - 1, match.group(3))
+
+    text = _V2_HEREDOC_RE.sub(keep_marker, command)
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+        lexer.whitespace = " \t\r"
         lexer.whitespace_split = True
         tokens = list(lexer)
     except ValueError:
-        return checks, releases
-    segment = []
+        return empty
+    checks, targets, runs = [], [], []
+    edit = release = edit_first = False
+    variables = {}
+    segments, segment = [], []
     for token in tokens + [";"]:
-        if token not in (";", "&&", "||", "|", "&"):
+        if re.fullmatch(r"[;&|()\n]+", token):
+            segments.append((segment, token))
+            segment = []
+        else:
             segment.append(token)
+    masked = False
+    cwd = ""
+
+    def expand(path):
+        return re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: variables.get(m.group(1), m.group(0)), path)
+
+    def scratch(path):
+        path = expand(path)
+        if cwd and not path.startswith(("/", "~", "$")):
+            path = cwd.rstrip("/") + "/" + path
+        return _v2_scratch_path(path)
+
+    for position, (segment, separator) in enumerate(segments):
+        if checks and segment and not masked:
+            # A later command decides the exit status, so an earlier check's own status is hidden.
+            masked = segments[position - 1][1] != "&&" or masked_next
+        masked_next = separator not in ("&&",) and bool(checks)
+        words, redirects, heredocs = [], [], []
+        i = 0
+        while i < len(segment):
+            word = segment[i]
+            if word in (">", ">>", "&>", ">|", "&>>") and i + 1 < len(segment):
+                if words and re.fullmatch(r"\d", words[-1]):
+                    words.pop()
+                redirects.append(segment[i + 1])
+                i += 2
+                continue
+            if word in (">&", "<&", "<") and i + 1 < len(segment):
+                if word == ">&" and words and re.fullmatch(r"\d", words[-1]):
+                    words.pop()
+                i += 2
+                continue
+            if word in ("<<", "<<-") and i + 1 < len(segment):
+                marker = re.match(r"HEREDOC(\d+)", segment[i + 1])
+                if marker:
+                    heredocs.append(bodies[int(marker.group(1))])
+                i += 2
+                continue
+            if word.startswith("<<HEREDOC"):
+                heredocs.append(bodies[int(re.match(r"<<HEREDOC(\d+)", word).group(1))])
+                i += 1
+                continue
+            words.append(word)
+            i += 1
+        for name, value in [w.split("=", 1) for w in words if re.match(r"^[A-Za-z_]\w*=", w)]:
+            variables[name] = value
+        words = _v2_unwrap(words)
+        if not words:
             continue
-        cmd = _V2_RUN_WRAPPER.sub("", " ".join(segment))
-        segment.clear()
+
+        head = os.path.basename(words[0])
+        if head == "cd":
+            target = expand(words[1]) if len(words) > 1 else "~"
+            cwd = target if target.startswith(("/", "~", "$")) or not cwd else cwd.rstrip("/") + "/" + target
+            continue
+        args = [w for w in words[1:]]
+        written = [expand(r) for r in redirects if not r.startswith("&")]
+        if head in _V2_TEXT_FILTERS or head == "tee":
+            if head == "tee":
+                written += [expand(a) for a in args if not a.startswith("-")]
+            changed = [path for path in written if not scratch(path)]
+            if head == "sed" and any(re.match(r"^-[A-Za-z]*i", a) or a.startswith("--in-place") for a in args):
+                scripted = any(a in ("-e", "-f") or re.match(r"^-[A-Za-z]*[ef]$", a) for a in args)
+                files = [expand(a) for k, a in enumerate(args) if a and not a.startswith("-")
+                         and not (k and args[k - 1] in ("-e", "-f"))]
+                files = files if scripted else files[1:]
+                changed += [path for path in files if not scratch(path)] or ([] if files else ["?"])
+            if changed:
+                edit = True
+                targets += changed
+            continue
+        if head == "perl" and any(re.match(r"^-\w*i", a) for a in args):
+            edit = True
+            targets.append("?")
+            continue
+        if head in ("cp", "mv", "rm", "rsync", "ln", "install", "unzip", "tar", "mkdir", "touch", "chmod"):
+            paths = [expand(a) for a in args if not a.startswith("-")]
+            if head in ("cp", "rsync", "install", "ln"):
+                paths = paths[-1:]
+            elif head in ("mkdir", "touch", "chmod", "tar", "unzip"):
+                paths = []
+            changed = [path for path in paths if not scratch(path)]
+            if changed:
+                edit = True
+                targets += changed
+            continue
+        if head in ("apply_patch", "patch"):
+            edit = True
+            targets.append("?")
+            continue
+        if head == "git":
+            sub = [a for a in args if not a.startswith("-")]
+            verb = sub[0] if sub else ""
+            if (verb in ("apply", "am", "merge", "rebase", "cherry-pick", "pull", "revert", "restore")
+                    or (verb == "stash" and sub[1:2] in (["pop"], ["apply"]))
+                    or (verb == "reset" and "--hard" in args)
+                    or (verb == "checkout" and "--" in args)):
+                edit = True
+                targets.append("?")
+        if _V2_INTERPRETER_RE.match(head):
+            inline = heredocs or ("-" in args[:1]) or any(a in ("-c", "-e", "--eval") for a in args[:2])
+            script = "\n".join(heredocs) + " ".join(args)
+            if inline:
+                if _V2_WRITE_CODE_RE.search(script):
+                    # Files named in the script, else the paths it was given, else unknown.
+                    given = [a for k, a in enumerate(args) if a != "-" and not a.startswith("-")
+                             and not (k and args[k - 1] in ("-c", "-e", "--eval"))]
+                    in_scratch = bool(given) and all(scratch(a) for a in given)
+                    named = ([a or b for a, b in _V2_PATH_LITERAL_RE.findall(script)] or given
+                             or _V2_ANY_PATH_LITERAL_RE.findall(script)
+                             or ([] if _V2_TEMPDIR_RE.search(script) else ["."]))
+                    # A script handed only scratch folders works there unless it names a full path.
+                    files = [path for path in named if not scratch(path)
+                             and not (in_scratch and not path.startswith(("/", "~")))]
+                    if files:
+                        edit = True
+                        targets += ["?" if path == "." else path for path in files]
+                continue
+        if "/node_modules/.bin/" in "/" + words[0]:
+            words = [head] + words[1:]
+        cmd = " ".join(words)
+        script = None
+        if head in ("bash", "sh", "zsh") and args and not args[0].startswith("-"):
+            script = args[0]
+        elif "/" in words[0] and not _V2_INTERPRETER_RE.match(head) and not re.match(
+                r"^(?:/usr/|/bin/|/sbin/|/opt/homebrew/|/Applications/|/System/|/Library/)", words[0]):
+            script = words[0]
+        if written and head not in ("curl", "wget"):
+            changed = [path for path in written if not scratch(path)]
+            if changed and not _V2_INTERPRETER_RE.match(head):
+                edit = True
+                targets += changed
         # Ignore wrapper tracing, dry runs, and commands that only display help.
         if re.search(r"(?:^|\s)(?:--dry-run|--help|--version|--listTests|--collect-only)(?:\s|$)", cmd):
             continue
         if _V2_RELEASE_CMD.match(cmd):
-            releases = True
+            edit_first |= not release and edit
+            release = True
         if (_V2_TEST_CMD.match(cmd) or re.match(
-                r"^(?:\S*/)?python[\d.]* -m (?:pytest|unittest)\b", cmd)):
+                r"^(?:\S*/)?python[\d.]* (?:-\w+ )*-m (?:pytest|unittest)\b", cmd)):
             checks.append("tests")
         elif _V2_BUILD_CMD.match(cmd):
             checks.append("build")
-        elif cmd.startswith("curl ") and _V2_LOCAL_PAGE_RE.search(cmd):
+        elif head in ("curl", "wget") and _V2_LOCAL_PAGE_RE.search(cmd):
             checks.append("browser")
+        elif script:
+            # A project's own script: name it by what it says it does (test.sh, build.sh, screenshot.sh).
+            if not scratch(script):
+                stem = os.path.splitext(os.path.basename(script))[0]
+                checks.append(next((kind for kind, pattern in _V2_SCRIPT_KIND if pattern.search(stem)), "run"))
+                runs.append(os.path.basename(script))
         elif _V2_RUN_CMD.match(cmd):
-            checks.append("run")
-    return checks, releases
+            target = next((a for a in words[1:] if not a.startswith("-")), "")
+            if not scratch(target):
+                checks.append("run")
+                runs.append(os.path.basename(expand(target)))
+    # edit_first: a change came before the release in this command (edit && git push).
+    return {"checks": tuple(dict.fromkeys(checks)), "release": release, "edit": edit, "masked": masked,
+            "targets": tuple(targets), "runs": tuple(runs), "edit_first": edit_first}
+
+
+def _v2_command_actions(command):
+    result = _v2_shell(command)
+    return list(result["checks"]), result["release"]
 
 
 def _v2_result_payload(raw):
@@ -2698,6 +2982,14 @@ _V2_WAIT_TOOLS = {"wait", "wait_agent", "t3_thread_wait", "subagent_wait", "suba
 _V2_TOOL_FAILURE_RE = re.compile(
     r"^\s*(?:Error(?:[:\s]|$)|Failed to\b|Permission denied\b|User rejected\b)", re.I)
 _V2_JOIN_RE = re.compile(r"\b(?:completed|finished|succeeded|done)\b", re.I)
+_V2_BACKGROUND_STARTED_RE = re.compile(
+    r"^\s*(?:Command running in background with ID|Async agent launched successfully)\b", re.I)
+_V2_PASS_MARK_RE = re.compile(r"\b(?:pass(?:ed|es)?|success(?:ful)?|succeeded|ok|green|all good)\b", re.I)
+_V2_ERROR_MARK_RE = re.compile(
+    r"Traceback \(most recent call last\)|^\s*(?:\w+Error|Error|error(?:\[\w+\])?|FAILED|FAIL)\b[:!]?|"
+    r"command not found|npm ERR!|^panic:|Segmentation fault|Uncaught \w+", re.M)
+# "3 failed" or "FAILED", but not "0 failed" or "no failures".
+_V2_FAIL_WORD_RE = re.compile(r"(?<!\b0 )(?<!\bno )\bfail(?:ed|ures?)?\b", re.I)
 _V2_LAUNCH_RE = re.compile(r"\b(?:launched|spawned|running|pending|in progress)\b", re.I)
 
 
@@ -2715,7 +3007,14 @@ def _v2_joined_handoff(call, output, meta):
 def _record_v2_tool(cur, event, step):
     name = step["name"]
     meta = event.get("meta") or {}
-    checks, release = _v2_command_actions(step["cmd"]) if name == "bash" else ([], False)
+    seen = cur.setdefault("seen_calls", set())
+    marker = (event.get("id"), name, step.get("file"))
+    if event.get("id") and event.get("id") != "cursor-inline" and marker in seen:
+        # Some logs store one call twice, even after its result (the copy may add a cd prefix).
+        return
+    seen.add(marker)
+    shell = _v2_shell(step["cmd"]) if name == "bash" else _v2_shell(None)
+    checks, release = list(shell["checks"]), shell["release"]
     browser = (BROWSER_CHECK_RE.fullmatch(_denamespace_tool(name))
                and (name != "browser_subagent" or step.get("checks_result")))
     if browser:
@@ -2728,7 +3027,8 @@ def _record_v2_tool(cur, event, step):
                 rejected=meta.get("decision") == "rejected",
                 task=meta.get("task"), procedure=meta.get("procedure"), id=event.get("id"),
                 process=meta.get("process"), rule_text=meta.get("rule_text"),
-                waiting=meta.get("waiting"))
+                waiting=meta.get("waiting"), masked=shell["masked"], runs=shell["runs"],
+                agent_type=meta.get("agent_type"), late_edit=release and not shell["edit_first"])
     if cur["v2"] and tool["id"] and cur["v2"][-1].get("id") == tool["id"]:
         # Codex maps one patch to several edited files for v1. It is still one action.
         tool["same_call"] = True
@@ -2753,9 +3053,16 @@ def _record_v2_result(cur, event):
             or (call["name"] == "read" and _V2_SPEC_FILE_RE.search(call["file"] or ""))):
         return
     output, meta = _v2_result_payload(event.get("output"))
+    if isinstance(event.get("meta"), dict):
+        meta = dict(meta, **event["meta"])
     process = _POLL_SESSION_RE.search(output[:512])
     if process:
         cur["processes"][process.group(1)] = calls
+        return
+    if (meta.get("background_id") or meta.get("status") == "async_launched"
+            or _V2_BACKGROUND_STARTED_RE.search(output[:300])):
+        # The work continues in the background. Its notification carries the real result.
+        cur["calls"][call_id] = calls
         return
     if meta.get("running") is True or meta.get("status") in ("running", "pending"):
         return
@@ -2773,11 +3080,23 @@ def _record_v2_result(cur, event):
         error = True
     checks = call["checks"]
     if checks or call["release"]:
-        shell_masks_status = bool(checks and call.get("cmd") and
-                                  re.search(r"(?:;|\|\||\|(?!\|))\s*[^\s]", call["cmd"]))
-        outcome = parse_command_outcome(output, error, code, is_verify=bool(checks), strict=True)
-        if shell_masks_status and outcome["verify_status"] == "pass" and not outcome["tests_passed"]:
-            outcome["verify_status"] = "unknown"
+        if checks and call.get("masked"):
+            # A pipe or a later command hides the check's exit status. Read its output instead.
+            outcome = parse_command_outcome(output, None, None, is_verify=True, strict=True)
+            if outcome["verify_status"] == "pass" and not outcome["tests_passed"]:
+                outcome["verify_status"] = "unknown"
+            if outcome["verify_status"] == "unknown" and output.strip() and not outcome["tests_passed"]:
+                if _V2_ERROR_MARK_RE.search(output) or _V2_FAIL_WORD_RE.search(output):
+                    outcome["verify_status"] = "fail"
+                elif "tests" not in checks or _V2_PASS_MARK_RE.search(output):
+                    outcome["verify_status"] = "pass"
+            if error and outcome["verify_status"] != "fail":
+                outcome["verify_status"] = "unknown"
+        else:
+            outcome = parse_command_outcome(output, error, code, is_verify=bool(checks), strict=True)
+            if (checks and outcome["verify_status"] == "pass" and "tests" not in checks
+                    and _V2_ERROR_MARK_RE.search(output)):
+                outcome["verify_status"] = "fail"
         code = outcome["exit_code"]
         status = outcome["verify_status"]
     else:
@@ -5603,17 +5922,19 @@ _V2_PLAN_RE = re.compile(
     r"(?:don't|do not) (?:edit|code|change|implement) yet|"
     r"planifica primero|plan antes|haz un plan|prop[oó]n un plan|primero (?:un plan|planifica)|"
     r"no (?:edites|cambies|implementes) todav[ií]a)\b", re.I)
+_V2_STEPS_RE = re.compile(
+    r"(?:^|\n)\s*#*\s*(?:step|paso|phase|fase)\s*1\b.*(?:^|\n)\s*#*\s*(?:step|paso|phase|fase)\s*2\b|"
+    r"\b(?:start|continue|go) (?:on|with) (?:step|phase) \d+\b|\b(?:next step|step \d+) (?:of|from|in) the plan\b|"
+    r"\b(?:follow|implement|execute) the plan\b|\bsigue el plan\b|\bpaso \d+ del plan\b", re.I | re.S)
+_V2_NUMBERED_RE = re.compile(r"(?:^|\n)[ \t]*1[.)][ \t]+\S.*\n(?:.*\n){0,12}?[ \t]*2[.)][ \t]+\S")
+_V2_PLAN_FILE_RE = re.compile(r"/\.claude/plans/|(?:^|[/\\])[^/\\]*(?:plan|spec)[^/\\]*\.md$", re.I)
 _V2_PLAN_TOOLS = {
     "enterplanmode", "exitplanmode", "todowrite", "update_plan", "task_plan",
     "planning", "write_plan", "implementation_plan", "update_steps",
 }
 _V2_CODE_FILE_RE = re.compile(
     r"\.(?:py|[cm]?js|ts|jsx|tsx|html?|css|scss|vue|svelte|sh|go|rs|java|kt|swift|"
-    r"cpp|cc|h|c|cs|rb|php|sql|ex|exs|lua|r|dart|toml|ya?ml)(?:$|[\s,;:)\x60])", re.I)
-_V2_SHELL_EDIT_RE = re.compile(
-    r"^(?:apply_patch\b|(?:cp|mv|rm|mkdir|touch|tee)\s|sed\s+.*(?:^|\s)-i\b|"
-    r"git\s+(?:apply|checkout|switch|merge|rebase|reset|restore|cherry-pick|pull)\b|"
-    r"(?:cat|printf|echo)\b[^\n]*?(?:^|[^<])>{1,2}\s*[^&])", re.I)
+    r"cpp|cc|hpp|h|c|cs|rb|php|sql|ex|exs|lua|r|dart|gs|m|mm|gd|glsl|hlsl|usf|ush|toml|ya?ml)(?:$|[\s,;:)\x60])", re.I)
 _V2_EXACT_TARGET_RE = re.compile(
     r"\b(?:(?:the|el|la|en) [\w-]+ (?:button|heading|title|field|color|colour|function|line|section|"
     r"page|chart|table|label|link|error)|(?:button|heading|title|field|function|line|section|"
@@ -5650,11 +5971,30 @@ def _v2_brief_parts(text):
     )
 
 
-def _v2_edit(action):
+def _v2_edit_targets(action):
+    """Files a tool call changes, or None when it changes nothing in the project.
+    "?" stands for a change whose file the log does not name."""
+    if action.get("rejected"):
+        return None
     name = action["name"]
-    cmd = action.get("cmd")
-    return (not action.get("rejected") and (name in EDIT_TOOLS
-            or (name == "bash" and isinstance(cmd, str) and _V2_SHELL_EDIT_RE.match(cmd))))
+    if name in EDIT_TOOLS:
+        path = action.get("file") or "?"
+        # Scratch files and the AI's own plan or memory notes are not project changes.
+        return None if _v2_scratch_path(path) else (path,)
+    if name == "bash":
+        shell = _v2_shell(action.get("cmd"))
+        return shell["targets"] if shell["edit"] else None
+    return None
+
+
+def _v2_edit(action):
+    return _v2_edit_targets(action) is not None
+
+
+def _v2_material(action):
+    """A change a check could cover: anything but notes, logs and other prose files."""
+    targets = _v2_edit_targets(action)
+    return bool(targets) and not all(_V2_PROSE_FILE_RE.search(path) for path in targets)
 
 
 def _v2_available(capabilities):
@@ -5687,20 +6027,91 @@ def _v2_passed(attempts, results, closed):
     return False
 
 
+_V2_READ_ONLY_AGENTS = {"explore", "plan", "claude-code-guide", "web-fetch", "statusline-setup",
+                        "researcher", "research"}
+_V2_READ_ONLY_TASK_RE = re.compile(
+    r"\bread[- ]only\b|\b(?:do not|don't|never) (?:modify|edit|change|write|touch)\b|"
+    r"\bno (?:file )?(?:edits|changes)\b|\bresearch (?:task|question)\b|\buse web ?search\b|\b(?:research|investigate|find out|look up|search the web)\b.{0,80}"
+    r"\b(?:report|summari[sz]e|return)\b|\bsolo lectura\b|\bno (?:edites|modifiques)\b", re.I | re.S)
+# Custom helper roles whose names say they look, judge or take notes rather than build.
+_V2_READ_ONLY_ROLE_RE = re.compile(
+    r"review|critic|audit|checker|judge|scout|research|explor|scribe|note-?taker|historian")
+# Helpers asked to review, judge or compare something, or only to write up notes,
+# hand back an opinion or a record, not work to build on.
+_V2_REVIEW_TASK_RE = re.compile(
+    r"\b(?:review|audit|assess|judge|compare|critique|evaluate|rate|analy[sz]|examine|inspect|cold read|blind (?:check|test|compar)|"
+    r"second opinion|revisa|eval[uú]a|compara)\w*\b|\byour (?:standard )?(?:reply|verdict)\b|"
+    r"\b(?:write|append|update)\b.{0,60}\b(?:journal|records?|changelog|notes)\b", re.I | re.S)
+
+
+_V2_REVIEW_HANDOFF_RE = re.compile(r"\b(?:review|audit|critique|second opinion|revisa|revisi[oó]n)\w*", re.I)
+
+
+def _v2_review_handoff(action):
+    """A helper asked for a second look at the work (a reviewer or an audit)."""
+    role = (action.get("agent_type") or "").lower()
+    task = action.get("task") if isinstance(action.get("task"), str) else ""
+    return bool(re.search(r"review|audit", role) or _V2_REVIEW_HANDOFF_RE.search(task[:300]))
+
+
+def _v2_read_only_handoff(action):
+    """A helper that only reads, researches or reviews hands back findings, not work."""
+    agent_type = (action.get("agent_type") or "").lower()
+    if agent_type in _V2_READ_ONLY_AGENTS or _V2_READ_ONLY_ROLE_RE.search(agent_type):
+        return True
+    task = action.get("task")
+    if not isinstance(task, str):
+        return False
+    return bool(_V2_READ_ONLY_TASK_RE.search(task[:1500]) or _V2_REVIEW_TASK_RE.search(task[:300]))
+
+
+def _v2_release_reviewed(checked, big, review, resolved):
+    """A big change also needs a second review whose findings were handled."""
+    if checked and big:
+        return bool(review and resolved)
+    return checked
+
+
+def _v2_release_checked(attempts, results, changed):
+    """Was the version being pushed or published checked first?"""
+    done = [(action, result) for action, result in results if result["completed"]]
+    # The latest run of each kind of check counts: a full test run that passed after a
+    # narrower one failed means the shared version passed.
+    latest = {kind: result["status"] for action, result in done for kind in action["checks"]}
+    if "fail" in latest.values():
+        return False
+    if "pass" in latest.values() or "browser" in latest:
+        return True
+    if attempts or done:
+        return None
+    # Nothing ran here. Work made in this task was shared unchecked; work made earlier
+    # may have been checked before this task began.
+    return False if changed else None
+
+
+_V2_AGENT_PROMPT_RE = re.compile(
+    r"\s*(?:<task-notification>|<agent-message\b|Another (?:Claude|AI|agent) session sent a message\b|"
+    r"Delegated task node:)", re.I)
+
+
 def _v2_episode(events, sid, project, source, available):
     prompts = [event["text"] for event in events if event["kind"] == "prompt"]
     start = prompts[0] if prompts else ""
     actions = [event for event in events if event["kind"] == "tool_use"]
     edits = [action for action in actions if _v2_edit(action)]
+    material = [action for action in edits if _v2_material(action)]
     use = _v2_classify_use(prompts, actions)
-    code = (any(_V2_CODE_FILE_RE.search(action.get("file") or "") or not action.get("file")
-                for action in edits)
+    code = (any(path == "?" or _V2_CODE_FILE_RE.search(path)
+                for action in material for path in _v2_edit_targets(action))
             or any("tests" in action["checks"] for action in actions)
             or use in ("feature_building", "bug_fixing", "code_review")
             or bool(_V2_CODE_FILE_RE.search(start)))
-    first_edit = edits[0] if edits else None
-    big = bool(first_edit and (len({action["file"] for action in edits if action.get("file")}) >= 3
-                              or len(edits) >= 6 or len(set(ARTIFACT_RE.findall(start))) >= 3))
+    first_edit = material[0] if material else None
+    # Big = 3+ project files or 6+ changes, not counting notes, logs or scratch files.
+    changed_files = {path for action in material for path in _v2_edit_targets(action)
+                     if path not in ("?", "") and not _V2_PROSE_FILE_RE.search(path)}
+    big = bool(first_edit and (len(changed_files) >= 3 or len(material) >= 6))
+    discussed = replied = False
     tail = next(event for event in reversed(events) if event["kind"] not in ("episode_boundary", "context_reset"))
     closed = tail["kind"] == "complete"
     parts = _v2_brief_parts(start)
@@ -5711,11 +6122,11 @@ def _v2_episode(events, sid, project, source, available):
     results = []
     release_checks = []
     handoff_calls = {}
-    missing_scopes = set()
-    handoff_closed = False
-    failed_handoffs = False
+    handoffs = handoffs_read_only = 0
+    handoff_joined = handoff_check = None
     requested = bool(_VERIFY_PROMPT_RE.search(start) or _V2_DONE_RE.search(start))
     run_steps = 0
+    run_changed = False
     runs = []
     unattended = events[0]["kind"] == "automation"
     run_revision = set()
@@ -5726,19 +6137,23 @@ def _v2_episode(events, sid, project, source, available):
     rule_reads = set()
     last_ts = None
 
-    positions = {id(event): i for i, event in enumerate(events)}
-    join_position = -1
+    material_seen = []
     for position, event in enumerate(events):
         kind = event["kind"]
         last_ts = event.get("ts") or last_ts
-        if kind == "prompt":
-            text = event["text"]
+        if kind == "procedure" or (kind == "prompt" and not _V2_AGENT_PROMPT_RE.match(event["text"])):
+            # A typed message or a slash command ends the solo run. A message from another
+            # agent does not: nobody stepped in.
             if run_steps:
-                runs.append((run_steps, unattended, _v2_checked(run_revision, run_checks, True)))
+                runs.append((run_steps, unattended, _v2_checked(run_revision, run_checks, True), run_changed))
                 run_steps = 0
+                run_changed = False
                 run_revision.clear()
                 run_checks.clear()
-            unattended = False
+            # The prompt that a schedule or script starts with is not a person stepping in.
+            unattended = unattended and position == 1
+        if kind == "prompt":
+            text = event["text"]
             if not first_seen:
                 first_seen = True
             elif after_action and (CORRECTION_CUE.search(text[:200]) or _V2_RESET_RE.search(text)):
@@ -5750,6 +6165,12 @@ def _v2_episode(events, sid, project, source, available):
                 if plan_requested and after_action and _V2_FOLLOWUP_RE.fullmatch(text):
                     planned = True
                 plan_requested |= bool(_V2_PLAN_RE.search(text))
+                # A brief that lays out the steps, or points at a plan made earlier, is a plan.
+                planned |= bool(_V2_STEPS_RE.search(text) or _V2_NUMBERED_RE.search(text))
+                # Discuss first: the AI answered without changing anything, then the person replied.
+                planned |= replied and discussed
+            replied = False
+            discussed = True
             after_action = False
             requested |= bool(_VERIFY_PROMPT_RE.search(text) or _V2_DONE_RE.search(text))
             review |= bool(_V2_REVIEW_RE.search(text))
@@ -5760,6 +6181,7 @@ def _v2_episode(events, sid, project, source, available):
             procedures.add(event["name"])
         elif kind == "complete":
             after_action = True
+            replied = True
         elif kind == "tool_use":
             name = event["name"]
             locator = id(event)
@@ -5769,34 +6191,49 @@ def _v2_episode(events, sid, project, source, available):
                 continue
             if event is first_edit:
                 saw_work = True
-            if name in _V2_PLAN_TOOLS and not saw_work:
-                planned = True
+            if event in material:
+                material_seen.append(event)
+            if not saw_work and (name in _V2_PLAN_TOOLS or (
+                    name in EDIT_TOOLS and _V2_PLAN_FILE_RE.search(event.get("file") or ""))):
+                planned = True     # a plan tool, or a plan file written before the work
+            if _v2_edit(event) or event.get("release"):
+                discussed = False  # this turn did work; it was not a discussion
+            late = event.get("release") and event.get("late_edit")
+            if late:
+                # git push && rm STOP: the push went out before the command changed anything.
+                changed = any(action is not event for action in material_seen)
+                release_checks.append((_v2_release_reviewed(
+                    _v2_release_checked(attempts, results, changed), big, review, review_resolved), event))
             if _v2_edit(event):
-                attempts.clear()
-                results.clear()
-                run_revision.clear()
-                run_checks.clear()
+                if _v2_material(event):
+                    # Notes and logs written after a check do not undo the check.
+                    attempts.clear()
+                    results.clear()
+                    run_revision.clear()
+                    run_checks.clear()
+                    run_changed = True
                 if _V2_RULE_FILE_RE.search(event.get("file") or ""):
                     rule_changes.append((event.get("ts"), event.get("rule_text") or "", event))
                 observed_classes.append("edit")
-            if event["checks"] and not _v2_edit(event):
+            if event["checks"]:
+                # A check in the same command as an edit runs after it (edit && make test).
                 attempts[locator] = event
                 run_revision.add(locator)
                 observed_classes.append("check")
             if event.get("release"):
-                passed = _v2_passed(attempts, results, True)
-                if passed and big:
-                    passed = review and review_resolved
-                release_checks.append((passed, event))
+                if not late:
+                    release_checks.append((_v2_release_reviewed(
+                        _v2_release_checked(attempts, results, bool(material_seen)), big, review,
+                        review_resolved), event))
                 observed_classes.append("share")
-            if name in _V2_HANDOFF_TOOLS or event.get("background"):
-                task = event.get("task") or start
-                handoff_calls[locator] = None
-                if not (isinstance(task, str) and _v2_brief_parts(task)[0]
-                        and (_V2_DONE_RE.search(task) or _VERIFY_PROMPT_RE.search(task)
-                             or re.search(r"\b(?:report back|return|stop after|vuelve con)\b", task, re.I))):
-                    missing_scopes.add(locator)
-                handoff_closed = False
+            if name in _V2_HANDOFF_TOOLS:
+                if _v2_read_only_handoff(event):
+                    # Research and review helpers return findings, not work to check.
+                    handoffs_read_only += 1
+                else:
+                    handoffs += 1
+                    handoff_calls[locator] = None
+                    handoff_check = None
             if name in READ_TOOLS or name in ("web_search", "web_fetch"):
                 observed_classes.append("read")
                 if name == "read" and _V2_RULE_FILE_RE.search(event.get("file") or ""):
@@ -5814,19 +6251,26 @@ def _v2_episode(events, sid, project, source, available):
             if locator in attempts:
                 del attempts[locator]
                 results.append((call, event))
+                if handoff_joined and _v2_checked({}, [(call, event)], True):
+                    # The latest check after the work came back decides: a failure must be fixed.
+                    handoff_check = event["status"] == "pass" or "browser" in call["checks"]
+                if review and event["status"] == "pass":
+                    review_resolved = True   # the findings were dealt with and checked again
             if locator in run_revision:
                 run_revision.remove(locator)
                 run_checks.append((call, event))
+            if (event.get("joined") and call["name"] in _V2_HANDOFF_TOOLS
+                    and _v2_review_handoff(call)):
+                review = True
             if locator in handoff_calls:
                 if event.get("joined"):
                     del handoff_calls[locator]
-                    # Changes inside the handoff may not be in the parent transcript.
                     if not handoff_calls:
-                        handoff_closed = True
-                        join_position = position
+                        # The work is back. A check has to come after this point.
+                        handoff_joined = True
+                        handoff_check = False
                 elif event.get("child"):
                     handoff_calls[locator] = event["child"]
-                failed_handoffs |= event.get("failed", False)
             elif call["name"] in _V2_WAIT_TOOLS and event.get("joined"):
                 waiting = call.get("waiting")
                 waiting = [waiting] if isinstance(waiting, str) else waiting
@@ -5835,29 +6279,24 @@ def _v2_episode(events, sid, project, source, available):
                         if child and child == waiting[0]:
                             del handoff_calls[handoff]
                     if not handoff_calls:
-                        handoff_closed = True
-                        join_position = position
-                        failed_handoffs |= event.get("failed", False)
+                        handoff_joined = True
+                        handoff_check = False
 
     if run_steps:
-        runs.append((run_steps, unattended, _v2_checked(run_revision, run_checks, closed)))
-    outcomes = Counter()
-    kinds = Counter()
-    for call, result in results:
-        status = {"pass": "passed", "fail": "failed"}.get(result["status"], "unknown")
-        outcomes[status] += 1
-        kinds.update(call["checks"])
-    for call in attempts.values():
-        outcomes["unknown"] += 1
-        kinds.update(call["checks"])
-    handoff_seen = bool(handoff_calls or handoff_closed or missing_scopes)
-    if not handoff_calls and handoff_closed:
-        # A new edit resets results; checks after it are necessarily after the join.
-        after_join = [(call, result) for call, result in results
-                      if positions.get(id(call), -1) > join_position]
-        handoff_checked = False if missing_scopes or failed_handoffs else _v2_passed(attempts, after_join, closed)
-    else:
+        runs.append((run_steps, unattended, _v2_checked(run_revision, run_checks, closed), run_changed))
+    final_check = None
+    if results:
+        ran = {kind for call, _ in results for kind in call["checks"]}
+        passed = _v2_passed(attempts, results, closed)
+        final_check = ({True: "passed", False: "failed"}.get(passed, "unknown"),
+                       next((kind for kind in ("tests", "build", "browser") if kind in ran), "run"))
+    handoff_seen = bool(handoffs)
+    if handoff_calls or not handoff_joined:
+        handoff_checked = None      # the work never came back inside this task
+    elif handoff_check is False and not closed:
         handoff_checked = None
+    else:
+        handoff_checked = handoff_check
     released = [status for status, action in release_checks if not action.get("rejected")]
     tp = [event.get("ts") for event in events if event["kind"] in ("prompt", "procedure") and event.get("ts")]
     return {
@@ -5866,8 +6305,9 @@ def _v2_episode(events, sid, project, source, available):
         "plan_first": planned if big else None, "big": big,
         "check_last_change": _v2_checked(attempts, results, closed), "edited": bool(edits),
         "requested": requested, "attempted": bool(results or attempts),
-        "outcomes": outcomes, "kinds": kinds, "corrections": corrections,
+        "final_check": final_check, "corrections": corrections,
         "handoff_seen": handoff_seen, "check_handoffs": handoff_checked,
+        "handoffs": handoffs, "handoffs_read_only": handoffs_read_only, "material": bool(material),
         "released": bool(released), "check_before_sharing": (
             False if False in released else None if None in released else True),
         "runs": runs, "rule_changes": rule_changes, "procedures": procedures,
@@ -5970,6 +6410,11 @@ def _v2_setup_item(kind, title, where, episodes, why, prompt, evidence=None):
             "count": count, "tools": tool_count, "why": why, "prompt": prompt}
 
 
+def _v2_count(number, word):
+    """3 tasks, 1 tool."""
+    return f"{number} {word}" + ("" if number == 1 else "s")
+
+
 def _v2_rule_items(key, text, episodes, written, automatic):
     count = len(episodes)
     if key == "plain_language":
@@ -6000,7 +6445,9 @@ def _v2_rule_items(key, text, episodes, written, automatic):
             "automatic_check", "Catch a repeat fix before work is done", location, episodes, reason,
             "Add a lasting automatic check for the following requirement. Use this project's existing "
             "checks if possible and run it before reporting that work is done. Save a small example "
-            f"showing what the check catches. Requirement: {rule} Show me how to run it."))
+            f"showing what the check catches. Requirement: {rule} Show me how to run it.",
+            evidence=f"Asked in {_v2_count(count, 'task')} in "
+                     f"{_v2_count(len({ep['source'] for ep in episodes}), 'tool')}"))
     return items
 
 
@@ -6119,7 +6566,9 @@ def _v2_carry(episodes, add):
                       "makes, which steps run in order and how to check the result. Save an example and show me "
                       f"how to run it. Task example: {example}")
         items.append(_v2_setup_item("saved_steps", title, "Reusable command", matches,
-                                    f"You asked for the same work in {len(matches)} tasks.", prompt))
+                                    f"You asked for the same work in {len(matches)} tasks.", prompt,
+                                    evidence=f"Same request in {_v2_count(len(matches), 'task')} on "
+                                             f"{_v2_count(len(_v2_days(matches)), 'day')}"))
 
     for marker, status in procedure_scores.items():
         add(by_episode[marker], "saved_steps", status)
@@ -6142,11 +6591,12 @@ def _v2_carry(episodes, add):
 def _v2_automatic_items(episodes):
     items = []
     background = []
-    missed = [ep for ep in episodes if ep["code"] and ep["edited"] and ep["check_last_change"] is False]
+    missed = [ep for ep in episodes if ep["code"] and ep["material"] and ep["check_last_change"] is False]
     unattended_count = unattended_checked = unattended_unchecked = 0
     for ep in episodes:
-        for _, unattended, checked in ep["runs"]:
-            if unattended:
+        for _, unattended, checked, changed in ep["runs"]:
+            # A run that changed no files has nothing to check.
+            if unattended and changed:
                 background.append(ep)
                 unattended_count += 1
                 unattended_checked += checked is True
@@ -6158,14 +6608,16 @@ def _v2_automatic_items(episodes):
             "Add a standing rule to my global instructions for scheduled work and background runs. "
             "Set up an automatic check that runs the project's existing checks after the last change. "
             "Run it once and show me the results and where the rule and check are saved.",
-            evidence=f"{unattended_checked} of {unattended_count} runs had a check"))
+            evidence=f"{unattended_checked} of {_v2_count(unattended_count, 'unattended run')} "
+                     "that changed files ended with a check"))
     if len(missed) >= 3:
         items.append(_v2_setup_item(
             "automatic_check", "Run the project checks after the last change", "Coding work", missed,
             f"The logs show {len(missed)} coding tasks that ended without a check after the last change.",
             "Add a standing rule to my global instructions and set up an automatic check in this project "
             "so the existing tests run after the final change. Keep the command in the project instructions. "
-            "Show me what passed, what failed and where you saved the check."))
+            "Show me what passed, what failed and where you saved the check.",
+            evidence=f"{_v2_count(len(missed), 'coding task')} ended without a check"))
     return items
 
 
@@ -6310,10 +6762,12 @@ def build_report_data_v2(corpus, source=None):
                 brief_parts[label] += part
         if ep["big"]:
             add(ep, "plan_first", ep["plan_first"])
-        if ep["edited"] and (ep["code"] or ep["attempted"]) and "check_last_change" in ep["available"]:
+        if ep["material"] and ep["code"] and "check_last_change" in ep["available"]:
             add(ep, "check_last_change", ep["check_last_change"])
-            outcomes.update(ep["outcomes"])
-            kinds.update(ep["kinds"])
+            if ep["check_last_change"] and ep["final_check"]:
+                # One entry per checked task: how its last check ended and the strongest kind.
+                outcomes[ep["final_check"][0]] += 1
+                kinds[ep["final_check"][1]] += 1
             requested += ep["requested"]
             attempted += ep["attempted"]
         if ep["corrections"]:
