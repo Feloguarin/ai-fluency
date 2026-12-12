@@ -61,8 +61,8 @@ Then offer the next item in `setup`, once. Stop when they say no.
 
 ## Step 4: compare (optional)
 
-If they ask how they compare with other people: the report's last screen has a "Compare me"
-button. It shows the exact record first (their level and each habit rounded down to 10s)
+If they ask how they compare with other people: the report's last screen has a "Compare with others"
+button. It explains what will be shared first (their level and each habit rounded down to 10s)
 and only opens the comparison page if they agree. Never share anything for them.
 
 ## Notes

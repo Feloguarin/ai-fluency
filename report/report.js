@@ -16,6 +16,7 @@ const ORDER = ["say_what_you_need", "plan_first", "check_last_change", "exact_fi
 const H = D.habits || {};
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (r) => Math.round((r || 0) * 100);
+const percent = (r) => r > 0 && r < .01 ? "<1%" : r > .99 && r < 1 ? ">99%" : pct(r) + "%";
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const tens = (r) => Math.max(0, Math.min(10, Math.round((r || 0) * 10)));
 // Rate in words. Under 1 in 10 says "1 in 20", not a rounded-up "1 in 10".
@@ -47,35 +48,35 @@ const T = {
     stat: (h) => [`${pct(h.rate)}%`, "of my fixes say exactly what to change"],
   },
   plan_first: {
-    good: "You plan before big changes.", grow: "Plan before big changes.",
-    goodTell: (h) => `At the fork, you took the plan road <b>${tens(h.rate)} times in 10</b>. Keep doing this.`,
+    good: "Big changes often start with a plan.", grow: "Plan before big changes.",
+    goodTell: (h) => `A plan appeared before editing in <b>${h.x} of ${h.n}</b> large changes. The assistant can create that plan too.`,
     growTell: (h) => `Before <b>${h.n - h.x} of ${h.n}</b> big changes, the AI started editing with no plan. Ask for a short plan first when a change touches many files.`,
     head: (h) => [`Planning`, `I plan before ${tens(h.rate)} in 10 big AI changes. Here's my report.`, `I plan before <em>${tens(h.rate)} in 10</em> big AI changes. Here's my report.`],
     stat: (h) => [`${tens(h.rate)} in 10`, "big changes planned first"],
   },
   check_last_change: {
-    good: "You check the AI's work after its last change.", grow: "Check the work after the AI's last change.",
+    good: "Your workflow includes final checks.", grow: "Check the work after the AI's last change.",
     goodTell: (h) => `<b>${h.x} of ${h.n}</b> coding tasks ended with a real check after the last change.`,
-    growTell: (h) => `This is your <b>biggest chance</b>. In ${h.n - h.x} of ${h.n} coding tasks, the AI made its last change and nobody checked it.`,
-    head: (h) => [`Checks`, `I check my AI's work after ${pct(h.rate)}% of its changes.`, `I check my AI's work after <em>${pct(h.rate)}%</em> of its changes.`],
+    growTell: (h) => `In <b>${h.n - h.x} of ${h.n}</b> coding tasks, the log showed no check after the last edit. Ask for lint and test results on the final version.`,
+    head: (h) => [`Checks`, `My logs show a final check on ${pct(h.rate)}% of coding tasks.`, `I check my AI's work after <em>${pct(h.rate)}%</em> of its changes.`],
     stat: (h) => [`${pct(h.rate)}%`, "of tasks checked after the last change"],
   },
   say_what_you_need: {
     good: "You give the AI the whole job up front.", grow: "Give the AI the whole job in your first message.",
-    goodTell: (h) => `<b>${h.x} of ${h.n}</b> of your first messages had the goal, a limit and how to tell it's done.`,
-    growTell: (h) => (h.rate > 0 ? `Only <b>${inTen(h.rate)}</b> of your first messages give the whole job.` : "None of your first messages give the whole job yet.") + (h.goal != null ? ` At Level ${h.goal_level} it's <b>${tens(h.goal)} in 10</b>.` : "") + " Without it, the AI has to guess.",
+    goodTell: (h) => `<b>${h.x} of ${h.n}</b> of your task briefs included a goal, a limit and how to tell it's done.`,
+    growTell: (h) => (h.rate > 0 ? `Only <b>${inTen(h.rate)}</b> of your task briefs include all three parts.` : "None of your first messages give the whole job yet.") + (h.goal != null ? ` The Level ${h.goal_level} target is <b>${percent(h.goal)}</b>.` : "") + " Try stating all three parts before work starts.",
     head: (h) => [`Clear asks`, `I give my AI the whole job up front, ${pct(h.rate)}% of the time.`, `I give my AI the whole job up front, <em>${pct(h.rate)}% of the time.</em>`],
     stat: (h) => [`${pct(h.rate)}%`, "of first messages give the whole job"],
   },
   check_before_sharing: {
-    good: "You check before you share or ship.", grow: "Check before you push or publish.",
+    good: "Checks often come before sharing.", grow: "Check before you push or publish.",
     goodTell: (h) => `<b>${tens(h.rate)} times in 10</b>, the work was checked before you pushed, published or shipped it.`,
     growTell: (h) => `<b>${h.n - h.x} of ${h.n}</b> times, work went out with no check of the final version. Run the tests right before you push.`,
     head: (h) => [`Shipping`, `I check before I ship, ${tens(h.rate)} times in 10.`, `I check before I ship, <em>${tens(h.rate)} times in 10.</em>`],
     stat: (h) => [`${tens(h.rate)} in 10`, "releases checked first"],
   },
   check_handoffs: {
-    good: "You check the work you hand off.", grow: "Check the work you hand to AI helpers.",
+    good: "Your handoffs include a review.", grow: "Check the work you hand to AI helpers.",
     goodTell: (h) => `<b>${h.x} of ${h.n}</b> jobs you handed to other AI helpers came back checked.`,
     growTell: (h) => `<b>${h.n - h.x} of ${h.n}</b> jobs you handed off were never checked when they came back.`,
     head: (h) => [`Hand-offs`, `I check ${pct(h.rate)}% of the work I hand to AI.`, `I check <em>${pct(h.rate)}%</em> of the work I hand to AI.`],
@@ -98,7 +99,7 @@ const T = {
 };
 
 /* ---------- pick what to show ---------- */
-const nextMissing = ((D.level && D.level.next && D.level.next.missing) || []).filter((m) => enough(m.habit));
+const nextMissing = ((D.level && D.level.next && D.level.next.missing) || []).filter((m) => enough(m.habit)).sort((a,b)=>a.have-b.have);
 const missingKeys = nextMissing.map((m) => m.habit);
 const isGood = (k) => { const h = H[k]; return h.goal != null ? h.rate >= h.goal : h.rate >= 0.5; };
 const ready = ORDER.filter(enough);
@@ -146,12 +147,12 @@ CH.squares = (h) => {
   let n = h.n, f = h.x, g = moreFor(h), unit = "";
   if (n > 100) { const k = n / 100; n = 100; f = Math.round(h.rate * 100); g = h.goal != null && h.rate < h.goal ? Math.round(h.goal * 100) - f : 0; unit = ` · each square is about ${Math.round(k)} tasks`; }
   const cells = Array.from({ length: n }, (_, i) => i < f ? `<i class="f" style="--d:${i}"></i>` : i < f + g ? '<i class="gl"></i>' : "<i></i>").join("");
-  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${moreFor(h)} more = Level ${h.goal_level}</span>` : "") + `<span><i class="e"></i>Not checked</span>`;
+  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${moreFor(h)} more to meet this target at the same sample size</span>` : "") + `<span><i class="e"></i>No check recorded</span>`;
   const d = h.detail || {}, kinds = d.kinds || {};
   const counts = `<div class="counts"><h3>What counts as a check</h3><ul><li class="ok">Ran the tests</li><li class="ok">Opened the page or app</li><li class="ok">Ran it and read the output</li><li class="no">Only re-read the code</li></ul></div>`;
   const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear` : "";
   // Asking for a check is good, but only a check that really ran counts.
-  const asked = d.requested ? `You asked for a check in ${d.requested} ${plural(d.requested, "task")}. Only checks that ran count` : "";
+  const asked = h.x && d.prompted != null ? `${d.prompted} of ${h.x} checked tasks showed an earlier request to verify. No request detected in ${h.x-d.prompted}. Standing instructions may be missing.` : "";
   return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, asked, unit.replace(/^ · /, "")) };
 };
 CH.msgs = (h) => {
@@ -195,8 +196,12 @@ const sec = (o) => `<section class="ch${o.cls ? " " + o.cls : ""}" id="${o.id}">
  ${o.extra || ""}
  ${o.fine ? `<p class="fine">${esc(o.fine)}</p>` : ""}
 </section>`;
-const SHARE_BTN = `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
+const SHARE_BTN = D.example ? `<a class="ui-btn glass" href="${SITE_URL}#start">Make my report ↗</a>` : `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
 
+if (!D.data.sessions) {
+  app.innerHTML = '<section class="ch hero"><h1>No sessions found.</h1><p class="tell">Choose a folder containing conversations from a supported AI tool and run the report again.</p></section>';
+  return;
+}
 const S = [];
 // 0. level
 {
@@ -207,19 +212,22 @@ const S = [];
     const lv = i + 1, cls = lv < v ? "done" : lv === v ? "me" : nx && lv === nx.value ? "next" : "";
     return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? '<span class="you">You</span>' : ""}${lv}</div>`;
   }).join("");
-  const good = strengths.map((k) => esc(name(k).toLowerCase()));
-  let lead = good.length ? `You're strong at <b>${good.join("</b> and <b>")}</b>.` : "Here is how you work with AI today.";
-  if (nx) lead += nextMissing.length ? ` <b>${nextMissing.length} ${plural(nextMissing.length, "habit")}</b> stand${nextMissing.length === 1 ? "s" : ""} between you and Level ${nx.value}.` : ` Level ${nx.value} needs more examples before we can tell.`;
-  else lead += " You're at the top level.";
-  const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${pct(m.have)}% → ${pct(m.need)}%</span></li>`).join("")}</ul>` : "";
+  const best = strengths[0], gap = nextMissing[0]?.habit;
+  let lead = best ? T[best].good : "Your logs show how you work with AI.";
+  if (best === "exact_fixes" && gap === "say_what_you_need") {
+    lead = `You gave specific feedback in <b>${H[best].x} of ${H[best].n}</b> corrections. Bring that detail to your opening requests.`;
+  } else if (gap) lead += " Next step. " + T[gap].grow;
+  else if (nx) lead += " We need more examples to place you higher.";
+  else lead += " You’ve reached the highest level.";
+  const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${percent(m.have)} → ${m.need ? percent(m.need) : "Once"}</span></li>`).join("")}</ul>` : "";
   S.push(`<section class="ch hero" id="c0">
- <div class="n">Your AI report · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
- <h1>${L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
+ <div class="n">${D.example ? "Example · Synthetic data" : "Your AI report"} · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
+ <h1>${!ready.length ? "Your first AI report." : L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
  <p class="tell">${lead}</p>
- <div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
-  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>
+ ${ready.length ? `<div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
+  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>` : ""}
  ${need}
- <p class="fine">Levels are new (beta) and may change. How levels work is at the bottom of this page.</p>
+ <p class="fine">Levels are experimental. They reflect recorded habits, including actions your AI took. <a href="#foot">How levels work</a></p>
  <p class="shr">${SHARE_BTN}</p>
 </section>`);
 }
@@ -228,15 +236,73 @@ const U = D.uses || {};
 const FAM = { software: ["#00463c", "#fff", "to build software"], research: ["#d4f57a", "#142510", "for research"], ideas_design: ["#9fd8c7", "#0f2a24", "to design and find ideas"], learning: ["#f1e3bd", "#2b2410", "to learn"], operations: ["#b9defc", "#0d2333", "to automate work"], customers: ["#ffc2b0", "#3a1408", "for customer work"] };
 if (U.show && U.families && U.families.length) {
   const fams = U.families.filter((f) => f.uses && f.uses.some((u) => u.n > 0));
-  const top = fams.slice().sort((a, b) => b.uses.reduce((s, u) => s + u.n, 0) - a.uses.reduce((s, u) => s + u.n, 0))[0];
   const allUses = fams.flatMap((f) => f.uses).filter((u) => u.n > 0).sort((a, b) => b.n - a.n);
-  const top3 = allUses.slice(0, 3).map((u) => `<b>${esc(u.short || u.name)}</b>`);
-  S.push(sec({ id: "cu", n: "What you use AI for", title: `Most of all, you use AI ${(FAM[top.key] || [0, 0, "for " + top.name.toLowerCase()])[2]}.`,
+  const tied = allUses[0].n === allUses[1]?.n;
+  const topUse = esc(allUses[0].short || allUses[0].name);
+  S.push(sec({ id: "cu", n: "What you use AI for", title: tied ? "Here’s your mix of work." : `Your top use is ${esc(allUses[0].name.toLowerCase())}.`,
     viz: `<div class="tmap" id="tmap" role="img" aria-label="Your conversations by use case. ${esc(allUses.map((u) => u.name + " " + u.n).join(", "))}."></div><div class="leg" id="tleg"></div>`,
-    tell: `${top3[0]} is your #1 use${top3.length > 1 ? ", then " + top3.slice(1).join(" and ") : ""}. A bigger box means more conversations.`,
+    tell: tied ? "Several uses share the lead. Bigger boxes mean more conversations." : `<b>${topUse}</b> came up in <b>${allUses[0].n} of ${U.classified}</b> classified conversations.`,
+    extra: `<details class="use-list"><summary>All uses and counts</summary>${allUses.map(u=>`<p>${esc(u.name)} <b>${u.n}</b></p>`).join("")}</details>`,
     fine: `${fmt(U.classified)} of your ${fmt(U.total)} conversations had a clear use · the other ${fmt(U.total - U.classified)} aren't shown · beta` }));
-  post.push(() => drawTreemap(fams));
+  post.push(() => {
+    drawTreemap(fams);
+    if (window.ResizeObserver) new ResizeObserver(()=>drawTreemap(fams)).observe($("tmap"));
+  });
 }
+// Each tool opens its own breakdown. Model rows use only that tool's conversations.
+const leader = group => group.show && group.uses[0]?.n > (group.uses[1]?.n || 0) ? group.uses[0] : null;
+const toolGroups = U.by_tool || [];
+const knownModels = (U.by_model || []).filter(g => g.kind === "model");
+if (toolGroups.length) {
+  const featured = toolGroups.filter(leader).slice(0, 2);
+  const unique = featured.length === 2 && leader(featured[0]).key !== leader(featured[1]).key;
+  const title = unique ? "Different tools, different jobs." : "What you ask each tool to do.";
+  S.push(sec({id:"team", cls:"team", n:"Your AI team", title,
+    viz:`<div class="switch" id="switch"><button aria-pressed="true">Tools</button>${knownModels.length ? '<button aria-pressed="false">Models</button>' : ""}</div>
+      <div id="lineup"></div><div id="breakdown" aria-live="polite"></div>`,
+    fine:`Percentages use classified conversations. A top use needs 10 conversations, 60% classified and a clear leader. ${fmt(U.models_recorded.model)} of ${fmt(U.total)} conversations identify one known model.`}));
+  post.push(() => {
+    const tabs = [...$("switch").children];
+    function render(groups) {
+      $("lineup").innerHTML = groups.map((g,i) => {
+        const top = leader(g);
+        const share = top ? pct(top.n/g.classified) : 0;
+        return `<button class="player" aria-expanded="false" aria-controls="breakdown">
+          <strong>${esc(g.name)}</strong>
+          <span class="orbit" style="--share:${share}%;--paint:${["#d4f57a","#9fd8c7","#b9defc","#ffd2a6","#ffc2b0"][i%5]}">
+           <b>${top ? percent(top.n / g.classified) : "—"}</b></span>
+          <b>${top ? esc(top.name) : g.show ? "Shared lead" : "No clear lead"}</b>
+          <small>${top ? `${top.n} of ${g.classified} classified` : `${g.classified} of ${g.total} classified`}</small>
+          <span class="more-label">See uses +</span></button>`;
+      }).join("");
+      const buttons = [...$("lineup").children];
+      $("breakdown").innerHTML = "";
+      buttons.forEach((button,i) => button.onclick = () => {
+        const opening = button.getAttribute("aria-expanded") !== "true";
+        buttons.forEach((b,j) => {
+          b.setAttribute("aria-expanded", opening && i === j);
+          b.querySelector(".more-label").textContent = opening && i === j ? "Close −" : "See uses +";
+        });
+        const group = groups[i];
+        if (!opening) { $("breakdown").innerHTML = ""; return; }
+        const modelRows = (group.models || []).map(m => {
+          const top = leader(m);
+          return `<p><strong>${esc(m.name)}</strong> · ${top ? esc(top.name)+" · "+top.n+" of "+m.classified+" classified" : fmt(m.total)+" conversations"}</p>`;
+        }).join("");
+        $("breakdown").innerHTML = `<h3>${esc(group.name)} · ${fmt(group.total)} conversations</h3>
+          ${group.uses.map(u=>`<div class="use-row"><span>${esc(u.name)}</span><i style="--share:${100*u.n/group.total}%"></i><b>${fmt(u.n)}</b></div>`).join("")}
+          <p>${fmt(group.total-group.classified)} unclear</p>${modelRows}`;
+        $("breakdown").scrollIntoView({block:"nearest"});
+      });
+    }
+    tabs.forEach((tab,i) => tab.onclick = () => {
+      tabs.forEach(t=>t.setAttribute("aria-pressed",t===tab));
+      render(i ? knownModels : toolGroups);
+    });
+    render(toolGroups);
+  });
+}
+
 // habits: strengths, then where to grow
 const habitScreen = (k, i, kind) => {
   const h = H[k], t = T[k], chart = CHART_FOR[k], id = "h-" + k;
@@ -244,7 +310,7 @@ const habitScreen = (k, i, kind) => {
   const html = typeof c === "string" ? c : c.html, cf = typeof c === "string" ? "" : c.fine;
   return sec({ id, n: kind === "good" ? `What you do well · ${i + 1}` : `Where you can grow · ${i + 1}`,
     title: kind === "good" ? t.good : t.grow, viz: html, tell: kind === "good" ? t.goodTell(h) : t.growTell(h),
-    fine: joinFine(cf, kind === "grow" ? `${h.x} of ${h.n}` : "", range(h), kind === "grow" ? goalNote(h) : "") });
+    fine: joinFine(h.d4, cf, kind === "grow" ? `${h.x} of ${h.n}` : "", range(h), kind === "grow" ? goalNote(h) : "") });
 };
 strengths.forEach((k, i) => S.push(habitScreen(k, i, "good")));
 grows.forEach((k, i) => S.push(habitScreen(k, i, "grow")));
@@ -255,17 +321,16 @@ if (!ready.length) {
 // runs
 const R = D.runs;
 if (R && R.longest) {
-  const long = R.longest >= 50;
   const uc = R.unattended_checked || 0, un = R.unattended || 0;
-  let tell = long ? "That's real trust." : "You stay close and step in often.";
-  if (un >= 5) tell += uc / un < 0.5 ? ` But when you weren't watching, only <b>${uc} of ${un}</b> runs ended with a check.${D.setup && D.setup.length ? " The set-up below helps." : ""}` : ` And <b>${uc} of ${un}</b> runs you didn't watch ended with a check. Good.`;
-  S.push(sec({ id: "c5", n: "How you work", title: long ? "You let your AI work on its own for a long time." : "Your AI works in short steps, with you close by.",
+  let tell = `Typically, AI took <b>${fmt(R.usual)} steps</b> between requests.`;
+  if (un >= 5) tell += ` Of ${fmt(un)} background runs, ${fmt(uc)} ended with a recorded check.`;
+  S.push(sec({ id: "c5", n: "How you work", title: `Your longest run took ${fmt(R.longest)} steps.`,
     viz: `<svg class="trail" id="trail" role="img" aria-label="How many steps the AI takes before you step in: usually ${R.usual}. One run in 10 goes past ${R.p90}. Your longest run was ${R.longest} steps."></svg>`,
     tell, fine: "A step is one action, like running a command or editing a file." }));
   post.push(drawTrail);
 }
 // do this next
-const KIND = { rule: "A rule your AI always follows", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
+const KIND = { rule: "A standing instruction", automatic_check: "An automatic check", saved_steps: "A reusable skill", project_note: "A note every AI tool reads" };
 const FALLBACK = {
   check_last_change: { kind: "automatic_check", title: "Make your AI run your tests after every change.", where: "This project", evidence: "", why: "", prompt: "Set this project up so that after your last change you always run the tests and show me the result. Add it to this project's notes for every AI tool (CLAUDE.md and AGENTS.md) and add a hook that runs the tests when you finish." },
   say_what_you_need: { kind: "saved_steps", title: "A /brief command that asks for the whole job.", where: "All projects", evidence: "", why: "", prompt: "Create a reusable /brief skill I can run in any project. It asks me three questions before any work starts: what I want, what must not change, and how we'll know it's done. Then it writes those three lines at the top of the task. Save it in my user skills folder and show me how to run it." },
@@ -274,10 +339,10 @@ const setup = (D.setup || []).slice();
 if (!setup.length) { const g = grows.find((k) => FALLBACK[k]); if (g) setup.push(Object.assign({ why: T[g].growTell(H[g]).replace(/<[^>]+>/g, "") }, FALLBACK[g])); }
 if (setup.length) {
   const lead = setup[0];
-  const more = setup.slice(1).map((m, i) => `<details class="mi"><summary><span><b>${esc(m.title)}</b><em>${esc(m.where)}</em></span><span class="ev">${esc(m.evidence)}</span></summary><div class="mb"><p>${esc(m.why)}</p><div class="ask"><span>Copy this to your AI</span><div>${esc(m.prompt)}</div><button class="cp cpm" type="button" data-i="${i + 1}">Copy</button></div></div></details>`).join("");
+  const more = setup.slice(1).map((m, i) => `<details class="mi"><summary><span><b>${esc(m.title)}</b><em>${esc(KIND[m.kind] || m.where)}</em></span><span class="ev">${esc(m.evidence)}</span></summary><div class="mb"><p>${esc(m.why)}</p><div class="ask"><span>Copy this to your AI</span><div>${esc(m.prompt)}</div><button class="cp cpm" type="button" data-i="${i + 1}">Copy</button></div></div></details>`).join("");
   S.push(`<section class="ch" id="setup">
- <div class="n">Do this next</div>
- <h2>One change makes the biggest difference.</h2>
+ <div class="n">Repeated patterns</div>
+ <h2>What could you set up once?</h2>
  <div class="viz">
   <div class="act">
    <h3>${esc(lead.title)}</h3>
@@ -287,7 +352,7 @@ if (setup.length) {
   </div>
   ${more ? `<div class="more"><h3>Also worth setting up, once</h3>${more}</div>` : ""}
  </div>
- <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. It shows you every change before saving.</p>
+ <p class="fine">Read each prompt before copying it. It can include details from your work. Ask your assistant to show the changes before saving.</p>
 </section>`);
 }
 // summary flower
@@ -295,11 +360,11 @@ S.push(sec({ id: "c7", n: "Summary", title: "All 8 habits at a glance.",
   viz: `<div class="rose" id="rose" role="img" aria-label="${esc(ORDER.map((k) => name(k) + (enough(k) ? " " + pct(H[k].rate) + " percent" : " not enough yet")).join(", "))}"></div>
   <div class="leg"><span><i class="y" style="border-radius:4px"></i>you</span><span><i style="width:16px;height:4px;border-radius:2px;background:var(--goal)"></i>next level goal</span><span><i style="border:1.5px dashed var(--mute);background:transparent"></i>not enough yet</span></div>`,
   tell: "A longer petal means you do it more often." }));
-post.push(drawRose);
+post.push(()=>{ drawRose(); if (window.ResizeObserver) new ResizeObserver(drawRose).observe($("rose")); });
 // change over time (from the dated summaries kept on this computer)
-const HIST = (D.history || []).filter((h) => h && h.date && h.habits);
+const HIST = (D.history || []).filter((h) => h && h.date && h.habits && h.scoring_version === D.scoring_version);
 if (HIST.length >= 2) {
-  const first = HIST[0], last = HIST[HIST.length - 1];
+  const first = HIST[HIST.length - 2], last = HIST[HIST.length - 1];
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const day = (d) => { const [y, m, dd] = String(d).split("-").map(Number); return m ? `${MON[m - 1]} ${dd}${y !== +String(last.date).slice(0, 4) ? ", " + y : ""}` : esc(d); };
   const rate = (e, k) => e.habits[k] && e.habits[k].rate != null ? e.habits[k].rate : null;
@@ -324,15 +389,78 @@ if (HIST.length >= 2) {
  <text x="${R0}" y="14" text-anchor="end" style="fill:var(--mute)" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">100%</text></svg>
  <div class="leg"><span><i style="background:transparent;border:2.5px solid var(--mute);border-radius:50%"></i>${since}</span><span><i class="y" style="border-radius:50%"></i>now</span></div>` : "";
   S.push(sec({ id: "hist", n: "Over time", title, viz: svg, tell: tell || "Keep running your report. Habits show up here once each has enough examples on two different days.",
-    fine: `${HIST.length} reports since ${since} · saved only on this computer, never sent` }));
+    fine: `Compared with the previous report · sessions can overlap · saved only on this computer, never sent` }));
 }
+// Do not compare a missing check with a failed one. Only known results enter the two rates.
+const comparisons = (D.comparisons || []).filter(row=>row.show);
+if (comparisons.length) {
+  const comparisonView = row => {
+    const brief = row.habit === "say_what_you_need";
+    const labels = brief ? ["All three parts", "Missing a part"] : ["Plan recorded", "No plan recorded"];
+    const groups = [row.with, row.without];
+    const n = g => g.passed + g.failed;
+    const rates = groups.map(g=>g.passed/n(g));
+    const title = brief ? "How often did final checks pass?" : "How often did big changes pass checks?";
+    const excluded = key => groups.reduce((sum,g)=>sum+g[key],0);
+    const delta = pct(rates[0])-pct(rates[1]);
+    const result = delta ? `The pass rate was <b>${Math.abs(delta)} percentage ${plural(Math.abs(delta),"point")} ${delta>0?"higher":"lower"}</b> ${brief?"when the opening request included a goal, a limit and a finish line":"when a plan came before a large edit"}.` : "The two pass rates were the same after rounding.";
+    return `<h2>${title}</h2><div class="compare-bars">${groups.map((g,i)=>`
+       <div><strong>${percent(rates[i])}</strong><div class="pillar"><i style="height:${rates[i]*100}%"></i></div>
+       <b>${labels[i]}</b><small>${g.passed} of ${n(g)} passed</small></div>`).join("")}</div>
+       <p class="tell">${result}</p>
+       <p class="fine">${excluded("unchecked")} tasks without a final check and ${excluded("unknown")} with unclear results are excluded. Task difficulty and check types may differ. This comparison can’t tell us why.</p>`;
+  };
+  S.push(`<section class="ch outcome" id="personal"><div class="n">Your own results</div>
+    ${comparisons.length>1?'<div class="switch"><button aria-pressed="true">Opening request</button><button aria-pressed="false">Planning</button></div>':""}
+    <div id="comparison" aria-live="polite">${comparisonView(comparisons[0])}</div></section>`);
+  post.push(()=>{
+    const tabs = [...$("personal").querySelectorAll("button")];
+    tabs.forEach((t,i)=>t.onclick=()=>{
+      tabs.forEach(b=>b.setAttribute("aria-pressed",b===t));
+      $("comparison").innerHTML=comparisonView(comparisons[i]);
+    });
+  });
+} else if (ready.length) {
+  const best = strengths[0], next = nextMissing[0]?.habit;
+  const keys = [...new Set([best,next,...ready].filter(Boolean))].slice(0,3);
+  S.push(sec({id:"personal",n:"Your starting point", title:"Here’s what you can track today.",
+    viz:`<div class="rc">${keys.map(k=>`<div class="rr"><span>${esc(name(k))}</span><div class="rt"><i style="width:${H[k].rate*100}%"></i></div><b>${percent(H[k].rate)}</b></div>`).join("")}</div>`,
+    fine:"To compare pass rates with and without a complete opening request or plan, each group needs 10 known results across at least three sessions."}));
+}
+const challenge = nextMissing[0]?.habit || grows[0];
+if (challenge) {
+  const prompts = {
+    say_what_you_need:"My goal is ___. Keep ___ unchanged. We’re done when ___. Show how you verified it.",
+    plan_first:"Before editing, list the files involved, the risks and how to test the change. Wait for my review.",
+    check_last_change:"After the last edit, run the project’s existing lint and test commands. Rerun them if anything changes. Show what passed, failed or couldn’t run.",
+    exact_fixes:"The problem is ___. Change ___ to ___. Check it by ___.",
+    rules:"Draft a project rule for this repeated correction. Show one good and one bad example before saving.",
+    saved_steps:"Turn this task into a reusable skill with inputs, steps, expected output and a test case.",
+    check_handoffs:"Review the returned work against my brief. Show evidence for each requirement and flag gaps.",
+    check_before_sharing:"Run the project checks on the final version before publishing. Stop if any fail and show the results."
+  };
+  const h=H[challenge], recent=h.recent;
+  const previous = HIST[HIST.length-2]?.recent?.[challenge];
+  const lastFive = recent?.n===5 ? `<b>${recent.x} of your last 5</b> clear cases showed this habit.` : "";
+  const followup = Number.isInteger(previous) && lastFive
+    ? ` At your previous report it was ${previous} of 5. These groups may overlap.`
+    : " Run the report again after five more examples.";
+  const bridge=challenge==="say_what_you_need" && strengths.includes("exact_fixes");
+  S.push(sec({id:"challenge", n:"Your next five tasks",title:bridge?"Bring your best feedback to the start.":T[challenge].grow,
+    lead:bridge?`You named the fix in <b>${H.exact_fixes.x} of ${H.exact_fixes.n}</b> corrections. Try giving that much detail before the work begins.`:"Try this prompt on the next five tasks where it applies.",
+    viz:`<div class="ask practice"><span>Copy this to your AI</span><div>${esc(prompts[challenge])}</div><button class="cp" id="practice-copy">Copy prompt</button></div>`,
+    tell:lastFive+followup,
+    fine:joinFine(name(challenge),percent(h.rate)+" overall",goalNote(h))}));
+  post.push(()=>$("practice-copy").onclick=e=>copy(prompts[challenge],e.currentTarget));
+}
+
 // compare
 S.push(`<section class="ch cta" id="c8">
  <div class="n">Next</div>
- <h2>See where you stand among other people.</h2>
+ <h2>How do your habits compare?</h2>
  <div class="viz"><svg class="world" viewBox="0 0 420 120" aria-hidden="true" id="crowd"></svg></div>
- <p class="tell">A second report compares each habit with everyone who chose to share. Before anything is sent, you see in plain words what's shared and agree to it.</p>
- <p class="shr"><button class="btn" id="cmpBtn" type="button">Compare me</button>${SHARE_BTN}</p>
+ <p class="tell">See your own patterns first. Community counts appear after a month closes with at least 25 contributors using the same rules. Small groups stay hidden.</p>
+ <p class="shr">${D.example ? '<a class="btn" href="../compare/">Preview Compare</a>' : ready.length ? '<button class="btn" id="cmpBtn" type="button">Compare with others</button>' : ""}${SHARE_BTN}</p>
 </section>`);
 
 app.innerHTML = S.join("\n");
@@ -344,7 +472,7 @@ app.innerHTML = S.join("\n");
   const crit = ((D.level && D.level.criteria) || []).map((c) => `<li><b>${c.level}</b><span>${esc(c.text)}</span></li>`).join("");
   $("foot").innerHTML = `<details><summary>How we counted</summary><ul>
   <li>${fmt(d.messages)} messages you typed · ${fmt(d.sessions)} sessions · ${fmt(d.episodes)} tasks · ${(d.tools || []).length} AI ${plural((d.tools || []).length, "tool")}${d.first_day ? ` · ${esc(d.first_day)} to ${esc(d.last_day)}` : ""}.</li>
-  <li>Every habit is counted over tasks, not single messages. "Likely range" means we're 90% sure your usual rate is inside it.</li>
+  <li>The level uses task evidence, including linked briefs and assistant actions. “Likely range” is a 90% statistical interval. Missing logs and detection errors can affect it.</li>
   <li>A habit counts toward your level once it has 20 examples and we could judge at least 8 in 10 of them.${few.length ? " Not there yet: " + few.map((k) => `${esc(name(k))} (${H[k].x} of ${H[k].n})`).join(", ") + "." : ""}</li>
   <li>Re-reading code never counts as a check. Running tests, a build, the app or the page does.</li>
   <li>Nothing in this report left your computer. It was made on ${esc(D.generated)} with scoring version ${esc(D.scoring_version)}.</li>
@@ -411,14 +539,14 @@ function drawTrail() {
 }
 function drawRose() {
   const box = $("rose"); if (!box) return;
-  const sm = box.clientWidth < 520; if (sm) box.classList.add("sm");
+  const sm = box.clientWidth < 520; box.classList.toggle("sm", sm);
   const Rr = sm ? 18 : 29, ri = sm ? 2 : 3, step = Math.PI * 2 / 8, gap = .05, P = (r, a) => `${(r * Math.sin(a)).toFixed(2)},${(-r * Math.cos(a)).toFixed(2)}`;
   const wedge = (r, a0, a1) => `M${P(ri, a0)} L${P(r, a0)} A${r} ${r} 0 0 1 ${P(r, a1)} L${P(ri, a1)} A${ri} ${ri} 0 0 0 ${P(ri, a0)}Z`;
   let svg = "", lab = "";
   ORDER.forEach((k, i) => {
     const h = H[k] || {}, ok = enough(k), a0 = i * step + gap, a1 = (i + 1) * step - gap, am = (a0 + a1) / 2;
     svg += `<path d="${wedge(Rr, a0, a1)}" style="fill:${ok ? "var(--soft)" : "none"};stroke:${ok ? "none" : "var(--mute)"}" stroke-width=".35" stroke-dasharray="1.2 1"/>`;
-    if (ok) { const r = ri + (Rr - ri) * Math.sqrt(Math.max(.004, h.rate)); svg += `<path class="pet" style="--d:${i};fill:var(--you)" d="${wedge(r, a0, a1)}"/>`; }
+    if (ok && h.rate > 0) { const r = ri + (Rr - ri) * Math.sqrt(h.rate); svg += `<path class="pet" style="--d:${i};fill:var(--you)" d="${wedge(r, a0, a1)}"/>`; }
     if (ok && h.goal != null) { const rg = ri + (Rr - ri) * Math.sqrt(h.goal); svg += `<path d="M${P(rg, a0)} A${rg} ${rg} 0 0 1 ${P(rg, a1)}" fill="none" style="stroke:var(--goal)" stroke-width="1" stroke-linecap="round"/>`; }
     const lr = Rr + 4, lx = 50 + lr * Math.sin(am), ly = sm ? 50 - lr * 1.5 * Math.cos(am) / 1.3 : 50 - lr * Math.cos(am), side = Math.sin(am) >= 0 ? "r" : "l";
     lab += `<div class="lab ${side}${ok ? "" : " few"}" style="left:${lx.toFixed(1)}%;top:${ly.toFixed(1)}%">${esc(name(k))}<b>${ok ? pct(h.rate) + "%" : "not enough yet" + (sm ? "" : ` · ${h.x || 0} of ${h.n || 0}`)}</b></div>`;
@@ -431,32 +559,26 @@ post.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 { let c = ""; for (let y = 0; y < 4; y++) for (let x = 0; x < 14; x++) { const me = y === 2 && x === 5; c += `<circle cx="${18 + x * 29.5}" cy="${18 + y * 28}" r="${me ? 11 : 8}" fill="${me ? "#d4f57a" : "#2f7a6b"}"/>`; } $("crowd").innerHTML = c; }
 
 /* copy buttons */
-const copy = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch (_) { b.textContent = "Select the text to copy"; } };
+const copy = async (t, b) => {
+  try {
+    await navigator.clipboard.writeText(t);
+    b.textContent = "Copied";
+  } catch (_) {
+    window.getSelection()?.selectAllChildren(b.previousElementSibling);
+    b.textContent = "Text selected. Press Ctrl+C or ⌘C.";
+  }
+};
 app.addEventListener("click", (e) => { const b = e.target.closest(".cpm"); if (b) copy(setup[+b.dataset.i].prompt, b); });
 
 /* progress + reveal */
 const P = $("prog");
 addEventListener("scroll", () => { const h = document.documentElement; P.style.width = (100 * h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) + "%"; }, { passive: true });
 if (document.documentElement.classList.contains("anim")) {
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .25 });
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .01 });
   document.querySelectorAll(".ch").forEach((s) => io.observe(s));
 }
 
-/* star prompt: once per browser, after "Do this next" */
-{
-  const star = $("star"), KEY = "af.star.asked";
-  const asked = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
-  const mark = () => { try { localStorage.setItem(KEY, "1"); } catch (_) {} };
-  const hide = () => { star.classList.remove("on"); star.setAttribute("aria-hidden", "true"); mark(); };
-  const target = document.querySelector("#setup .act") || $("c7");
-  let shown = false;
-  if ("IntersectionObserver" in window && target) {
-    const so = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !shown && !asked()) { shown = true; so.disconnect(); setTimeout(() => { star.classList.add("on"); star.setAttribute("aria-hidden", "false"); }, 1200); } }, { threshold: .6 });
-    so.observe(target);
-  }
-  $("starNo").addEventListener("click", hide); $("starYes").addEventListener("click", hide);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && star.classList.contains("on")) hide(); });
-}
+document.querySelector('a[href="#foot"]').onclick=()=>{ $("foot").querySelector("details").open=true; };
 
 /* share: pick a headline, edit the post, then share, post or copy */
 {
@@ -495,7 +617,7 @@ if (document.documentElement.classList.contains("anim")) {
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
   const rec = D.bench || null;
-  $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
+  $("cmpBtn")?.addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {
     const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(rec)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

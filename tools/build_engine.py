@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the V2 report into the engine.
 
-1. Stitch report/template.html with its includes (styles.css, extra.css, report.js) into
+1. Stitch report/template.html with its includes (styles.css, extra.css and report.js) into
    one self-contained HTML template.
 2. Put that template inside insight.py, between the REPORT_TEMPLATE_V2 markers, so the
    single-file engine (also run as `curl ... | python3 -`) carries its own report.
@@ -67,7 +67,7 @@ def main(argv):
     outputs[ENGINE_COPY] = new_engine
     with open(SAMPLE, encoding="utf-8") as f:
         sample = json.load(f)
-    outputs[EXAMPLE] = fill(html, sample)
+    outputs[EXAMPLE] = fill(html, dict(sample, example=True))
     stale = []
     for path, text in outputs.items():
         old = read(path) if os.path.exists(path) else None

@@ -21,10 +21,11 @@ this file, the sample, the engine and the template together.
 | `habits` | object | The 8 habits, keyed (below) |
 | `runs` | object or `null` | Solo runs, for the "works on its own" screen |
 | `uses` | object | What the person uses AI for |
+| `comparisons` | array | Final check outcomes by opening request and planning |
 | `setup` | array | Set-up items (prescriptions), best first |
 | `tools` | array | Per-tool coverage |
 | `bench` | object | The exact compare record (`af.bench.v1`) |
-| `history` | array, optional | Earlier reports from this computer, for the "Over time" screen (below). Absent with `--no-archive` |
+| `history` | array, optional | Earlier reports from this computer, for the personal comparison (below). Absent with `--no-archive` |
 
 ## `history`
 
@@ -35,7 +36,11 @@ summary per day and source in `<archive>/insight_history_v2.json` (default
 enough examples. No prompts, names or paths. The report gets this source's summaries with the
 same `scoring_version` as today, oldest first, including today's. Summaries made with another
 scoring version stay on disk but are never compared. The file never leaves the computer.
-The "Over time" screen appears once there are summaries from 2 different days.
+The "Over time" screen compares the last two different days. The optional `recent`
+map in history stores the count for the latest five dated, clear observations of
+each eligible habit. It omits habits with fewer than five dated cases. Successive
+reports can overlap. The browser and reports without history show the current
+baseline only.
 
 ## `data`
 
@@ -89,6 +94,26 @@ Each value:
     "kinds": {"tests": 14, "browser": 5, "run": 3}}`.
   - `rules`, `saved_steps`, `check_handoffs`: free counts the engine has, for small print.
 
+Each habit also includes `recent: {x, n}` for up to five dated clear cases.
+For final checks, `detail.prompted` counts tasks with a detected request before a
+completed final check. A missing cue leaves the reason for the check unknown.
+The older `detail.requested` field includes broader wording, even later in a task.
+
+## `comparisons`
+
+Two local comparisons split coding tasks by whether the opening message contained
+all three brief elements and whether a large edit had a plan. The opening split
+excludes tasks without an eligible human request and uses the opening words alone.
+A linked spec can still count toward the existing level. The planning split only
+includes large changes. Each split requires log support for both signals.
+
+Each row contains `habit`, `with`, `without`, and `show`. Both groups report `passed`,
+`failed`, `unchecked`, `unknown` and the distinct `sessions` with known outcomes.
+The denominator is passed plus failed. The report shows both rates when **each**
+group contains at least ten known outcomes from at least three sessions. This
+display threshold does not test statistical significance. Tasks can differ in
+difficulty, tool or kind of check. No comparison data enters the community record.
+
 ## `level`
 
 ```json
@@ -137,7 +162,16 @@ Each conversation gets up to 14 points from whole English or Spanish phrases in 
 message (7 each), up to 10 from later messages (5 each), and 1 from a matching tool or file
 type. The highest score wins if it reaches 5.
 `show` = `total >= 20 and classified / total >= 0.6`. Unclassified conversations are not
-in `families`.
+in `families`. Only a clear leader with `show` set gets a headline.
+Tool details still show counts for smaller samples.
+
+`uses.by_tool` and `uses.by_model` each partition these conversations. Each group has
+`key`, `name`, `total`, `classified`, `show` and a flat `uses` list sorted by count.
+Each tool also has a `models` breakdown limited to that tool.
+Group headlines require 10 conversations, 60% classified and a unique leader.
+`models_recorded` counts conversations by kind (`model`, `mixed`, `other`, `unknown`).
+Model names are normalized locally from Claude Code, Cowork, Codex and Cursor events.
+Missing metadata stays unknown. No tool, model or use data enters `bench`.
 
 ## `setup`
 

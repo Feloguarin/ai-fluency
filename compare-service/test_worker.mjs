@@ -459,21 +459,40 @@ function makeEnv(over = {}) {
   ok("join.js end to end: leave, come back, ticket out of the address, saved, remembered, story, export, delete, cancel, data page");
 }
 
-// ---- 4D reference: Anthropic's AI Fluency Index figures, compared without other sharers ---------
+// Exercise the page with the same record and suppressed rows that the service returns.
 {
-  const { createRequire } = await import("node:module");
-  const R = createRequire(import.meta.url)("../docs/compare/reference.js");
-  assert.strictEqual(R.STUDY.chats, 9830);
-  assert.deepStrictEqual(R.STUDY.rows.map((r) => [r.habit, r.pct]),
-    [["say_what_you_need", 51.1], ["plan_first", 10.1], ["check_last_change", 8.7]], "published figures, unchanged");
-  R.STUDY.rows.forEach((r) => assert.ok(HABITS.includes(r.habit), r.habit));
-  const rows = R.compare({ say_what_you_need: 0, plan_first: 10, check_last_change: 80, exact_fixes: 10 });
-  assert.deepStrictEqual(rows.map((r) => [r.habit, r.lo, r.hi, r.side]),
-    [["say_what_you_need", 0, 10, "less"], ["plan_first", 10, 20, "same"], ["check_last_change", 80, 90, "more"]]);
-  assert.strictEqual(R.compare({ say_what_you_need: 90 })[0].hi, 100);
-  assert.deepStrictEqual(R.compare({ say_what_you_need: null, plan_first: 15, check_last_change: 100 }), [], "missing or malformed values are skipped");
-  assert.deepStrictEqual(R.compare(null), []);
-  ok("4D reference: the three matched habits, published figures, less / about the same / more");
+  const vm = await import("node:vm");
+  const html = readFileSync(new URL("../docs/compare/index.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n");
+  function render(record) {
+    const elements = {};
+    const document = { getElementById(id) {
+      return elements[id] ||= { querySelectorAll: () => [], scrollIntoView() {} };
+    }};
+    const location = { hash: record ? "#r=" + Buffer.from(JSON.stringify(record)).toString("base64url") : "" };
+    const ctx = { document, location, window: {}, atob, escape };
+    vm.runInNewContext(scripts, ctx);
+    return { elements, show: story => ctx.showReal(record, story) };
+  }
+  const sample = JSON.parse(readFileSync(new URL("../tests/fixtures/report_v2_sample.json", import.meta.url)));
+  const { elements, show } = render(sample.bench);
+  assert.match(elements.personal.innerHTML, /80–90%/);
+  assert.match(elements.personal.innerHTML, /five tasks · Clear requests/);
+  assert.doesNotMatch(elements.personal.innerHTML, /Saved rules|ahead of/);
+  show(null);
+  assert.match(elements.real.innerHTML, /No matching month/);
+  const story = buildRelease([...Array(25).fill({ level: 2, ...habits(30) }), { level: 1, ...habits(60) }], "2026-11", good.scoring_version, 25);
+  show(story);
+  assert.match(elements.real.innerHTML, /26 people/);
+  assert.match(elements.real.innerHTML, /Hidden/);
+  assert.doesNotMatch(elements.real.innerHTML, /ahead of/);
+  show({ ...story, scoring_version: "1.0.0" });
+  assert.match(elements.real.innerHTML, /No matching month/);
+  for (const record of [null, { ...good, habits: habits(55) }]) {
+    const demo = render(record).elements;
+    assert.match(demo.personal.innerHTML, /Synthetic example/);
+    assert.doesNotMatch(demo.joinBody.innerHTML, /data-p=/);
+  }
+  ok("personal comparison, synthetic example, unpublished and suppressed group results");
 }
-
 console.log(`compare-service: all checks passed (${passed} groups)`);

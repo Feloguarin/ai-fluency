@@ -8,7 +8,7 @@ level, your 8 habits, and the one change that would help you most. Nothing is up
 **[See an example report](https://feloguarin.github.io/ai-fluency/example/)** ·
 **[Website](https://feloguarin.github.io/ai-fluency/)**
 
-<p align="center"><img src="docs/assets/report-level.png" alt="Report screen: You're at Level 2 of 5, shown as a staircase, with the two habits that stand between you and Level 3" width="720"></p>
+<p align="center"><img src="review/recap/after.png" alt="Example report showing Level 2 and two goals for Level 3" width="720"></p>
 
 ---
 
@@ -59,10 +59,10 @@ curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.
 - **8 habits** that top AI builders share, counted over whole tasks, not single messages.
 - **Real checks only.** Running tests, a build, the app or the page counts. Just re-reading the code doesn't.
 - **"Do this next"**: ready-to-paste text that makes your AI set up a rule, an automatic check or saved steps for good.
-- **What you use AI for**: building, research, design, learning and more.
-- **A new report design**: one plain sentence and one picture per screen.
-- **Compare**: see where you stand among people who chose to share. Until 25 people share in a month,
-  you see how three of your habits compare with Anthropic's [AI Fluency Index](https://www.anthropic.com/research/AI-fluency-index).
+- **Your mix of work** shows which tasks you bring to each tool and model when logs identify them.
+- **Your own results** compare how often final checks passed with and without a complete opening request or a plan. Each group needs ten known results across three sessions. Task difficulty and check types can vary.
+- **Your next five tasks** gives you a prompt and a baseline. Run the command again on another day to see how the last five clear cases compare with the previous report.
+- **Compare** gives you a five-task exercise right away. After a month closes with at least 25 contributors on the same scoring version, it can also show published group counts. Small groups stay hidden.
 
 See the [changelog](CHANGELOG.md) for older releases.
 
@@ -70,14 +70,12 @@ See the [changelog](CHANGELOG.md) for older releases.
 
 ## What the report shows
 
-| | |
+| What you use AI for | What to try next |
 |---|---|
-| <img src="docs/assets/report-fixes.png" alt="Ring chart: 81% of fixes say exactly what to change, past the Level 3 mark" width="400"> | <img src="docs/assets/report-checks.png" alt="Squares: 22 of 58 coding tasks ended with a check, 10 more reach Level 3" width="400"> |
-| **What you do well**, first. Each habit shows your count, like "39 of 48", and a likely range. | **Where you can grow**, with what counts and how far the next level is. |
-| <img src="docs/assets/report-setup.png" alt="Do this next: a card with text to copy into your AI to save a rule" width="400"> | <img src="docs/assets/report-habits.png" alt="Flower chart of all 8 habits" width="400"> |
-| **Do this next**: text you paste into your AI. It changes your set-up for good, and shows you first. | **All 8 habits** at a glance. |
+| ![Conversation mix](review/recap/uses.png) | ![Five-task exercise](review/recap/next.png) |
+| ![Tools and uses](review/recap/tools.png) | ![Personal comparison](review/recap/personal.png) |
 
-*(Pictures use made-up example data.)*
+These examples use synthetic data. [Watch the walkthrough](review/recap/after.mp4).
 
 ---
 

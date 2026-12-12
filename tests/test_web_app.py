@@ -116,16 +116,13 @@ class TestWebAppPaths(unittest.TestCase):
         self.assertIsNone(self._js('p.mapPath(".fx/credentials.json")'))
         self.assertIsNone(self._js('p.mapPath(".fx/sessions/s1/notes/anything.json")'))
 
-    def test_report_rates_in_words(self):
-        # Rates under 1 in 10 must not round up to "1 in 10" (5% is about 1 in 20).
-        src = open(os.path.join(ROOT, "report", "report.js")).read()
-        start = src.index("const tens = ")
-        end = src.index("\n};\n", src.index("const inTen = ")) + 4
-        script = src[start:end] + ("process.stdout.write(JSON.stringify("
-                                   "[0, 0.004, 0.053, 0.09, 0.12, 0.5, 0.96, 1].map(inTen)));")
+    def test_report_percentages_preserve_rare_cases(self):
+        with open(os.path.join(ROOT, "report", "report.js"), encoding="utf-8") as f:
+            src = f.read()
+        helpers = [line for line in src.splitlines() if line.strip().startswith(("const pct =", "const percent ="))]
+        script = "\n".join(helpers) + "\nconsole.log(JSON.stringify([0,.004,.053,.09,.5,.996,1].map(percent)))"
         self.assertEqual(json.loads(subprocess.check_output([NODE, "-e", script])),
-                         ["none", "under 1 in 100", "1 in 20", "1 in 11", "1 in 10", "5 in 10",
-                          "over 9 in 10", "10 in 10"])
+                         ["0%", "<1%", "5%", "9%", "50%", ">99%", "100%"])
 
     def test_codex_never_reads_auth(self):
         self.assertIsNone(self._js('p.mapPath(".codex/auth.json")'))
