@@ -8,6 +8,16 @@ on:
   pull_request:
 
 jobs:
+  compare-service:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test the compare service
+        run: node compare-service/test_worker.mjs
+
   unittest:
     runs-on: ubuntu-24.04
     strategy:

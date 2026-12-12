@@ -131,6 +131,8 @@ function makeEnv(over = {}) {
   const { DB, clock, req, json, signIn } = makeEnv();
   const gh = await signIn("github", "gh-4242");
   assert.strictEqual(gh.status, 200);
+  assert.strictEqual((await req("/auth/redeem", { method: "POST", body: null })).status, 400);
+  assert.strictEqual((await req("/contribute", { method: "POST", token: gh.token, body: null })).status, 400);
   assert.ok(gh.back.startsWith(PAGE + "#aif_ticket="), "returns to the page, query dropped, ticket only in the #fragment");
   assert.strictEqual(gh.to.origin, "https://gh.example");
   assert.strictEqual(gh.to.searchParams.get("code_challenge_method"), "S256");
