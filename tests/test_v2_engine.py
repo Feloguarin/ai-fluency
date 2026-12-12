@@ -70,6 +70,45 @@ class ReportV2Test(unittest.TestCase):
         corpus = insight.parse(sorted(self.project.glob("*.jsonl")), insight.ClaudeCodeAdapter)
         return insight.build_report_data_v2(corpus)
 
+    def test_checks_distinguish_requests_from_results_in_time_order(self):
+        for i, text in enumerate(("Run the tests.", "Done when the tests pass.", "Don't run the tests.")):
+            self.session(str(i), prompt("Fix the bug. " + text), edit(), shell(), result("test", "1 passed", 0), finish())
+        self.session("later", prompt(), edit(), shell(), result("test", "1 failed", 1),
+                     prompt("Run the tests."), finish())
+        self.session("missing", prompt("Fix it and run tests."), edit(), finish())
+        h = self.report()["habits"]["check_last_change"]
+        self.assertEqual((h["x"], h["detail"]["prompted"], h["detail"]["passed"]), (4, 1, 3))
+
+    def test_compare_only_known_results_and_complete_openings(self):
+        for i in range(10):
+            for with_goal in (True, False):
+                self.session(f"{i}-{with_goal}", prompt(BRIEF if with_goal else "Fix the broken login."),
+                             edit(), shell(), result("test", "1 passed" if with_goal else "1 failed",
+                                                     0 if with_goal else 1), finish(), day=i+1)
+        self.session("spec", prompt("Build a tool following spec.md."), tool("Read", "s", file_path="spec.md"),
+                     result("s", "Only change app.py. Done when the tests pass."), edit(), finish())
+        self.session("unknown", prompt(), edit(), shell(), finish())
+        data = self.report()
+        brief, plan = data["comparisons"]
+        self.assertTrue(brief["show"])
+        self.assertEqual(brief["with"], dict(passed=10, failed=0, unknown=1, unchecked=0, sessions=10))
+        self.assertEqual(brief["without"], dict(passed=0, failed=10, unknown=0, unchecked=1, sessions=10))
+        self.assertFalse(plan["show"])
+        self.assertNotIn("comparisons", data["bench"])
+        self.assertEqual(data["habits"]["check_last_change"]["recent"], {"n": 5, "x": 5})
+
+    def test_planning_comparison_excludes_small_changes_and_sparse_groups(self):
+        for i in range(19):
+            rows = [prompt("Fix the broken login.")]
+            if i < 10:
+                rows.append(tool("TodoWrite", "plan"))
+            self.session(str(i), *rows, edit(), edit("b", "b.py"), edit("c", "c.py"),
+                         shell(), result("test", "1 passed", 0), finish())
+        self.session("small", prompt(), edit(), shell(), result("test", "1 passed", 0), finish())
+        plan = self.report()["comparisons"][1]
+        self.assertEqual((plan["with"]["passed"], plan["without"]["passed"]), (10, 9))
+        self.assertFalse(plan["show"])
+
     def test_task_start_and_plan_before_edit(self):
         self.session("planned", prompt(), tool("TodoWrite", "plan"),
                      edit("a", "app.py"), edit("b", "ui.py"), edit("c", "db.py"), prompt("yes"), finish())
@@ -546,6 +585,14 @@ class TestHistoryOverTime(unittest.TestCase):
             self.assertEqual(len(json.loads(raw)), 4)                    # the 2.0.0 one stays on disk
             self.assertNotIn("secret", raw)
             self.assertNotIn("Plan first", raw)
+
+    def test_history_keeps_only_the_five_case_count_for_eligible_habits(self):
+        data = self.data("2026-12-01", 2, 0.5)
+        for habit in data["habits"].values():
+            habit["recent"] = {"n": 5, "x": 2}
+        self.assertEqual(insight._v2_history_entry(data, "combined")["recent"], {"plan_first": 2})
+        data["habits"]["plan_first"]["recent"]["n"] = 4
+        self.assertEqual(insight._v2_history_entry(data, "combined")["recent"], {})
 
     def test_no_archive_or_quiet_writes_nothing(self):
         self.assertEqual(insight._v2_record_history(None, "combined", self.data("2026-12-01", 2, 0.5)), [])

@@ -155,6 +155,8 @@ class BreakdownTest(unittest.TestCase):
         self.assertEqual(merged.session_models, {"same-id": {"claude-opus-5.5": "Claude Opus 5.5"},
                                                  "codex:same-id": {"gpt-5.5": "GPT-5.5"}})
         uses = insight.build_report_data_v2(merged)["uses"]
+        self.assertEqual({g["key"]: [m["key"] for m in g["models"]] for g in uses["by_tool"]},
+                         {"claude-code": ["claude-opus-5.5"], "codex": ["gpt-5.5"]})
         self.assertEqual({group["key"]: group["total"] for group in uses["by_tool"]}, {"claude-code": 1, "codex": 1})
         self.assertEqual({group["key"]: group["uses"][0]["key"] for group in uses["by_model"]},
                          {"claude-opus-5.5": "market_research", "gpt-5.5": "bug_fixing"})

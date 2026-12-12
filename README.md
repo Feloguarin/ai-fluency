@@ -8,7 +8,7 @@ level, your 8 habits, and the one change that would help you most. Nothing is up
 **[See an example report](https://feloguarin.github.io/ai-fluency/example/)** ·
 **[Website](https://feloguarin.github.io/ai-fluency/)**
 
-<p align="center"><img src="review/recap/after.png" alt="Example report showing Level 2 with five measured habits" width="720"></p>
+<p align="center"><img src="review/recap/after.png" alt="Example report showing Level 2 and two goals for Level 3" width="720"></p>
 
 ---
 
@@ -60,7 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.
 - **Real checks only.** Running tests, a build, the app or the page counts. Just re-reading the code doesn't.
 - **"Do this next"**: ready-to-paste text that makes your AI set up a rule, an automatic check or saved steps for good.
 - **Your mix of work** shows which tasks you bring to each tool and model when logs identify them.
-- **Personal comparison** shows the next level’s targets and changes since the previous comparable local report.
+- **Your own results** compare how often final checks passed with and without a complete opening request or a plan. Each group needs ten known results across three sessions. Task difficulty and check types can vary.
+- **Your next five tasks** gives you a prompt and a baseline. Run the command again on another day to see how the last five clear cases compare with the previous report.
 - **Compare** gives you a five-task exercise right away. After a month closes with at least 25 contributors on the same scoring version, it can also show published group counts. Small groups stay hidden.
 
 See the [changelog](CHANGELOG.md) for older releases.
@@ -71,7 +72,8 @@ See the [changelog](CHANGELOG.md) for older releases.
 
 | What you use AI for | What to try next |
 |---|---|
-| ![Conversation mix](review/recap/uses.png) | ![Personal comparison](review/recap/next.png) |
+| ![Conversation mix](review/recap/uses.png) | ![Five-task exercise](review/recap/next.png) |
+| ![Tools and uses](review/recap/tools.png) | ![Personal comparison](review/recap/personal.png) |
 
 These examples use synthetic data. [Watch the walkthrough](review/recap/after.mp4).
 
