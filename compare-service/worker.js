@@ -423,7 +423,7 @@ export default {
     const readJson = async () => {
       const text = await readCapped(req, MAX_BODY);
       if (text === null) return { tooLarge: true };
-      try { return JSON.parse(text); } catch (e) { return {}; }
+      try { return JSON.parse(text) ?? {}; } catch (e) { return {}; }
     };
     if (req.method === "POST" && url.pathname === "/auth/redeem") {
       const j = await readJson();

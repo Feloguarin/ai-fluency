@@ -7379,7 +7379,9 @@ def _run_all_sources(args, on_report=None):
                             "overall": r["overall"], "band": r["band"],
                             "dims": {k: round(r["shrunk"][k]) for k in r["measurable"]}})
     if not entries:
-        print("No coding-agent transcripts found for any source on this machine.", file=sys.stderr)
+        print("We couldn't find any chats to analyze on this computer.\n"
+              "Try sending a message in Claude Code, Claude Cowork, Codex, Cursor, "
+              "Google Antigravity or Vercel fx, then run the report again.", file=sys.stderr)
         return 1
 
     if v2_only:
@@ -8383,9 +8385,9 @@ def main(argv=None, on_report=None):
         files, archive_info = _merge_archive(files, adapter, args)
 
     if not files:
-        where = args.path or f"the standard {adapter.name} location"
-        print(f"No {adapter.name} transcripts found in {where}.\n"
-              f"Point at your transcripts with:  python3 insight.py /path/to/dir", file=sys.stderr)
+        where = args.path or "the usual folder"
+        print(f"We couldn't find any saved chats for {adapter.name} in {where}.\n"
+              "To check all supported tools, run: python3 insight.py --source all", file=sys.stderr)
         return 1
 
     corpus = parse(files, adapter, outcomes=not args.json_v1)

@@ -19,6 +19,24 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import insight  # noqa: E402
 
 
+class TestMissingChats(unittest.TestCase):
+    def test_all_sources_suggests_a_next_step(self):
+        from unittest.mock import patch
+
+        err = io.StringIO()
+        with patch.dict(insight.ADAPTERS, clear=True), contextlib.redirect_stderr(err):
+            self.assertEqual(insight.main(["--source", "all"]), 1)
+        self.assertIn("Claude Code", err.getvalue())
+        self.assertIn("run the report again", err.getvalue())
+
+    def test_empty_folder_names_the_folder_and_suggests_all_sources(self):
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(err):
+            self.assertEqual(insight.main([folder]), 1)
+        self.assertIn(folder, err.getvalue())
+        self.assertIn("--source all", err.getvalue())
+
+
 def _rec(**kw):
     return json.dumps(kw)
 
