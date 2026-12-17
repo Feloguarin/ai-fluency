@@ -11,16 +11,16 @@
   const { KEEP_EXT, MAX_FILE, mapPath, toolOf, skipDir } = window.AIF_PATHS;
 
   const collected = new Map(); // dest path -> File
-  const groups = new Map();    // picked folder label -> {files, bytes, tools:Set}
+  const labels = new Map(); // dest path -> most recent folder label
+  let accepted = 0;
 
   function addFile(rel, file, label) {
     if (file.size > MAX_FILE) return;
     const dest = mapPath(rel);
     if (!dest) return;
     collected.set(dest, file);
-    const g = groups.get(label) || { files: 0, bytes: 0, tools: new Set() };
-    g.files++; g.bytes += file.size; g.tools.add(toolOf(dest));
-    groups.set(label, g);
+    labels.set(dest, label);
+    accepted++;
   }
 
   function fmtBytes(n) {
@@ -32,6 +32,13 @@
   function renderAdded(emptyLabel) {
     const ul = $("added");
     ul.innerHTML = "";
+    const groups = new Map();
+    for (const [dest, file] of collected) {
+      const label = labels.get(dest);
+      const g = groups.get(label) || { files: 0, bytes: 0, tools: new Set() };
+      g.files++; g.bytes += file.size; g.tools.add(toolOf(dest));
+      groups.set(label, g);
+    }
     for (const [label, g] of groups) {
       const li = document.createElement("li");
       const a = document.createElement("span");
@@ -62,9 +69,9 @@
     const files = [...e.target.files];
     if (!files.length) return;
     const label = (files[0].webkitRelativePath || files[0].name).split("/")[0];
-    const before = collected.size;
+    const before = accepted;
     for (const f of files) addFile(f.webkitRelativePath || f.name, f, label);
-    renderAdded(collected.size === before ? label : null);
+    renderAdded(accepted === before ? label : null);
     e.target.value = "";
   });
 
@@ -76,10 +83,10 @@
     e.preventDefault(); drop.classList.remove("over");
     const entries = [...e.dataTransfer.items].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
     for (const entry of entries) {
-      const before = collected.size;
+      const before = accepted;
       $("status").textContent = "Looking through " + entry.name + "…";
       await walk(entry, "", entry.name);
-      renderAdded(collected.size === before ? entry.name : null);
+      renderAdded(accepted === before ? entry.name : null);
     }
   });
 
@@ -109,7 +116,7 @@
   }));
 
   // ---- Build the report -------------------------------------------------------------------
-  let worker = null, reportHtml = null, building = false;
+  let reportHtml = null, building = false;
 
   $("run").addEventListener("click", () => {
     if (building) return;
@@ -118,10 +125,12 @@
     const status = $("status");
     status.className = "status";
     status.textContent = "Starting…";
-    if (!worker) worker = new Worker("engine/worker.js");
+    // Revalidate the engine and isolate log data on every run.
+    const worker = new Worker("engine/worker.js");
     worker.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === "progress") { status.textContent = m.text; return; }
+      worker.terminate();
       building = false;
       $("run").disabled = collected.size === 0;
       if (!m.result.ok) {
@@ -133,7 +142,7 @@
       reportHtml = m.result.html;
       $("report").srcdoc = reportHtml;
       $("report-block").hidden = false;
-      $("report-block").scrollIntoView({ behavior: "smooth" });
+      $("report-block").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     };
     const files = [...collected].map(([path, file]) => ({ path, file }));
     worker.postMessage({ type: "run", files });

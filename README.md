@@ -3,7 +3,7 @@
 **A free, private report on how you work with AI coding tools.**
 
 It reads the session history your AI tools already keep on your computer and shows you your
-level, your 8 habits, and the one change that would help you most. Nothing is uploaded.
+level, your 8 habits, and what to practice next. Nothing is uploaded.
 
 **[See an example report](https://feloguarin.github.io/ai-fluency/example/)** ·
 **[Website](https://feloguarin.github.io/ai-fluency/)**
@@ -53,12 +53,18 @@ curl -fsSL https://raw.githubusercontent.com/Feloguarin/ai-fluency/main/install.
 
 ---
 
+The one-line command downloads the latest release each time. If you installed
+the Claude Code skill before v2.1.0, run the installer above once more. The
+updated skill checks GitHub for new releases before each report and uses the
+installed copy if offline. The check sends no log data. Standalone copies of
+`insight.py` and saved reports stay unchanged until you replace or regenerate them.
+
 ## What's new in V2 (December 2026)
 
 - **A level from 1 to 5** instead of a 0 to 100 score, with exactly what's missing for the next one.
 - **8 habits** that top AI builders share, counted over whole tasks, not single messages.
 - **Real checks only.** Running tests, a build, the app or the page counts. Just re-reading the code doesn't.
-- **"Do this next"**: ready-to-paste text that makes your AI set up a rule, an automatic check or saved steps for good.
+- **What can I improve?** Practice on a recent task, try a follow-up and see how to check the result. Setup changes are optional.
 - **What you use AI for**: building, research, design, learning and more.
 - **A new report design**: one plain sentence and one picture per screen.
 - **Compare**: see where you stand among people who chose to share. Until 25 people share in a month,
@@ -72,7 +78,7 @@ See the [changelog](CHANGELOG.md) for older releases.
 
 | | |
 |---|---|
-| <img src="docs/assets/report-fixes.png" alt="Ring chart: 81% of fixes say exactly what to change, past the Level 3 mark" width="400"> | <img src="docs/assets/report-checks.png" alt="Squares: 22 of 58 coding tasks ended with a check, 10 more reach Level 3" width="400"> |
+| <img src="docs/assets/report-fixes.png" alt="Ring chart: 81% of fixes say exactly what to change, past the Level 3 mark" width="400"> | <img src="docs/assets/report-checks.png" alt="Squares: 22 of 58 coding tasks ended with a check, 32 of those 58 would meet the check target" width="400"> |
 | **What you do well**, first. Each habit shows your count, like "39 of 48", and a likely range. | **Where you can grow**, with what counts and how far the next level is. |
 | <img src="docs/assets/report-setup.png" alt="Do this next: a card with text to copy into your AI to save a rule" width="400"> | <img src="docs/assets/report-habits.png" alt="Flower chart of all 8 habits" width="400"> |
 | **Do this next**: text you paste into your AI. It changes your set-up for good, and shows you first. | **All 8 habits** at a glance. |
@@ -104,8 +110,15 @@ use AI, hours, and number of agents are never scored.
 | 4 Advanced | Level 3, plus checks 70%+, check before you share it 60%+, and rules or saved steps |
 | 5 Expert | Level 4, plus check work you hand off 60%+, and both rules and saved steps |
 
-A habit only counts once it has at least 20 examples. With less, the report says "not enough
-yet" and your level reads "at least".
+A habit needs 20 usable examples and at least 80% coverage. “At least Level 2” means
+the report can confirm Level 2 and lacks evidence for a higher level. For example, even
+100 fully briefed and checked coding tasks may contain no corrections to assess. Keep
+good first answers. There is no reason to manufacture corrections.
+
+Levels describe observed habits. A failing test still counts as running a check. The
+report separates outcomes and suggests exercises you can try before changing your
+settings. These thresholds have not been validated as a measure of expertise.
+See the [level audit](docs/v2/level-audit.md) for worked examples and limitations.
 
 ---
 
@@ -141,6 +154,7 @@ If a tool's logs can't show a habit, that habit is left out for that tool. It ne
 ## Your data stays private
 
 - Everything runs on your computer.
+- Keep the HTML and JSON private. They may include short excerpts of your requests. These excerpts stay out of Compare, progress history and share cards.
 - The report makes no network calls. Your logs are only read, never changed.
 - Your report needs no account. No tracking, no uploads.
 - **Compare is optional.** Before anything is sent, a short notice says in plain words what's shared

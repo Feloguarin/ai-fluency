@@ -21,6 +21,7 @@ this file, the sample, the engine and the template together.
 | `habits` | object | The 8 habits, keyed (below) |
 | `runs` | object or `null` | Solo runs, for the "works on its own" screen |
 | `uses` | object | What the person uses AI for |
+| `practice` | array | Up to three exercises, with examples to adapt and a success check |
 | `setup` | array | Set-up items (prescriptions), best first |
 | `tools` | array | Per-tool coverage |
 | `bench` | object | The exact compare record (`af.bench.v1`) |
@@ -109,7 +110,9 @@ counts the report shows, so each habit has one number everywhere (since 2.1.0; 2
 coding tasks only). Check after the last change only counts coding tasks by definition.
 Shares from different scoring versions must never be pooled. A requirement whose habit is not
 `enough` counts as "insufficient evidence": the level becomes "at least N" (`at_least: true`).
-`more` = how many more of the next `of` opportunities would need the habit to reach `need`.
+`more` is the shortfall **at the recorded sample size**. With 22 of 58 checks and a 55%
+goal, 32 of those 58 would qualify. Adding tasks also grows the denominator. A `need`
+of zero for rules or saved steps means one observed use with adequate evidence.
 `next` is null at Level 5.
 
 ## `runs`
@@ -138,6 +141,19 @@ message (7 each), up to 10 from later messages (5 each), and 1 from a matching t
 type. The highest score wins if it reaches 5.
 `show` = `total >= 20 and classified / total >= 0.6`. Unclassified conversations are not
 in `families`.
+
+## `practice`
+
+Each exercise has a `habit` key, `title`, `evidence`, private `context`, a follow-up
+`prompt` and a `success` check. Context can include a short opening line from a
+recent relevant task. The follow-up uses written examples selected by topic or
+task type and never copies raw log text. Context can be empty. The first exercise is
+open. The rest are optional. Missing evidence never becomes a weakness. A `general`
+exercise offers practice without making a claim about the person.
+
+The public example alone gets `example: true` at build time. It cannot contribute to
+Compare from the report. Neither exercises nor this flag go into `bench` or history.
+The Compare record contains the numeric level and cannot distinguish a lower bound.
 
 ## `setup`
 
