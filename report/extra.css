@@ -16,3 +16,24 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .theme{position:fixed;top:12px;right:12px;z-index:7;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff3a;background:#00463ccc;color:#fff;cursor:pointer;display:grid;place-items:center}
 .theme svg{width:18px;height:18px}
 @media print{.prog,.star,.theme,.shr{display:none!important}.ch{min-height:0;break-inside:avoid}}
+.ch[hidden]{display:none}
+.hero .shr a{text-decoration:none}
+.need .pending span{color:#cfe3d9;font-weight:500}
+.practice-list{display:grid;gap:12px;text-align:left;margin-top:24px;max-width:640px}
+.drill{display:grid;gap:16px;padding:clamp(16px,3vw,24px);background:var(--soft);border-radius:16px}
+.drill p{margin:0;font-size:16px}
+.drill .ask{background:var(--g);color:#fff}
+.drill b{color:var(--you)}
+.practice-list summary span{color:var(--you);font-size:14px}
+@media(max-width:600px){
+  .need li{grid-template-columns:1fr;gap:3px}
+  .need li span,.mi .ev{white-space:normal}
+  .mi .ev{max-width:110px}
+  .practice-list summary span{display:none}
+  .practice-list details.mi summary{grid-template-columns:1fr 18px}
+}
+.hero .earned{margin:14px auto 0;max-width:520px;font-size:15px;color:#cfe3d9}
+.hero .earned summary{font-weight:650;color:var(--lime);cursor:pointer}
+.hero .earned p{margin:8px 0;text-align:left}
+@media(max-width:400px){.stl{font-size:11px;gap:3px}}
+.practice-context{border-left:3px solid var(--you);padding-left:14px;overflow-wrap:anywhere;font-size:15px}

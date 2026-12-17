@@ -67,7 +67,7 @@ def main(argv):
     outputs[ENGINE_COPY] = new_engine
     with open(SAMPLE, encoding="utf-8") as f:
         sample = json.load(f)
-    outputs[EXAMPLE] = fill(html, sample)
+    outputs[EXAMPLE] = fill(html, dict(sample, example=True))
     stale = []
     for path, text in outputs.items():
         old = read(path) if os.path.exists(path) else None

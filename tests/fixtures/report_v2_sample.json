@@ -1,6 +1,6 @@
 {
  "schema": "af.report.v2",
- "scoring_version": "2.0.0",
+ "scoring_version": "2.1.0",
  "generated": "2026-12-10",
  "data": {
   "messages": 2052,
@@ -471,7 +471,7 @@
  ],
  "bench": {
   "schema": "af.bench.v1",
-  "scoring_version": "2.0.0",
+  "scoring_version": "2.1.0",
   "level": 2,
   "habits": {
    "say_what_you_need": 10,
@@ -483,5 +483,31 @@
    "check_handoffs": null,
    "check_before_sharing": 50
   }
- }
+ },
+ "practice": [
+  {
+   "habit": "say_what_you_need",
+   "title": "Define what success looks like",
+   "evidence": "The report found a way to judge the result in 25 of 228 opening requests.",
+   "context": "Claude Code · Bug fixing · “Fix the mobile login flow.”",
+   "prompt": "Before starting, agree on how we will tell if the result works. Compare a valid login with a rejected one. Show where each ends up and whether a session was created.",
+   "success": "Before sending, point to the outcome, one limit and a test you could use to accept or reject the work."
+  },
+  {
+   "habit": "check_last_change",
+   "title": "Find out what a failed check means",
+   "evidence": "Of 22 tasks with a final check, 5 had a failure on record. A failure can be a useful catch.",
+   "context": "Claude Code · Bug fixing · “Fix the CSV export.”",
+   "prompt": "Show me the first failing case and whether it already failed before this change. Show evidence before editing. Export two rows, one containing a comma. Reopen the file and compare the values and column count to the originals.",
+   "success": "Explain the cause in your own words. After a fix, rerun that case and one nearby case."
+  },
+  {
+   "habit": "check_before_sharing",
+   "title": "Review the exact version going out",
+   "evidence": "Check before you share it · 22 of 38 recorded opportunities.",
+   "context": "Claude Code · Bug fixing · “Fix the search filters before release.”",
+   "prompt": "Show the final changes, checks on that version and unresolved review comments. Stop before publishing. Try a query with one known match and another with no matches. Check that clearing the query brings the full list back.",
+   "success": "Match the last edit to the test result and resolve each review concern before approving release."
+  }
+ ]
 }

@@ -292,6 +292,27 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .theme{position:fixed;top:12px;right:12px;z-index:7;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff3a;background:#00463ccc;color:#fff;cursor:pointer;display:grid;place-items:center}
 .theme svg{width:18px;height:18px}
 @media print{.prog,.star,.theme,.shr{display:none!important}.ch{min-height:0;break-inside:avoid}}
+.ch[hidden]{display:none}
+.hero .shr a{text-decoration:none}
+.need .pending span{color:#cfe3d9;font-weight:500}
+.practice-list{display:grid;gap:12px;text-align:left;margin-top:24px;max-width:640px}
+.drill{display:grid;gap:16px;padding:clamp(16px,3vw,24px);background:var(--soft);border-radius:16px}
+.drill p{margin:0;font-size:16px}
+.drill .ask{background:var(--g);color:#fff}
+.drill b{color:var(--you)}
+.practice-list summary span{color:var(--you);font-size:14px}
+@media(max-width:600px){
+  .need li{grid-template-columns:1fr;gap:3px}
+  .need li span,.mi .ev{white-space:normal}
+  .mi .ev{max-width:110px}
+  .practice-list summary span{display:none}
+  .practice-list details.mi summary{grid-template-columns:1fr 18px}
+}
+.hero .earned{margin:14px auto 0;max-width:520px;font-size:15px;color:#cfe3d9}
+.hero .earned summary{font-weight:650;color:var(--lime);cursor:pointer}
+.hero .earned p{margin:8px 0;text-align:left}
+@media(max-width:400px){.stl{font-size:11px;gap:3px}}
+.practice-context{border-left:3px solid var(--you);padding-left:14px;overflow-wrap:anywhere;font-size:15px}
 </style>
 </head>
 <body>
@@ -309,7 +330,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
  <form method="dialog" class="dlg">
   <h2 id="dlgT">Share this to compare?</h2>
   <div><h3>What's shared</h3><ul class="terms">
-   <li>Your level, from 1 to 5.</li>
+   <li id="shareLevel">Your level, from 1 to 5.</li>
    <li>Each habit as a rounded number, in steps of 10%, like "30 to 40%".</li>
    <li>Which version of the rules made those numbers.</li>
   </ul></div>
@@ -344,7 +365,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 </dialog>
 
 <script>
-window.AIF_DATA = {"schema": "af.report.v2", "scoring_version": "2.0.0", "generated": "2026-12-10", "data": {"messages": 2052, "sessions": 506, "episodes": 812, "projects": 41, "tools": ["claude-code", "codex", "cursor", "antigravity", "claude-desktop"], "first_day": "2026-09-14", "last_day": "2026-12-10", "active_hours": 214.5}, "level": {"value": 2, "name": "Developing", "at_least": false, "beta": true, "names": ["Starting", "Developing", "Proficient", "Advanced", "Expert"], "next": {"value": 3, "name": "Proficient", "missing": [{"habit": "check_last_change", "need": 0.55, "have": 0.379, "more": 10, "of": 58}, {"habit": "say_what_you_need", "need": 0.3, "have": 0.11, "more": 44, "of": 228}]}, "criteria": [{"level": 2, "text": "Any two habits at 25% or more"}, {"level": 3, "text": "Check after the last change 55%+, Say what you need 30%+, Say exactly what to fix 60%+"}, {"level": 4, "text": "Level 3, plus checks 70%+, Check before you share it 60%+, and rules or saved steps"}, {"level": 5, "text": "Level 4, plus Check work you hand off 60%+, and both rules and saved steps"}]}, "habits": {"say_what_you_need": {"name": "Say what you need", "loop": "execute", "d4": "Description", "x": 25, "n": 228, "u": 9, "rate": 0.11, "lo": 0.08, "hi": 0.148, "coverage": 0.962, "enough": true, "goal": 0.3, "goal_level": 3, "detail": {"parts": {"goal": 120, "limit": 61, "done": 25}, "briefs": 228}}, "plan_first": {"name": "Plan before big changes", "loop": "execute", "d4": "Delegation", "x": 37, "n": 53, "u": 3, "rate": 0.698, "lo": 0.587, "hi": 0.79, "coverage": 0.946, "enough": true, "goal": null, "goal_level": null, "detail": {"big": 53, "planned": 37}}, "check_last_change": {"name": "Check after the last change", "loop": "execute", "d4": "Discernment", "x": 22, "n": 58, "u": 4, "rate": 0.379, "lo": 0.282, "hi": 0.487, "coverage": 0.935, "enough": true, "goal": 0.55, "goal_level": 3, "detail": {"passed": 15, "failed": 5, "unknown": 2, "kinds": {"tests": 14, "browser": 5, "run": 3}}}, "exact_fixes": {"name": "Say exactly what to fix", "loop": "execute", "d4": "Description", "x": 39, "n": 48, "u": 2, "rate": 0.812, "lo": 0.704, "hi": 0.888, "coverage": 0.96, "enough": true, "goal": 0.6, "goal_level": 3, "detail": {}}, "rules": {"name": "Turn repeat fixes into rules", "loop": "carry", "d4": "Diligence", "x": 0, "n": 1, "u": 0, "rate": 0.0, "lo": 0, "hi": 0.73, "coverage": 1.0, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "saved_steps": {"name": "Reuse saved steps", "loop": "carry", "d4": "Delegation", "x": 0, "n": 4, "u": 0, "rate": 0.0, "lo": 0, "hi": 0.404, "coverage": 1.0, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "check_handoffs": {"name": "Check work you hand off", "loop": "share", "d4": "Delegation", "x": 9, "n": 18, "u": 2, "rate": 0.5, "lo": 0.319, "hi": 0.681, "coverage": 0.9, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "check_before_sharing": {"name": "Check before you share it", "loop": "share", "d4": "Diligence", "x": 22, "n": 38, "u": 3, "rate": 0.579, "lo": 0.446, "hi": 0.701, "coverage": 0.927, "enough": true, "goal": null, "goal_level": null, "detail": {}}}, "runs": {"count": 812, "usual": 7, "p90": 78, "longest": 372, "unattended": 99, "unattended_checked": 2}, "uses": {"show": true, "total": 260, "classified": 182, "families": [{"key": "software", "name": "Software work", "uses": [{"key": "feature_building", "name": "Feature building", "short": "Building", "n": 57}, {"key": "bug_fixing", "name": "Bug fixing", "short": "Bugs", "n": 14}, {"key": "code_review", "name": "Code review", "short": "Review", "n": 2}]}, {"key": "research", "name": "Research & analysis", "uses": [{"key": "market_research", "name": "Market research", "short": "Research", "n": 33}]}, {"key": "ideas_design", "name": "Ideas & design", "uses": [{"key": "interface_design", "name": "Interface design", "short": "Design", "n": 19}, {"key": "ideation", "name": "Ideation & brainstorming", "short": "Ideas", "n": 12}]}, {"key": "learning", "name": "Learning & notes", "uses": [{"key": "learning", "name": "Learning & explanation", "short": "Learning", "n": 22}, {"key": "meeting_summaries", "name": "Meeting summaries", "short": "Meetings", "n": 3}]}, {"key": "operations", "name": "Operations & checks", "uses": [{"key": "process_automation", "name": "Process automation", "short": "Automation", "n": 9}, {"key": "policy_checks", "name": "Policy checks", "short": "Policy", "n": 2}]}, {"key": "customers", "name": "Customer work", "uses": [{"key": "marketing_copy", "name": "Marketing copy", "short": "Marketing", "n": 5}, {"key": "customer_feedback", "name": "Customer feedback", "short": "Feedback", "n": 2}]}]}, "setup": [{"kind": "rule", "title": "Answer me in plain English, everywhere", "where": "All projects · all tools", "evidence": "asked 19× in 4 tools", "count": 19, "tools": 4, "why": "You asked for simple English 19 times. Save it once and stop asking.", "prompt": "Make plain English my default in every project and every AI tool I use. Add this rule to my global instructions (for Claude Code: ~/.claude/CLAUDE.md; for Codex and other tools: their AGENTS.md or rules file): \"Start every answer with one plain sentence. Use simple words. No jargon unless I ask.\" Show me each file you changed."}, {"kind": "automatic_check", "title": "Check the work the AI does alone", "where": "Background runs", "evidence": "2 of 99 checked", "count": 99, "tools": 1, "why": "Your loops and background runs almost never end with a check.", "prompt": "When you work on your own (loops, scheduled tasks, background agents), always finish by running this project's tests and checks, then tell me what passed, what failed and what you skipped. Save this as a standing rule in my global instructions so it applies to every project, and add a hook that runs the tests when a background run ends."}, {"kind": "rule", "title": "No em dashes, ever", "where": "All projects · all tools", "evidence": "asked 3× in 2 tools", "count": 3, "tools": 2, "why": "You corrected this by hand 3 times.", "prompt": "I never want em dashes in anything you write. Add this rule to my global instructions for every AI tool I use: \"Never use em dashes. Use a period, comma or colon instead.\" Then add a check that catches em dashes in your answers and in files you edit before you finish. Show me what you changed."}, {"kind": "saved_steps", "title": "A /handoff command for fresh sessions", "where": "New command", "evidence": "asked 4×", "count": 4, "tools": 1, "why": "You wrote a plan for a new session by hand 4 times.", "prompt": "Create a reusable /handoff skill I can run in any project. It writes a plan a fresh AI session can follow on its own: the goal, the limits, what done looks like, the files and steps in order, and how to check the result. It only writes the plan and never starts coding. Save it in my user skills folder and show me how to run it."}, {"kind": "project_note", "title": "A project note every tool reads first", "where": "This project", "evidence": "asked 4× in 3 tools", "count": 4, "tools": 3, "why": "You explained the AI's role by hand 4 times.", "prompt": "Write an AGENTS.md for this project, plus a CLAUDE.md that points to it, so every AI tool reads it first. Cover what this project is and who it's for, what you may change and what you must not touch, and how to check your work. Keep it under 30 lines. Show it to me before you save it."}], "tools": [{"key": "claude-code", "name": "Claude Code", "messages": 1469, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "antigravity", "name": "Google Antigravity", "messages": 400, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "codex", "name": "Codex", "messages": 92, "habits": ["say_what_you_need", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "claude-desktop", "name": "Claude desktop (Cowork)", "messages": 89, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "cursor", "name": "Cursor", "messages": 43, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}], "bench": {"schema": "af.bench.v1", "scoring_version": "2.0.0", "level": 2, "habits": {"say_what_you_need": 10, "plan_first": 60, "check_last_change": 30, "exact_fixes": 80, "rules": null, "saved_steps": null, "check_handoffs": null, "check_before_sharing": 50}}};
+window.AIF_DATA = {"schema": "af.report.v2", "scoring_version": "2.1.0", "generated": "2026-12-10", "data": {"messages": 2052, "sessions": 506, "episodes": 812, "projects": 41, "tools": ["claude-code", "codex", "cursor", "antigravity", "claude-desktop"], "first_day": "2026-09-14", "last_day": "2026-12-10", "active_hours": 214.5}, "level": {"value": 2, "name": "Developing", "at_least": false, "beta": true, "names": ["Starting", "Developing", "Proficient", "Advanced", "Expert"], "next": {"value": 3, "name": "Proficient", "missing": [{"habit": "check_last_change", "need": 0.55, "have": 0.379, "more": 10, "of": 58}, {"habit": "say_what_you_need", "need": 0.3, "have": 0.11, "more": 44, "of": 228}]}, "criteria": [{"level": 2, "text": "Any two habits at 25% or more"}, {"level": 3, "text": "Check after the last change 55%+, Say what you need 30%+, Say exactly what to fix 60%+"}, {"level": 4, "text": "Level 3, plus checks 70%+, Check before you share it 60%+, and rules or saved steps"}, {"level": 5, "text": "Level 4, plus Check work you hand off 60%+, and both rules and saved steps"}]}, "habits": {"say_what_you_need": {"name": "Say what you need", "loop": "execute", "d4": "Description", "x": 25, "n": 228, "u": 9, "rate": 0.11, "lo": 0.08, "hi": 0.148, "coverage": 0.962, "enough": true, "goal": 0.3, "goal_level": 3, "detail": {"parts": {"goal": 120, "limit": 61, "done": 25}, "briefs": 228}}, "plan_first": {"name": "Plan before big changes", "loop": "execute", "d4": "Delegation", "x": 37, "n": 53, "u": 3, "rate": 0.698, "lo": 0.587, "hi": 0.79, "coverage": 0.946, "enough": true, "goal": null, "goal_level": null, "detail": {"big": 53, "planned": 37}}, "check_last_change": {"name": "Check after the last change", "loop": "execute", "d4": "Discernment", "x": 22, "n": 58, "u": 4, "rate": 0.379, "lo": 0.282, "hi": 0.487, "coverage": 0.935, "enough": true, "goal": 0.55, "goal_level": 3, "detail": {"passed": 15, "failed": 5, "unknown": 2, "kinds": {"tests": 14, "browser": 5, "run": 3}}}, "exact_fixes": {"name": "Say exactly what to fix", "loop": "execute", "d4": "Description", "x": 39, "n": 48, "u": 2, "rate": 0.812, "lo": 0.704, "hi": 0.888, "coverage": 0.96, "enough": true, "goal": 0.6, "goal_level": 3, "detail": {}}, "rules": {"name": "Turn repeat fixes into rules", "loop": "carry", "d4": "Diligence", "x": 0, "n": 1, "u": 0, "rate": 0.0, "lo": 0, "hi": 0.73, "coverage": 1.0, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "saved_steps": {"name": "Reuse saved steps", "loop": "carry", "d4": "Delegation", "x": 0, "n": 4, "u": 0, "rate": 0.0, "lo": 0, "hi": 0.404, "coverage": 1.0, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "check_handoffs": {"name": "Check work you hand off", "loop": "share", "d4": "Delegation", "x": 9, "n": 18, "u": 2, "rate": 0.5, "lo": 0.319, "hi": 0.681, "coverage": 0.9, "enough": false, "goal": null, "goal_level": null, "detail": {}}, "check_before_sharing": {"name": "Check before you share it", "loop": "share", "d4": "Diligence", "x": 22, "n": 38, "u": 3, "rate": 0.579, "lo": 0.446, "hi": 0.701, "coverage": 0.927, "enough": true, "goal": null, "goal_level": null, "detail": {}}}, "runs": {"count": 812, "usual": 7, "p90": 78, "longest": 372, "unattended": 99, "unattended_checked": 2}, "uses": {"show": true, "total": 260, "classified": 182, "families": [{"key": "software", "name": "Software work", "uses": [{"key": "feature_building", "name": "Feature building", "short": "Building", "n": 57}, {"key": "bug_fixing", "name": "Bug fixing", "short": "Bugs", "n": 14}, {"key": "code_review", "name": "Code review", "short": "Review", "n": 2}]}, {"key": "research", "name": "Research & analysis", "uses": [{"key": "market_research", "name": "Market research", "short": "Research", "n": 33}]}, {"key": "ideas_design", "name": "Ideas & design", "uses": [{"key": "interface_design", "name": "Interface design", "short": "Design", "n": 19}, {"key": "ideation", "name": "Ideation & brainstorming", "short": "Ideas", "n": 12}]}, {"key": "learning", "name": "Learning & notes", "uses": [{"key": "learning", "name": "Learning & explanation", "short": "Learning", "n": 22}, {"key": "meeting_summaries", "name": "Meeting summaries", "short": "Meetings", "n": 3}]}, {"key": "operations", "name": "Operations & checks", "uses": [{"key": "process_automation", "name": "Process automation", "short": "Automation", "n": 9}, {"key": "policy_checks", "name": "Policy checks", "short": "Policy", "n": 2}]}, {"key": "customers", "name": "Customer work", "uses": [{"key": "marketing_copy", "name": "Marketing copy", "short": "Marketing", "n": 5}, {"key": "customer_feedback", "name": "Customer feedback", "short": "Feedback", "n": 2}]}]}, "setup": [{"kind": "rule", "title": "Answer me in plain English, everywhere", "where": "All projects · all tools", "evidence": "asked 19× in 4 tools", "count": 19, "tools": 4, "why": "You asked for simple English 19 times. Save it once and stop asking.", "prompt": "Make plain English my default in every project and every AI tool I use. Add this rule to my global instructions (for Claude Code: ~/.claude/CLAUDE.md; for Codex and other tools: their AGENTS.md or rules file): \"Start every answer with one plain sentence. Use simple words. No jargon unless I ask.\" Show me each file you changed."}, {"kind": "automatic_check", "title": "Check the work the AI does alone", "where": "Background runs", "evidence": "2 of 99 checked", "count": 99, "tools": 1, "why": "Your loops and background runs almost never end with a check.", "prompt": "When you work on your own (loops, scheduled tasks, background agents), always finish by running this project's tests and checks, then tell me what passed, what failed and what you skipped. Save this as a standing rule in my global instructions so it applies to every project, and add a hook that runs the tests when a background run ends."}, {"kind": "rule", "title": "No em dashes, ever", "where": "All projects · all tools", "evidence": "asked 3× in 2 tools", "count": 3, "tools": 2, "why": "You corrected this by hand 3 times.", "prompt": "I never want em dashes in anything you write. Add this rule to my global instructions for every AI tool I use: \"Never use em dashes. Use a period, comma or colon instead.\" Then add a check that catches em dashes in your answers and in files you edit before you finish. Show me what you changed."}, {"kind": "saved_steps", "title": "A /handoff command for fresh sessions", "where": "New command", "evidence": "asked 4×", "count": 4, "tools": 1, "why": "You wrote a plan for a new session by hand 4 times.", "prompt": "Create a reusable /handoff skill I can run in any project. It writes a plan a fresh AI session can follow on its own: the goal, the limits, what done looks like, the files and steps in order, and how to check the result. It only writes the plan and never starts coding. Save it in my user skills folder and show me how to run it."}, {"kind": "project_note", "title": "A project note every tool reads first", "where": "This project", "evidence": "asked 4× in 3 tools", "count": 4, "tools": 3, "why": "You explained the AI's role by hand 4 times.", "prompt": "Write an AGENTS.md for this project, plus a CLAUDE.md that points to it, so every AI tool reads it first. Cover what this project is and who it's for, what you may change and what you must not touch, and how to check your work. Keep it under 30 lines. Show it to me before you save it."}], "tools": [{"key": "claude-code", "name": "Claude Code", "messages": 1469, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "antigravity", "name": "Google Antigravity", "messages": 400, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "codex", "name": "Codex", "messages": 92, "habits": ["say_what_you_need", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "claude-desktop", "name": "Claude desktop (Cowork)", "messages": 89, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}, {"key": "cursor", "name": "Cursor", "messages": 43, "habits": ["say_what_you_need", "plan_first", "check_last_change", "exact_fixes", "rules", "saved_steps", "check_handoffs", "check_before_sharing"]}], "bench": {"schema": "af.bench.v1", "scoring_version": "2.1.0", "level": 2, "habits": {"say_what_you_need": 10, "plan_first": 60, "check_last_change": 30, "exact_fixes": 80, "rules": null, "saved_steps": null, "check_handoffs": null, "check_before_sharing": 50}}, "practice": [{"habit": "say_what_you_need", "title": "Define what success looks like", "evidence": "The report found a way to judge the result in 25 of 228 opening requests.", "context": "Claude Code · Bug fixing · “Fix the mobile login flow.”", "prompt": "Before starting, agree on how we will tell if the result works. Compare a valid login with a rejected one. Show where each ends up and whether a session was created.", "success": "Before sending, point to the outcome, one limit and a test you could use to accept or reject the work."}, {"habit": "check_last_change", "title": "Find out what a failed check means", "evidence": "Of 22 tasks with a final check, 5 had a failure on record. A failure can be a useful catch.", "context": "Claude Code · Bug fixing · “Fix the CSV export.”", "prompt": "Show me the first failing case and whether it already failed before this change. Show evidence before editing. Export two rows, one containing a comma. Reopen the file and compare the values and column count to the originals.", "success": "Explain the cause in your own words. After a fix, rerun that case and one nearby case."}, {"habit": "check_before_sharing", "title": "Review the exact version going out", "evidence": "Check before you share it · 22 of 38 recorded opportunities.", "context": "Claude Code · Bug fixing · “Fix the search filters before release.”", "prompt": "Show the final changes, checks on that version and unresolved review comments. Stop before publishing. Try a query with one known match and another with no matches. Check that clearing the query brings the full list back.", "success": "Match the last edit to the test result and resolve each review concern before approving release."}], "example": true};
 </script>
 <script>
 /* AI Fluency report v2. Draws every screen from window.AIF_DATA (af.report.v2, see
@@ -384,7 +405,7 @@ const goalNote = (h) => h && h.goal != null ? `Level ${h.goal_level} goal ${pct(
 const joinFine = (...p) => p.filter(Boolean).join(" · ");
 const name = (k) => (H[k] && H[k].name) || k;
 const enough = (k) => H[k] && H[k].enough && H[k].rate != null;
-const moreFor = (h) => h.goal != null && h.rate < h.goal ? Math.max(1, Math.ceil(h.goal * h.n - h.x)) : 0;
+const moreFor = (h) => h.goal != null && h.rate < h.goal ? Math.max(1, Math.ceil(pct(h.goal) * h.n / 100) - h.x) : 0;
 
 /* ---------- words for each habit ---------- */
 const T = {
@@ -403,10 +424,10 @@ const T = {
     stat: (h) => [`${tens(h.rate)} in 10`, "big changes planned first"],
   },
   check_last_change: {
-    good: "You check the AI's work after its last change.", grow: "Check the work after the AI's last change.",
+    good: "Your workflow includes a final check.", grow: "Check the work after the AI's last change.",
     goodTell: (h) => `<b>${h.x} of ${h.n}</b> coding tasks ended with a real check after the last change.`,
-    growTell: (h) => `This is your <b>biggest chance</b>. In ${h.n - h.x} of ${h.n} coding tasks, the AI made its last change and nobody checked it.`,
-    head: (h) => [`Checks`, `I check my AI's work after ${pct(h.rate)}% of its changes.`, `I check my AI's work after <em>${pct(h.rate)}%</em> of its changes.`],
+    growTell: (h) => `In <b>${h.n - h.x} of ${h.n}</b> coding tasks, the logs show no check after the last edit. Checks outside your AI tool may be missing.`,
+    head: (h) => [`Checks`, `My logs show a final check on ${pct(h.rate)}% of coding tasks.`, `My logs show a final check on <em>${pct(h.rate)}%</em> of coding tasks.`],
     stat: (h) => [`${pct(h.rate)}%`, "of tasks checked after the last change"],
   },
   say_what_you_need: {
@@ -495,10 +516,10 @@ CH.squares = (h) => {
   let n = h.n, f = h.x, g = moreFor(h), unit = "";
   if (n > 100) { const k = n / 100; n = 100; f = Math.round(h.rate * 100); g = h.goal != null && h.rate < h.goal ? Math.round(h.goal * 100) - f : 0; unit = ` · each square is about ${Math.round(k)} tasks`; }
   const cells = Array.from({ length: n }, (_, i) => i < f ? `<i class="f" style="--d:${i}"></i>` : i < f + g ? '<i class="gl"></i>' : "<i></i>").join("");
-  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${moreFor(h)} more = Level ${h.goal_level}</span>` : "") + `<span><i class="e"></i>Not checked</span>`;
+  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${h.x + moreFor(h)} of ${h.n} would meet the ${pct(h.goal)}% goal</span>` : "") + `<span><i class="e"></i>No check seen</span>`;
   const d = h.detail || {}, kinds = d.kinds || {};
   const counts = `<div class="counts"><h3>What counts as a check</h3><ul><li class="ok">Ran the tests</li><li class="ok">Opened the page or app</li><li class="ok">Ran it and read the output</li><li class="no">Only re-read the code</li></ul></div>`;
-  const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear` : "";
+  const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear · A failed check counts as a check` : "";
   // Asking for a check is good, but only a check that really ran counts.
   const asked = d.requested ? `You asked for a check in ${d.requested} ${plural(d.requested, "task")}. Only checks that ran count` : "";
   return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, asked, unit.replace(/^ · /, "")) };
@@ -523,7 +544,7 @@ const bubbles = (r, cls) => {
   return `<div class="bs${cls ? " " + cls : ""}" role="img" aria-label="${inTen(r)}">${Array.from({ length: 10 }, (_, i) => `<span class="${i < on ? "on" : part && i === 0 ? "part" : ""}">${BUBBLE}</span>`).join("")}</div>`;
 };
 CH.bubbles = (h) => {
-  let rows = `<div class="br"><span>You</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
+  let rows = `<div class="br"><span>${D.example ? "Demo" : "You"}</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
   if (h.goal != null) rows += `<div class="br"><span>Level ${h.goal_level}</span>${bubbles(h.goal, "goal")}<b>${inTen(h.goal)}</b></div>`;
   return { html: `<div class="bub">${rows}</div>`, fine: "" };
 };
@@ -544,7 +565,7 @@ const sec = (o) => `<section class="ch${o.cls ? " " + o.cls : ""}" id="${o.id}">
  ${o.extra || ""}
  ${o.fine ? `<p class="fine">${esc(o.fine)}</p>` : ""}
 </section>`;
-const SHARE_BTN = `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
+const SHARE_BTN = D.example ? "" : `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
 
 const S = [];
 // 0. level
@@ -554,23 +575,69 @@ const S = [];
   const v = L.value || 1, nx = L.next;
   const stairs = names.map((nm, i) => {
     const lv = i + 1, cls = lv < v ? "done" : lv === v ? "me" : nx && lv === nx.value ? "next" : "";
-    return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? '<span class="you">You</span>' : ""}${lv}</div>`;
+    return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? `<span class="you">${D.example ? "Demo" : "You"}</span>` : ""}${lv}</div>`;
   }).join("");
-  const good = strengths.map((k) => esc(name(k).toLowerCase()));
-  let lead = good.length ? `You're strong at <b>${good.join("</b> and <b>")}</b>.` : "Here is how you work with AI today.";
-  if (nx) lead += nextMissing.length ? ` <b>${nextMissing.length} ${plural(nextMissing.length, "habit")}</b> stand${nextMissing.length === 1 ? "s" : ""} between you and Level ${nx.value}.` : ` Level ${nx.value} needs more examples before we can tell.`;
-  else lead += " You're at the top level.";
-  const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${pct(m.have)}% → ${pct(m.need)}%</span></li>`).join("")}</ul>` : "";
+  const gaps = nx ? nx.missing : [];
+  const pending = gaps.filter(m => !enough(m.habit));
+  const criterion = (m) => {
+    const h = H[m.habit];
+    if (!enough(m.habit)) {
+      const why = h.n < 20 ? `${h.n} of 20 usable examples` : `${h.n} usable, ${h.u} unclear · below 80% coverage`;
+      return `<li class="pending"><b>${esc(h.name)}</b><span>Unrated · ${why}</span></li>`;
+    }
+    const goal = m.need ? `${pct(m.need)}% goal` : 'need one use';
+    return `<li><b>${esc(h.name)}</b><span>${h.x} of ${h.n} · ${goal}</span></li>`;
+  };
+  const lead = !ready.length ? "Each habit needs 20 usable examples and at least 80% coverage." :
+    !nx ? "You meet all five levels’ current criteria." :
+    pending.length && !nextMissing.length ? `We need more evidence to assess Level ${nx.value}. A missing example is not a failure.` :
+    v === 1 ? "Any two habits at 25% qualify for Level 2. These are possible next steps." :
+    `For Level ${nx.value}, ${nextMissing.length} ${plural(nextMissing.length, "habit")} ${nextMissing.length === 1 ? "is" : "are"} below target${pending.length ? ` and ${pending.length} still need${pending.length === 1 ? "s" : ""} more evidence` : ""}.`;
+  const need = ready.length && gaps.length ? `<ul class="need">${gaps.map(criterion).join("")}</ul>` : "";
+  const correctionNote = v === 3 && gaps.some(m => m.need === 0) ?
+    "For Level 4 either a reused rule or saved steps count, once there are enough examples." :
+    pending.some(m => m.habit === "exact_fixes") ?
+    "Only tasks with a correction count toward exact fixes. If the first answer works, keep it." : "";
+  const starters = ready.filter(k => H[k].x * 4 >= H[k].n).sort((a,b) => H[b].rate - H[a].rate);
+  const earned = v === 2 ? `<details class="earned"><summary>Why Level 2?</summary>
+    <p>Any two habits at 25% qualify. These two met that mark.</p>
+    ${starters.slice(0, 2).map(k => `<p><b>${esc(name(k))}</b> · ${H[k].x} of ${H[k].n}</p>`).join("")}
+    <p>Level 3 needs final checks on 55% of coding tasks, complete opening requests on 30% of tasks and specific fixes on 60% of tasks with corrections. Each needs at least 20 usable examples and 80% coverage.</p>
+  </details>` : "";
+  const headline = !ready.length ? "Too early to rate your habits." :
+    D.example ? `Example · <em>Level ${v}</em> of 5` :
+    L.at_least ? `At least <em>Level ${v}</em> of 5` : `You're at <em>Level ${v}</em> of 5.`;
   S.push(`<section class="ch hero" id="c0">
- <div class="n">Your AI report · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
- <h1>${L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
+ <div class="n">${D.example ? "Sample report · fictional data" : "Your AI report"} · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
+ <h1>${headline}</h1>
  <p class="tell">${lead}</p>
- <div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
-  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>
+ ${ready.length ? `<div class="viz"><div class="stairs" aria-label="Five levels. Level ${v} confirmed.">${stairs}</div>
+  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>` : ""}
  ${need}
- <p class="fine">Levels are new (beta) and may change. How levels work is at the bottom of this page.</p>
- <p class="shr">${SHARE_BTN}</p>
+ ${earned}
+ <p class="fine">${correctionNote} Levels are in beta. They describe the habits your tools recorded. Work quality can vary at any level.</p>
+ <p class="shr">${D.practice && D.practice.length ? '<a class="btn" href="#practice">What can I improve?</a>' : ""}${D.example ? `<a class="ui-btn glass" href="${SITE_URL}">Get my own report</a>` : SHARE_BTN}</p>
 </section>`);
+}
+
+// Only the authored follow-up is copied. The local quote is display-only.
+const practice = D.practice || [];
+if (practice.length) {
+  const card = (item, i) => `<div class="drill">
+    <p>${esc(item.evidence)}</p>
+    ${item.context ? `<div class="practice-context"><b>${D.example ? "Example task" : "From your history"}</b><br>${esc(item.context)}</div>` : ""}
+    <div class="ask"><span>${item.context ? "Follow-up to try on this task" : "Practice prompt"}</span><div>${esc(item.prompt)}</div>
+      <button class="cp practice-copy" type="button" data-i="${i}">Copy follow-up</button></div>
+    <p><b>How to tell it worked</b><br>${esc(item.success)}</p>
+  </div>`;
+  S.push(`<section class="ch" id="practice">
+    <div class="n">Practice on your next task</div>
+    <h2>${esc(practice[0].title)}</h2>
+    <div class="practice-list">${card(practice[0], 0)}
+      ${practice.slice(1).map((item, i) => `<details class="mi"><summary><b>${esc(item.title)}</b><span>Try this</span></summary>${card(item, i + 1)}</details>`).join("")}
+    </div>
+    <p class="fine">Try one exercise on three similar tasks. Check each result yourself. No setup changes needed.</p>
+  </section>`);
 }
 // U. what you use AI for
 const U = D.uses || {};
@@ -597,10 +664,6 @@ const habitScreen = (k, i, kind) => {
 };
 strengths.forEach((k, i) => S.push(habitScreen(k, i, "good")));
 grows.forEach((k, i) => S.push(habitScreen(k, i, "grow")));
-if (!ready.length) {
-  S.push(sec({ id: "few", n: "Not enough yet", title: "We need a few more tasks to judge your habits.",
-    tell: "Each habit needs at least 20 examples before it counts. Keep working with your AI tools and run this again in a week or two." }));
-}
 // runs
 const R = D.runs;
 if (R && R.longest) {
@@ -614,29 +677,24 @@ if (R && R.longest) {
   post.push(drawTrail);
 }
 // do this next
-const KIND = { rule: "A rule your AI always follows", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
-const FALLBACK = {
-  check_last_change: { kind: "automatic_check", title: "Make your AI run your tests after every change.", where: "This project", evidence: "", why: "", prompt: "Set this project up so that after your last change you always run the tests and show me the result. Add it to this project's notes for every AI tool (CLAUDE.md and AGENTS.md) and add a hook that runs the tests when you finish." },
-  say_what_you_need: { kind: "saved_steps", title: "A /brief command that asks for the whole job.", where: "All projects", evidence: "", why: "", prompt: "Create a reusable /brief skill I can run in any project. It asks me three questions before any work starts: what I want, what must not change, and how we'll know it's done. Then it writes those three lines at the top of the task. Save it in my user skills folder and show me how to run it." },
-};
-const setup = (D.setup || []).slice();
-if (!setup.length) { const g = grows.find((k) => FALLBACK[k]); if (g) setup.push(Object.assign({ why: T[g].growTell(H[g]).replace(/<[^>]+>/g, "") }, FALLBACK[g])); }
+const KIND = { rule: "A standing instruction", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
+const setup = D.setup || [];
 if (setup.length) {
   const lead = setup[0];
   const more = setup.slice(1).map((m, i) => `<details class="mi"><summary><span><b>${esc(m.title)}</b><em>${esc(m.where)}</em></span><span class="ev">${esc(m.evidence)}</span></summary><div class="mb"><p>${esc(m.why)}</p><div class="ask"><span>Copy this to your AI</span><div>${esc(m.prompt)}</div><button class="cp cpm" type="button" data-i="${i + 1}">Copy</button></div></div></details>`).join("");
   S.push(`<section class="ch" id="setup">
- <div class="n">Do this next</div>
- <h2>One change makes the biggest difference.</h2>
+ <div class="n">Optional setup</div>
+ <h2>Save a step you repeat.</h2>
  <div class="viz">
   <div class="act">
    <h3>${esc(lead.title)}</h3>
-   <div class="scope"><span>${esc(KIND[lead.kind] || "Set-up")}</span><span>Saved in: ${esc(lead.where)}</span></div>
+   <div class="scope"><span>${esc(KIND[lead.kind] || "Set-up")}</span><span>Scope · ${esc(lead.where)}</span></div>
    <div class="why">${esc(lead.why)}${lead.evidence ? ` <b>${esc(lead.evidence)}</b>` : ""}</div>
    <div class="ask"><span>Copy this to your AI</span><div>${esc(lead.prompt)}</div><button class="cp cpm" type="button" data-i="0">Copy</button></div>
   </div>
   ${more ? `<div class="more"><h3>Also worth setting up, once</h3>${more}</div>` : ""}
  </div>
- <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. It shows you every change before saving.</p>
+ <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. Ask to review the change before saving.</p>
 </section>`);
 }
 // summary flower
@@ -781,7 +839,10 @@ post.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 
 /* copy buttons */
 const copy = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch (_) { b.textContent = "Select the text to copy"; } };
-app.addEventListener("click", (e) => { const b = e.target.closest(".cpm"); if (b) copy(setup[+b.dataset.i].prompt, b); });
+app.addEventListener("click", (e) => {
+  const b = e.target.closest(".cpm, .practice-copy");
+  if (b) copy((b.classList.contains("cpm") ? setup : practice)[+b.dataset.i].prompt, b);
+});
 
 /* progress + reveal */
 const P = $("prog");
@@ -799,7 +860,7 @@ if (document.documentElement.classList.contains("anim")) {
   const hide = () => { star.classList.remove("on"); star.setAttribute("aria-hidden", "true"); mark(); };
   const target = document.querySelector("#setup .act") || $("c7");
   let shown = false;
-  if ("IntersectionObserver" in window && target) {
+  if (!D.example && "IntersectionObserver" in window && target) {
     const so = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !shown && !asked()) { shown = true; so.disconnect(); setTimeout(() => { star.classList.add("on"); star.setAttribute("aria-hidden", "false"); }, 1200); } }, { threshold: .6 });
     so.observe(target);
   }
@@ -843,7 +904,14 @@ if (document.documentElement.classList.contains("anim")) {
 /* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
-  const rec = D.bench || null;
+  const rec = D.example || !ready.length ? null : D.bench;
+  if (rec && D.level.at_least) {
+    $("shareLevel").textContent = `Level ${D.level.value}, the lowest level confirmed. Compare does not record the “at least” label.`;
+  }
+  if (!rec) {
+    $("c8").hidden = true;
+    $("cmpBtn").disabled = true;
+  }
   $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {

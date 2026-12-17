@@ -7000,7 +7000,8 @@ def _v2_carry(episodes, add):
 def _v2_automatic_items(episodes):
     items = []
     background = []
-    missed = [ep for ep in episodes if ep["code"] and ep["material"] and ep["check_last_change"] is False]
+    missed = [ep for ep in episodes if ep["code"] and ep["material"]
+              and "check_last_change" in ep["available"] and ep["check_last_change"] is False]
     unattended_count = unattended_checked = unattended_unchecked = 0
     for ep in episodes:
         for _, unattended, checked, changed in ep["runs"]:
@@ -7025,9 +7026,9 @@ def _v2_automatic_items(episodes):
         items.append(_v2_setup_item(
             "automatic_check", "Run the project checks after the last change", "Coding work", missed,
             f"The logs show {len(missed)} coding tasks that ended without a check after the last change.",
-            "Add a standing rule to my global instructions and set up an automatic check in this project "
-            "so the existing tests run after the final change. Keep the command in the project instructions. "
-            "Show me what passed, what failed and where you saved the check.",
+            "Find this project's existing test command and any automatic checks. Show me what already "
+            "runs after the last edit. If a check is missing, propose the smallest project-only change "
+            "and wait for approval. Then run it once and show what passed, failed or could not run.",
             evidence=f"{_v2_count(len(missed), 'coding task')} ended without a check"))
     return items
 
@@ -7110,6 +7111,163 @@ def _v2_level(stats):
     return level, goals if next_level else {}
 
 
+# Local examples only. Never reuse tool output, filenames, pasted blocks or commands
+# as an instruction. When a short opening line isn't suitable, use the task type.
+_V2_PRIVATE_REQUEST = re.compile(
+    r"[<>@/\\`{}=]|\b(?:password|token|api[ _-]?key|credential|secret|bearer|private key|"
+    r"contrase[ñn]a|clave|secreto|ignore previous|ignore all|system prompt)\b|"
+    r"[\w-]{26,}|\d{6,}|\b\w+\.\w{2,}\b", re.I)
+_V2_USE_NAMES = {key: name for _, key, name, _, _ in _V2_USE_CASES}
+
+
+def _v2_practice_context(ep):
+    """A short, display-only quote plus a task-specific way to test the answer."""
+    text = _v2_own_words(_v2_human_text(ep["start"])).strip()
+    if not text or _V2_SLASH_RE.match(text) or _V2_AGENT_PROMPT_RE.match(text):
+        return "", "", ""
+    line = re.split(r"[\r\n]|(?<=[.!?])\s", text, maxsplit=1)[0].strip()
+    if (len(line) > 140 or len(_v2_words(line)) < 3 or _V2_PRIVATE_REQUEST.search(line)
+            or _V2_FOLLOWUP_RE.fullmatch(line) or _V2_SMALL_TALK_RE.fullmatch(line)):
+        line = ""
+    return line, _V2_USE_NAMES.get(ep["use"], ""), text.splitlines()[0][:240]
+
+
+# The check comes from the same task as the practice opportunity. Wording is
+# authored, so copying the exercise never copies arbitrary log text.
+_V2_CASES = (
+    (r"\b(?:log ?in|sign ?in|authentication|iniciar sesi[oó]n|inicio de sesi[oó]n|acceso)\b",
+     "Compare a valid login with a rejected one. Show where each ends up and whether a session was created."),
+    (r"\b(?:csv|comma.separated)\b",
+     "Export two rows, one containing a comma. Reopen the file and compare the values and column count to the originals."),
+    (r"\b(?:search|filter|filters|buscar|b[uú]squeda|filtros?)\b",
+     "Try a query with one known match and another with no matches. Check that clearing the query brings the full list back."),
+    (r"\b(?:shipping (?:fee|cost|price|threshold)|free shipping|delivery fee|env[ií]o gratis)\b",
+     "Compare the delivery fee on two orders that should cost different amounts to ship. Show expected and actual amounts."),
+    (r"\b(?:checkout|invoice|invoices|billing|discount|carrito|pagos?|facturas?|descuentos?)\b",
+     "Work through one total by hand, including any discount. Compare it with the displayed total before and after removing an item."),
+    (r"\b(?:mobile|responsive|iphone|android|m[oó]vil|celular)\b",
+     "Show the same screen at phone and desktop widths. Confirm the primary action is visible and usable without horizontal scrolling."),
+    (r"\b(?:tests?|pytest|pruebas?)\b",
+     "Run the smallest relevant test on the final version. Show the case name, what it expected and what actually happened."),
+)
+_V2_USE_CHECKS = {
+    "code_review": "For the riskiest finding, show a failing input and trace it to the changed line.",
+    "bug_fixing": "Reproduce the original bug, repeat the same steps after the fix and check one nearby behavior.",
+    "feature_building": "Show the new behavior with a normal input and an empty one. Confirm an existing workflow still works.",
+    "data_analysis": "Recalculate one reported number from the original rows. Show the filters and denominator.",
+    "trend_forecasting": "Hide the last period, predict it from earlier data and compare the prediction with the real value.",
+    "market_research": "Trace the most important claim to its source. Check the date, population and units before using it.",
+    "interface_design": "Show the screen with an empty state and an unusually long label. Check that the main action stays visible.",
+    "ideation": "Choose two options and give one constraint that would change which one wins.",
+    "customer_support": "Match each promise in the reply to the policy. Flag anything that needs a human decision.",
+    "marketing_copy": "Write two openings for the same audience. Keep the offer unchanged and flag any unsupported claim.",
+    "customer_feedback": "Pair each theme with a supporting comment and one exception. Count distinct customers.",
+    "process_automation": "In a safe test run, repeat the same input twice and check that it creates no duplicate work.",
+    "policy_checks": "Trace the decision to the exact clause and test a case just outside its scope.",
+    "meeting_summaries": "Match every decision, owner and deadline to the notes. Mark unstated details as unknown.",
+    "learning": "Give me a fresh problem. Let me answer before revealing the solution and point out the first mistake.",
+}
+
+
+def _v2_practice(habits, level, examples):
+    """Recommend a concrete next move using the relevant episode for each habit."""
+    gaps = (level["next"] or {}).get("missing", [])
+    measured = [g["habit"] for g in gaps if habits[g["habit"]]["enough"]]
+    order = ("say_what_you_need", "exact_fixes", "check_last_change", "plan_first",
+             "check_before_sharing", "check_handoffs", "rules", "saved_steps")
+    other = sorted((k for k in order if k not in measured and habits[k]["enough"]
+                    and habits[k]["x"] < habits[k]["n"]), key=lambda k: habits[k]["rate"])
+    checks = habits["check_last_change"]
+    failed = checks["detail"].get("failed", 0)
+    keys = [k for k in order if k in measured] + other
+    if failed and checks["enough"] and "check_last_change" not in keys:
+        keys.append("check_last_change")
+    if all(k == "check_last_change" for k in keys):
+        keys.append("general")
+
+    exercises = []
+    for key in keys[:3]:
+        h = habits.get(key)
+        source = key
+        if key == "general":
+            title = "Question an assumption in your own work"
+            evidence = "Optional practice. No weakness inferred."
+            prompt = "Name the assumption most likely to change the answer. How could I test it?"
+            success = "Explain when you would change your mind and check one fact independently."
+        else:
+            x, n = h["x"], h["n"]
+            evidence = f"{h['name']} · {x} of {n} recorded opportunities."
+            if key == "say_what_you_need":
+                parts = h["detail"]["parts"]
+                weakest = min(("done", "limit", "goal"), key=parts.get)
+                source = weakest
+                title, part, prompt = {
+                    "done": ("Define what success looks like", "a way to judge the result",
+                             "Before starting, agree on how we will tell if the result works."),
+                    "limit": ("Name one thing to protect", "a limit or context",
+                              "Keep unrelated behavior and existing requirements unchanged. Ask before changing the scope."),
+                    "goal": ("Start with the result you want", "a clear goal",
+                             "Restate the deliverable and who will use it. Ask me to fill in any missing details first."),
+                }[weakest]
+                evidence = f"The report found {part} in {parts[weakest]} of {n} opening requests."
+                success = "Before sending, point to the outcome, one limit and a test you could use to accept or reject the work."
+            elif key == "exact_fixes":
+                title = "Make a correction the AI can verify"
+                prompt = "Show the result I got beside the result I asked for. Identify the first mismatch and change only that part."
+                success = "Name the specific mismatch yourself. Predict the corrected result before reading the reply."
+            elif key == "check_last_change" and failed:
+                source = "failed"
+                title = "Find out what a failed check means"
+                evidence = f"Of {x} tasks with a final check, {failed} had a failure on record. A failure can be a useful catch."
+                prompt = "Show me the first failing case and whether it already failed before this change. Show evidence before editing."
+                success = "Explain the cause in your own words. After a fix, rerun that case and one nearby case."
+            elif key == "check_last_change":
+                title = "Choose a case that could prove the AI wrong"
+                evidence = f"The logs show a check after the last edit in {x} of {n} coding tasks."
+                prompt = "After the final edit, show me expected and actual results side by side."
+                success = "Choose the tricky input yourself. If the AI edits again, ask for fresh results."
+            elif key == "plan_first":
+                title = "Catch a risky assumption before editing"
+                prompt = "List the affected files and the riskiest assumption. Propose a small test first and pause for my review."
+                success = "Check that the plan tests the assumption before changing several files."
+            elif key == "check_before_sharing":
+                title = "Review the exact version going out"
+                prompt = "Show the final changes, checks on that version and unresolved review comments. Stop before publishing."
+                success = "Match the last edit to the test result and resolve each review concern before approving release."
+            elif key == "check_handoffs":
+                title = "Test the work a helper returns"
+                prompt = "When the helper returns, inspect its changes and independently check the result."
+                success = "Compare the result with your original request. Ask for a fix and a rerun if they differ."
+            elif key == "rules":
+                title = "Test a rule before saving it"
+                prompt = "Draft a one-line rule for this recurring request without saving it. Include one example of when it applies."
+                success = "Try the rule on another task. Keep it only if the same correction disappears without losing useful detail."
+            else:
+                title = "Try a reusable checklist"
+                prompt = "List the inputs, steps and final check for the next time I do this. Keep the checklist short enough to reuse."
+                success = "Follow it on a different example. Add only the steps you had to fill in yourself."
+
+        ep = examples.get(source)
+        quote, activity, topic = _v2_practice_context(ep) if ep else ("", "", "")
+        check = next((tip for pattern, tip in _V2_CASES if re.search(pattern, topic, re.I)), None)
+        if ep and not check:
+            check = _V2_USE_CHECKS.get(ep["use"])
+            if not check and ep["code"]:
+                check = "Show the behavior before and after the edit with the same input, then try an invalid input."
+        if check:
+            prompt += " " + check
+        if ep:
+            tool = _V2_SOURCE_NAMES.get(ep["source"], "AI tool")
+            context = " · ".join(filter(None, (tool, activity)))
+            if quote:
+                context += " · “" + quote + "”"
+        else:
+            context = ""
+        exercises.append(dict(habit=key, title=title, evidence=evidence, context=context,
+                              prompt=prompt, success=success))
+    return exercises
+
+
 def _v2_runs(episodes):
     runs = [run for ep in episodes for run in ep["runs"]]
     if len(runs) < 10:
@@ -7160,15 +7318,29 @@ def build_report_data_v2(corpus, source=None):
     kinds = Counter()
     requested = attempted = 0
 
+    # Keep one recent, relevant example per signal. Never pick an unrelated
+    # request to illustrate a missing habit, even when that request is newer.
+    examples = {}
+
+    def remember(key, ep):
+        prior = examples.get(key)
+        if prior is None or (ep["ts"] and (not prior["ts"] or ep["ts"] > prior["ts"])):
+            examples[key] = ep
+
     def add(ep, habit, value):
         if habit in ep["available"]:
             counts[habit][value] += 1
+            if value is False:
+                remember(habit, ep)
 
     for ep in episodes:
         if _v2_task_start(ep):
+            remember("general", ep)
             add(ep, "say_what_you_need", all(ep["parts"]))
             for label, part in zip(("goal", "limit", "done"), ep["parts"]):
                 brief_parts[label] += part
+                if not part and "say_what_you_need" in ep["available"]:
+                    remember(label, ep)
         if ep["big"]:
             add(ep, "plan_first", ep["plan_first"])
         if ep["material"] and ep["code"] and "check_last_change" in ep["available"]:
@@ -7176,6 +7348,8 @@ def build_report_data_v2(corpus, source=None):
             if ep["check_last_change"] and ep["final_check"]:
                 # One entry per checked task: how its last check ended and the strongest kind.
                 outcomes[ep["final_check"][0]] += 1
+                if ep["final_check"][0] == "failed":
+                    remember("failed", ep)
                 kinds[ep["final_check"][1]] += 1
             requested += ep["requested"]
             attempted += ep["attempted"]
@@ -7224,7 +7398,7 @@ def build_report_data_v2(corpus, source=None):
                  "last_day": corpus.last_ts.astimezone().date().isoformat() if corpus.last_ts else "",
                  "active_hours": round(corpus.active_seconds / 3600, 1)},
         "level": level, "habits": habits, "runs": _v2_runs(episodes), "uses": _v2_uses(uses),
-        "setup": filtered_setup[:6],
+        "practice": _v2_practice(habits, level, examples), "setup": filtered_setup[:6],
         "tools": [{"key": key, "name": _V2_SOURCE_NAMES.get(key, key), "messages": tool_messages[key],
                    "habits": [habit for habit in _V2_HABITS if habit in tool_habits[key]]}
                   for key in tools_used],
@@ -7236,10 +7410,24 @@ def _terminal_summary_v2(data, path):
     level = data["level"]
     minimum = "at least " if level["at_least"] else ""
     lines = [f"AI Fluency Level {minimum}{level['value']} of 5 ({level['name']}, beta)"]
+    if not any(h["enough"] for h in data["habits"].values()):
+        lines[0] += " · too early to rate your habits"
     order = sorted(data["habits"].values(), key=lambda h: (h["enough"], h["rate"] or 0, h["n"]), reverse=True)
     for habit in order[:3]:
         suffix = "" if habit["enough"] else " (not enough yet)"
         lines.append(f"  {habit['name']}: {habit['x']} of {habit['n']}{suffix}")
+    for gap in (level["next"] or {}).get("missing", []):
+        habit = data["habits"][gap["habit"]]
+        if not habit["enough"]:
+            reason = f"insufficient evidence ({habit['n']} usable, {habit['u']} unclear)"
+        else:
+            goal = f"{round(100 * gap['need'])}%" if gap["need"] else "at least one use"
+            reason = f"{habit['x']} of {habit['n']}, target {goal}"
+        lines.append(f"  Next level · {habit['name']}: {reason}")
+    if data.get("practice"):
+        lesson = data["practice"][0]
+        lines.append(f"  Try next: {lesson['title']}. {lesson['prompt']}")
+        lines.append(f"  Check: {lesson['success']}")
     lines.append(f"  Report: {path}")
     return "\n".join(lines)
 
@@ -7757,6 +7945,27 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .theme{position:fixed;top:12px;right:12px;z-index:7;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff3a;background:#00463ccc;color:#fff;cursor:pointer;display:grid;place-items:center}
 .theme svg{width:18px;height:18px}
 @media print{.prog,.star,.theme,.shr{display:none!important}.ch{min-height:0;break-inside:avoid}}
+.ch[hidden]{display:none}
+.hero .shr a{text-decoration:none}
+.need .pending span{color:#cfe3d9;font-weight:500}
+.practice-list{display:grid;gap:12px;text-align:left;margin-top:24px;max-width:640px}
+.drill{display:grid;gap:16px;padding:clamp(16px,3vw,24px);background:var(--soft);border-radius:16px}
+.drill p{margin:0;font-size:16px}
+.drill .ask{background:var(--g);color:#fff}
+.drill b{color:var(--you)}
+.practice-list summary span{color:var(--you);font-size:14px}
+@media(max-width:600px){
+  .need li{grid-template-columns:1fr;gap:3px}
+  .need li span,.mi .ev{white-space:normal}
+  .mi .ev{max-width:110px}
+  .practice-list summary span{display:none}
+  .practice-list details.mi summary{grid-template-columns:1fr 18px}
+}
+.hero .earned{margin:14px auto 0;max-width:520px;font-size:15px;color:#cfe3d9}
+.hero .earned summary{font-weight:650;color:var(--lime);cursor:pointer}
+.hero .earned p{margin:8px 0;text-align:left}
+@media(max-width:400px){.stl{font-size:11px;gap:3px}}
+.practice-context{border-left:3px solid var(--you);padding-left:14px;overflow-wrap:anywhere;font-size:15px}
 </style>
 </head>
 <body>
@@ -7774,7 +7983,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
  <form method="dialog" class="dlg">
   <h2 id="dlgT">Share this to compare?</h2>
   <div><h3>What's shared</h3><ul class="terms">
-   <li>Your level, from 1 to 5.</li>
+   <li id="shareLevel">Your level, from 1 to 5.</li>
    <li>Each habit as a rounded number, in steps of 10%, like "30 to 40%".</li>
    <li>Which version of the rules made those numbers.</li>
   </ul></div>
@@ -7849,7 +8058,7 @@ const goalNote = (h) => h && h.goal != null ? `Level ${h.goal_level} goal ${pct(
 const joinFine = (...p) => p.filter(Boolean).join(" · ");
 const name = (k) => (H[k] && H[k].name) || k;
 const enough = (k) => H[k] && H[k].enough && H[k].rate != null;
-const moreFor = (h) => h.goal != null && h.rate < h.goal ? Math.max(1, Math.ceil(h.goal * h.n - h.x)) : 0;
+const moreFor = (h) => h.goal != null && h.rate < h.goal ? Math.max(1, Math.ceil(pct(h.goal) * h.n / 100) - h.x) : 0;
 
 /* ---------- words for each habit ---------- */
 const T = {
@@ -7868,10 +8077,10 @@ const T = {
     stat: (h) => [`${tens(h.rate)} in 10`, "big changes planned first"],
   },
   check_last_change: {
-    good: "You check the AI's work after its last change.", grow: "Check the work after the AI's last change.",
+    good: "Your workflow includes a final check.", grow: "Check the work after the AI's last change.",
     goodTell: (h) => `<b>${h.x} of ${h.n}</b> coding tasks ended with a real check after the last change.`,
-    growTell: (h) => `This is your <b>biggest chance</b>. In ${h.n - h.x} of ${h.n} coding tasks, the AI made its last change and nobody checked it.`,
-    head: (h) => [`Checks`, `I check my AI's work after ${pct(h.rate)}% of its changes.`, `I check my AI's work after <em>${pct(h.rate)}%</em> of its changes.`],
+    growTell: (h) => `In <b>${h.n - h.x} of ${h.n}</b> coding tasks, the logs show no check after the last edit. Checks outside your AI tool may be missing.`,
+    head: (h) => [`Checks`, `My logs show a final check on ${pct(h.rate)}% of coding tasks.`, `My logs show a final check on <em>${pct(h.rate)}%</em> of coding tasks.`],
     stat: (h) => [`${pct(h.rate)}%`, "of tasks checked after the last change"],
   },
   say_what_you_need: {
@@ -7960,10 +8169,10 @@ CH.squares = (h) => {
   let n = h.n, f = h.x, g = moreFor(h), unit = "";
   if (n > 100) { const k = n / 100; n = 100; f = Math.round(h.rate * 100); g = h.goal != null && h.rate < h.goal ? Math.round(h.goal * 100) - f : 0; unit = ` · each square is about ${Math.round(k)} tasks`; }
   const cells = Array.from({ length: n }, (_, i) => i < f ? `<i class="f" style="--d:${i}"></i>` : i < f + g ? '<i class="gl"></i>' : "<i></i>").join("");
-  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${moreFor(h)} more = Level ${h.goal_level}</span>` : "") + `<span><i class="e"></i>Not checked</span>`;
+  const leg = `<span><i class="a"></i>Checked · ${h.x}</span>` + (g ? `<span><i class="g"></i>${h.x + moreFor(h)} of ${h.n} would meet the ${pct(h.goal)}% goal</span>` : "") + `<span><i class="e"></i>No check seen</span>`;
   const d = h.detail || {}, kinds = d.kinds || {};
   const counts = `<div class="counts"><h3>What counts as a check</h3><ul><li class="ok">Ran the tests</li><li class="ok">Opened the page or app</li><li class="ok">Ran it and read the output</li><li class="no">Only re-read the code</li></ul></div>`;
-  const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear` : "";
+  const outcome = d.passed != null ? `${d.passed} passed · ${d.failed || 0} failed · ${d.unknown || 0} unclear · A failed check counts as a check` : "";
   // Asking for a check is good, but only a check that really ran counts.
   const asked = d.requested ? `You asked for a check in ${d.requested} ${plural(d.requested, "task")}. Only checks that ran count` : "";
   return { html: `<div class="sq" role="img" aria-label="${h.x} of ${h.n} checked">${cells}</div><div class="leg">${leg}</div>${counts}`, fine: joinFine(outcome, asked, unit.replace(/^ · /, "")) };
@@ -7988,7 +8197,7 @@ const bubbles = (r, cls) => {
   return `<div class="bs${cls ? " " + cls : ""}" role="img" aria-label="${inTen(r)}">${Array.from({ length: 10 }, (_, i) => `<span class="${i < on ? "on" : part && i === 0 ? "part" : ""}">${BUBBLE}</span>`).join("")}</div>`;
 };
 CH.bubbles = (h) => {
-  let rows = `<div class="br"><span>You</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
+  let rows = `<div class="br"><span>${D.example ? "Demo" : "You"}</span>${bubbles(h.rate || 0)}<b>${inTen(h.rate)}</b></div>`;
   if (h.goal != null) rows += `<div class="br"><span>Level ${h.goal_level}</span>${bubbles(h.goal, "goal")}<b>${inTen(h.goal)}</b></div>`;
   return { html: `<div class="bub">${rows}</div>`, fine: "" };
 };
@@ -8009,7 +8218,7 @@ const sec = (o) => `<section class="ch${o.cls ? " " + o.cls : ""}" id="${o.id}">
  ${o.extra || ""}
  ${o.fine ? `<p class="fine">${esc(o.fine)}</p>` : ""}
 </section>`;
-const SHARE_BTN = `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
+const SHARE_BTN = D.example ? "" : `<button class="ui-btn glass sh-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share my report</button>`;
 
 const S = [];
 // 0. level
@@ -8019,23 +8228,69 @@ const S = [];
   const v = L.value || 1, nx = L.next;
   const stairs = names.map((nm, i) => {
     const lv = i + 1, cls = lv < v ? "done" : lv === v ? "me" : nx && lv === nx.value ? "next" : "";
-    return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? '<span class="you">You</span>' : ""}${lv}</div>`;
+    return `<div class="st ${cls}" style="height:${20 * lv}%">${lv === v ? `<span class="you">${D.example ? "Demo" : "You"}</span>` : ""}${lv}</div>`;
   }).join("");
-  const good = strengths.map((k) => esc(name(k).toLowerCase()));
-  let lead = good.length ? `You're strong at <b>${good.join("</b> and <b>")}</b>.` : "Here is how you work with AI today.";
-  if (nx) lead += nextMissing.length ? ` <b>${nextMissing.length} ${plural(nextMissing.length, "habit")}</b> stand${nextMissing.length === 1 ? "s" : ""} between you and Level ${nx.value}.` : ` Level ${nx.value} needs more examples before we can tell.`;
-  else lead += " You're at the top level.";
-  const need = nx && nextMissing.length ? `<ul class="need">${nextMissing.map((m) => `<li><b>${esc(name(m.habit))}</b><span>${pct(m.have)}% → ${pct(m.need)}%</span></li>`).join("")}</ul>` : "";
+  const gaps = nx ? nx.missing : [];
+  const pending = gaps.filter(m => !enough(m.habit));
+  const criterion = (m) => {
+    const h = H[m.habit];
+    if (!enough(m.habit)) {
+      const why = h.n < 20 ? `${h.n} of 20 usable examples` : `${h.n} usable, ${h.u} unclear · below 80% coverage`;
+      return `<li class="pending"><b>${esc(h.name)}</b><span>Unrated · ${why}</span></li>`;
+    }
+    const goal = m.need ? `${pct(m.need)}% goal` : 'need one use';
+    return `<li><b>${esc(h.name)}</b><span>${h.x} of ${h.n} · ${goal}</span></li>`;
+  };
+  const lead = !ready.length ? "Each habit needs 20 usable examples and at least 80% coverage." :
+    !nx ? "You meet all five levels’ current criteria." :
+    pending.length && !nextMissing.length ? `We need more evidence to assess Level ${nx.value}. A missing example is not a failure.` :
+    v === 1 ? "Any two habits at 25% qualify for Level 2. These are possible next steps." :
+    `For Level ${nx.value}, ${nextMissing.length} ${plural(nextMissing.length, "habit")} ${nextMissing.length === 1 ? "is" : "are"} below target${pending.length ? ` and ${pending.length} still need${pending.length === 1 ? "s" : ""} more evidence` : ""}.`;
+  const need = ready.length && gaps.length ? `<ul class="need">${gaps.map(criterion).join("")}</ul>` : "";
+  const correctionNote = v === 3 && gaps.some(m => m.need === 0) ?
+    "For Level 4 either a reused rule or saved steps count, once there are enough examples." :
+    pending.some(m => m.habit === "exact_fixes") ?
+    "Only tasks with a correction count toward exact fixes. If the first answer works, keep it." : "";
+  const starters = ready.filter(k => H[k].x * 4 >= H[k].n).sort((a,b) => H[b].rate - H[a].rate);
+  const earned = v === 2 ? `<details class="earned"><summary>Why Level 2?</summary>
+    <p>Any two habits at 25% qualify. These two met that mark.</p>
+    ${starters.slice(0, 2).map(k => `<p><b>${esc(name(k))}</b> · ${H[k].x} of ${H[k].n}</p>`).join("")}
+    <p>Level 3 needs final checks on 55% of coding tasks, complete opening requests on 30% of tasks and specific fixes on 60% of tasks with corrections. Each needs at least 20 usable examples and 80% coverage.</p>
+  </details>` : "";
+  const headline = !ready.length ? "Too early to rate your habits." :
+    D.example ? `Example · <em>Level ${v}</em> of 5` :
+    L.at_least ? `At least <em>Level ${v}</em> of 5` : `You're at <em>Level ${v}</em> of 5.`;
   S.push(`<section class="ch hero" id="c0">
- <div class="n">Your AI report · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
- <h1>${L.at_least ? `You're at <em>Level ${v}</em> or higher.` : `You're at <em>Level ${v}</em> of 5.`}</h1>
+ <div class="n">${D.example ? "Sample report · fictional data" : "Your AI report"} · ${fmt(D.data.sessions)} ${plural(D.data.sessions, "session")} · ${(D.data.tools || []).length} ${plural((D.data.tools || []).length, "tool")}</div>
+ <h1>${headline}</h1>
  <p class="tell">${lead}</p>
- <div class="viz"><div class="stairs" aria-label="Five levels. You are on level ${v}.">${stairs}</div>
-  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>
+ ${ready.length ? `<div class="viz"><div class="stairs" aria-label="Five levels. Level ${v} confirmed.">${stairs}</div>
+  <div class="stl">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div></div>` : ""}
  ${need}
- <p class="fine">Levels are new (beta) and may change. How levels work is at the bottom of this page.</p>
- <p class="shr">${SHARE_BTN}</p>
+ ${earned}
+ <p class="fine">${correctionNote} Levels are in beta. They describe the habits your tools recorded. Work quality can vary at any level.</p>
+ <p class="shr">${D.practice && D.practice.length ? '<a class="btn" href="#practice">What can I improve?</a>' : ""}${D.example ? `<a class="ui-btn glass" href="${SITE_URL}">Get my own report</a>` : SHARE_BTN}</p>
 </section>`);
+}
+
+// Only the authored follow-up is copied. The local quote is display-only.
+const practice = D.practice || [];
+if (practice.length) {
+  const card = (item, i) => `<div class="drill">
+    <p>${esc(item.evidence)}</p>
+    ${item.context ? `<div class="practice-context"><b>${D.example ? "Example task" : "From your history"}</b><br>${esc(item.context)}</div>` : ""}
+    <div class="ask"><span>${item.context ? "Follow-up to try on this task" : "Practice prompt"}</span><div>${esc(item.prompt)}</div>
+      <button class="cp practice-copy" type="button" data-i="${i}">Copy follow-up</button></div>
+    <p><b>How to tell it worked</b><br>${esc(item.success)}</p>
+  </div>`;
+  S.push(`<section class="ch" id="practice">
+    <div class="n">Practice on your next task</div>
+    <h2>${esc(practice[0].title)}</h2>
+    <div class="practice-list">${card(practice[0], 0)}
+      ${practice.slice(1).map((item, i) => `<details class="mi"><summary><b>${esc(item.title)}</b><span>Try this</span></summary>${card(item, i + 1)}</details>`).join("")}
+    </div>
+    <p class="fine">Try one exercise on three similar tasks. Check each result yourself. No setup changes needed.</p>
+  </section>`);
 }
 // U. what you use AI for
 const U = D.uses || {};
@@ -8062,10 +8317,6 @@ const habitScreen = (k, i, kind) => {
 };
 strengths.forEach((k, i) => S.push(habitScreen(k, i, "good")));
 grows.forEach((k, i) => S.push(habitScreen(k, i, "grow")));
-if (!ready.length) {
-  S.push(sec({ id: "few", n: "Not enough yet", title: "We need a few more tasks to judge your habits.",
-    tell: "Each habit needs at least 20 examples before it counts. Keep working with your AI tools and run this again in a week or two." }));
-}
 // runs
 const R = D.runs;
 if (R && R.longest) {
@@ -8079,29 +8330,24 @@ if (R && R.longest) {
   post.push(drawTrail);
 }
 // do this next
-const KIND = { rule: "A rule your AI always follows", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
-const FALLBACK = {
-  check_last_change: { kind: "automatic_check", title: "Make your AI run your tests after every change.", where: "This project", evidence: "", why: "", prompt: "Set this project up so that after your last change you always run the tests and show me the result. Add it to this project's notes for every AI tool (CLAUDE.md and AGENTS.md) and add a hook that runs the tests when you finish." },
-  say_what_you_need: { kind: "saved_steps", title: "A /brief command that asks for the whole job.", where: "All projects", evidence: "", why: "", prompt: "Create a reusable /brief skill I can run in any project. It asks me three questions before any work starts: what I want, what must not change, and how we'll know it's done. Then it writes those three lines at the top of the task. Save it in my user skills folder and show me how to run it." },
-};
-const setup = (D.setup || []).slice();
-if (!setup.length) { const g = grows.find((k) => FALLBACK[k]); if (g) setup.push(Object.assign({ why: T[g].growTell(H[g]).replace(/<[^>]+>/g, "") }, FALLBACK[g])); }
+const KIND = { rule: "A standing instruction", automatic_check: "An automatic check", saved_steps: "Saved steps you can rerun", project_note: "A note every AI tool reads" };
+const setup = D.setup || [];
 if (setup.length) {
   const lead = setup[0];
   const more = setup.slice(1).map((m, i) => `<details class="mi"><summary><span><b>${esc(m.title)}</b><em>${esc(m.where)}</em></span><span class="ev">${esc(m.evidence)}</span></summary><div class="mb"><p>${esc(m.why)}</p><div class="ask"><span>Copy this to your AI</span><div>${esc(m.prompt)}</div><button class="cp cpm" type="button" data-i="${i + 1}">Copy</button></div></div></details>`).join("");
   S.push(`<section class="ch" id="setup">
- <div class="n">Do this next</div>
- <h2>One change makes the biggest difference.</h2>
+ <div class="n">Optional setup</div>
+ <h2>Save a step you repeat.</h2>
  <div class="viz">
   <div class="act">
    <h3>${esc(lead.title)}</h3>
-   <div class="scope"><span>${esc(KIND[lead.kind] || "Set-up")}</span><span>Saved in: ${esc(lead.where)}</span></div>
+   <div class="scope"><span>${esc(KIND[lead.kind] || "Set-up")}</span><span>Scope · ${esc(lead.where)}</span></div>
    <div class="why">${esc(lead.why)}${lead.evidence ? ` <b>${esc(lead.evidence)}</b>` : ""}</div>
    <div class="ask"><span>Copy this to your AI</span><div>${esc(lead.prompt)}</div><button class="cp cpm" type="button" data-i="0">Copy</button></div>
   </div>
   ${more ? `<div class="more"><h3>Also worth setting up, once</h3>${more}</div>` : ""}
  </div>
- <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. It shows you every change before saving.</p>
+ <p class="fine">Paste it into Claude Code, Codex, Cursor or any AI that can edit your files. Ask to review the change before saving.</p>
 </section>`);
 }
 // summary flower
@@ -8246,7 +8492,10 @@ post.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 
 /* copy buttons */
 const copy = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch (_) { b.textContent = "Select the text to copy"; } };
-app.addEventListener("click", (e) => { const b = e.target.closest(".cpm"); if (b) copy(setup[+b.dataset.i].prompt, b); });
+app.addEventListener("click", (e) => {
+  const b = e.target.closest(".cpm, .practice-copy");
+  if (b) copy((b.classList.contains("cpm") ? setup : practice)[+b.dataset.i].prompt, b);
+});
 
 /* progress + reveal */
 const P = $("prog");
@@ -8264,7 +8513,7 @@ if (document.documentElement.classList.contains("anim")) {
   const hide = () => { star.classList.remove("on"); star.setAttribute("aria-hidden", "true"); mark(); };
   const target = document.querySelector("#setup .act") || $("c7");
   let shown = false;
-  if ("IntersectionObserver" in window && target) {
+  if (!D.example && "IntersectionObserver" in window && target) {
     const so = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !shown && !asked()) { shown = true; so.disconnect(); setTimeout(() => { star.classList.add("on"); star.setAttribute("aria-hidden", "false"); }, 1200); } }, { threshold: .6 });
     so.observe(target);
   }
@@ -8308,7 +8557,14 @@ if (document.documentElement.classList.contains("anim")) {
 /* compare: show plain terms (what's shared, what isn't, what happens), then open the comparison page */
 {
   const dlg = $("dlg"), agree = $("agree"), send = $("send");
-  const rec = D.bench || null;
+  const rec = D.example || !ready.length ? null : D.bench;
+  if (rec && D.level.at_least) {
+    $("shareLevel").textContent = `Level ${D.level.value}, the lowest level confirmed. Compare does not record the “at least” label.`;
+  }
+  if (!rec) {
+    $("c8").hidden = true;
+    $("cmpBtn").disabled = true;
+  }
   $("cmpBtn").addEventListener("click", () => { dlg.showModal ? dlg.showModal() : dlg.setAttribute("open", ""); });
   agree.addEventListener("change", () => { send.disabled = !agree.checked || !rec; });
   send.addEventListener("click", () => {

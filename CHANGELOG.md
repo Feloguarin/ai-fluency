@@ -4,9 +4,13 @@ All notable changes to AI Fluency are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/), and the
 project aims for [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] — 2026-12-17
 
 ### Added
+- The private report explains why Level 2 was awarded, separates measured gaps from
+  missing evidence and shows exercises matched to past tasks with a follow-up to try and a success check.
+  Setup changes are optional. The fictional example cannot submit its scores from
+  the report. Scoring cutoffs and the Compare record are unchanged.
 - **Compare is open.** From your report, you can choose to share your level and 8 habit scores
   (rounded to steps of 10%) after signing in with Google or GitHub. Your name and email are never
   saved. Group totals are published once a month, and groups under 25 people are never shown.
